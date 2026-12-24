@@ -199,13 +199,13 @@ function gamepad(g) {
   const {sin,cos,hypot,PI} = Math, TAU = 2 * PI
   const mat = (color,metal=.5,rough=.4,glow=0) => ({color,metal,rough,glow})
   const m = {
-    polymer:mat('#252429',.34,.39), soft:mat('#16161a',.21,.44),
-    crown:mat('#464349',.67,.33), panel:mat('#353338',.54,.38),
-    carbon:mat('#28272b',.59,.32), shine:mat('#555158',.84,.27),
+    polymer:mat('#303138',.33,.37), soft:mat('#16161a',.21,.44),
+    crown:mat('#656570',.78,.31), panel:mat('#454650',.64,.34),
+    carbon:mat('#2e2f37',.53,.31), shine:mat('#7a7983',.85,.24),
     gap:mat('#09090b',.16,.58), gasket:mat('#111014',.22,.42),
     edge:mat('#1d1c21',.5,.32), core:mat('#371214',.46,.3),
-    rubber:mat('#222225',.1,.66), tread:mat('#373538',.11,.64),
-    key:mat('#28262a',.23,.31), ivory:mat('#fff0d8',.15,.34,.25),
+    rubber:mat('#222225',.1,.66), tread:mat('#494a50',.17,.57),
+    key:mat('#252630',.39,.225), ivory:mat('#fff0d8',.15,.34,.25),
     bolt:mat('#716b6b',.87,.25), graphite:mat('#37363b',.56,.38),
     led:mat('#ff301f',.17,.22,.99), red:mat('#fa1d10',.49,.24,.5),
     scarlet:mat('#c3120b',.71,.19,.15), ox:mat('#5a0c0e',.65,.23,.09),
@@ -215,12 +215,13 @@ function gamepad(g) {
     enamel:mat('#32161a',.43,.31), silicon:mat('#22232a',.56,.27),
     nickel:mat('#b3a9a4',.93,.23), brass:mat('#ffbe74',.75,.31,.12),
   }
-  const lerp=(x,y,t)=>x*(1-t)+y*t
-  const back=[0,0,-1.13], face=[0,0,1.35], board=[0,0,-.12]
-  const rail=s=>[s*.53,-.27,.48]
-  const line = (arr,z,r,ma,k=7) => g.tube(arr.map(([x,y])=>[x,y,z]),r,ma,k)
+  // Signed translations are authored in device space. The dock animates them
+  // only after the whole controller has cleared its magnetic contacts.
+  const back=[.045,-.07,-.78], face=[-.094,-.158,.485], board=[.087,.442,-.133]
+  const rail=s=>[s*.635,-.39,.574]
+  const line = (arr,z,r,ma,k=5) => g.tube(arr.map(([x,y])=>[x,y,z]),r,ma,k)
   const cylinder=(x,y,z,r,d,ma,n=40,b=.0) => g.cyl([x,y,z],r,d,ma,'z',n,b)
-  const halo=(x,y,z,r,t,ma,n=44,k=8) => g.ring([x,y,z],r,t,ma,'z',n,k)
+  const halo=(x,y,z,r,t,ma,n=38,k=5) => g.ring([x,y,z],r,t,ma,'z',n,k)
   const cut=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
   function norm(x,y,z=0) {const d=hypot(x,y,z)||1;return [x/d,y/d,z/d]}
   const mirror=(pts,s)=>pts.map(([u,v])=>[s*u,v])
@@ -297,8 +298,8 @@ function gamepad(g) {
     }
   }
   function screw(x,y,z,dir=1,r=.043){
-    cylinder(x,y,z,r*1.25,.009,m.gap,18)
-    cylinder(x,y,z+.005*dir,r,.013,m.bolt,14,.005)
+    cylinder(x,y,z,r*1.25,.009,m.gap,10)
+    cylinder(x,y,z+.005*dir,r,.013,m.bolt,10,.003)
     cylinder(x,y,z+.013*dir,r*.59,.004,m.gasket,6)
   }
   const half=bez([[0,1.214],[.537,1.214,.938,1.395,1.286,1.395],
@@ -314,12 +315,65 @@ function gamepad(g) {
   loft(base,[[.066,-.051,-.58,m.gasket],[.034,-.039,0,m.gap],[.034,.035,.05,m.gasket],[.071,.056,.6,m.gasket]],m.gap)
   for(let s of [-1,1]){
     const h = mirror(half,s)
-    g.tube(h.map(([x,y])=>[x*.988,y*.976,-.004]),.009,s===-1?m.red:m.scarlet,6)
+    g.tube(h.map(([x,y])=>[x*.988,y*.976,-.004]),.009,s===-1?m.red:m.scarlet,4)
   }
   // The rear seal and port trim stay attached to the rear housing.
   loft(base,[[.188,-.378,-1.55,m.polymer],[.116,-.357,-1.09,m.edge],[.047,-.291,-.64,m.edge],
     [.011,-.192,-.20,m.soft],[.003,-.097,-.008,m.polymer],[.006,-.059,.27,m.edge],
     [.024,-.029,1.24,m.edge]],m.edge,m.polymer)
+  // The rear shell holds the stamped battery shield, two haptic motors,
+  // injection-molded locating bosses and the wiring looms.
+  function rimPath(path,z,r,material,k=5){
+    line([...path,path[0]],z,r,material,k)
+  }
+  const innerCase=base.map(([x,y])=>[.947*x,.872*y+.03])
+  rimPath(innerCase.filter((_,i)=>!(i%2)),.068,.021,m.graphite,4)
+  g.box([0,.407,.083],[1.583,1.065,.068],.03,m.gasket)
+  g.box([0,.407,.128],[1.461,.995,.065],.03,m.carbon)
+  g.box([0,.427,.167],[1.275,.757,.018],.009,m.soft)
+  panelLogo(0,.424,.178,1.76,m.shine)
+  for(let i=-4;i<=4;i++)
+    g.box([.115*i,.012,.162],[.069,.047,.018],0,m.copper)
+  for(const s of [-1,1]){
+    g.box([.743*s,.395,.149],[.04,.754,.061],.008,m.shine)
+    g.box([.741*s,.395,.18],[.017,.542,.01],0,m.scarlet)
+    for (const [x,y] of [[.868,.805],[.871,-.149],[1.736,.467],[1.836,-1.203],[2.278,-.936]]){
+      cylinder(s*x,y,.114,.068,.115,m.graphite,10)
+      cylinder(s*x,y,.174,.058,.01,m.bolt,10)
+      cylinder(s*x,y,.182,.034,.009,m.gap,6)
+    }
+    const cradle=[[1.212,-.271],[1.592,.119],[1.828,.119],[2.11,-.155],
+      [2.269,-.664],[2.212,-1.102],[2.063,-1.256],[1.867,-1.054],[1.551,-.864]]
+    plate(mirror(cradle,s),.055,.084,.013,m.soft,m.panel)
+    rimPath(mirror(cradle,s),.082,.015,m.graphite)
+    for(let i=0;i<5;i++){
+      const x=1.333+.065*i,y=-.301-.106*i
+      line(mirror([[x,y],[x+.195,y+.195]],s),.102,.019,m.graphite,5)
+    }
+    // Cylindrical motor cans with a drive shaft and asymmetric brass weights.
+    g.move([-s*.327,-.365,-.196])
+    const axis=[s*.345,-.939,0]
+    const pos=t=>[s*1.852+axis[0]*t,-.477+axis[1]*t,.128]
+    const can=(t,d,r,ma,seg=14)=>g.cyl(pos(t),r,d,ma,axis,seg)
+    can(0,.547,.131,m.bolt)
+    can(0,.35,.134,m.shine)
+    can(-.076,.017,.135,m.soft)
+    can(.076,.017,.135,m.soft)
+    can(-.217,.028,.134,m.ox)
+    can(-.247,.017,.134,m.red)
+    can(.211,.027,.134,m.soft)
+    can(.279,.031,.084,m.graphite)
+    can(.379,.204,.03,m.nickel,12)
+    const weight=pos(.442)
+    weight[0]+=.055*s
+    g.cyl(weight,.109,.111,m.brass,axis,12)
+    for(let j=0;j<3;j++){
+      const ribbon=[[1.746+j*.037,-.218],[1.633+j*.037,-.093],[1.431+j*.037,-.093],
+        [1.223+j*.037,.106+j*.04],[.773,.106+j*.04]]
+      line(mirror(ribbon,s),.145,.014,[m.scarlet,m.gap,m.foil][j],5)
+    }
+    g.move(back)
+  }
   // Tooling lines split the front shell along both replaceable hand grips.
   // Both molds follow the same parting curve, so they meet when reassembled.
   const seam = bez([[2.092,.796],[1.981,.757],[1.176,.078],
@@ -333,6 +387,131 @@ function gamepad(g) {
   for (const s of [-1,1]){
     g.move(rail(s))
     shell(mirror(lower,s))
+  }
+  // A continuous copper-edged board follows the sticks, rocker and key contacts.
+  // The package heights all stay below the closed front case.
+  g.move(board)
+  const pcbHalf=[[0,1.1],[.69,1.1],[.805,1.216],[1.506,1.216],[1.837,.885],
+    [1.837,.407],[1.68,.25],[1.68,.018],[1.401,-.26],[1.19,-.26],[1.107,-.343],
+    [.856,-.343],[.784,-.271],[0,-.271]]
+  const pcb=pcbHalf.concat(mirror(pcbHalf.slice(1,-1).reverse(),-1))
+  plate(pcb,.058,.113,.015,m.enamel,m.ruby)
+  plate(pcb.map(([x,y])=>[x*.983,.42+.953*(y-.42)]),.112,.119,.004,m.vin,m.copper)
+  // A small pin grid and a graphite heat spreader on each IC.
+  function chip(x,y,size,pins,main=false){
+    g.box([x,y,.15],[size,size,.06],0,m.gasket)
+    g.box([x,y,.18],[size*.88,size*.88,.017],0,m.silicon)
+    if(main) {
+      panelLogo(x,y,.189,.76,m.red)
+      cylinder(x-.151,y-.151,.191,.017,.006,m.brass,10)
+    }else cylinder(x-size*.24,y-size*.24,.191,.012,.005,m.foil,8)
+    for(let i=0;i<pins;i++){
+      const u=size*.82*((i+.5)/pins-.5)
+      for(const s of [-1,1]){
+        const offset=s*(size*.5+.026)
+        g.box([x+u,y+offset,.134],[.023,.073,.023],0,m.copper)
+        g.box([x+offset,y+u,.134],[.073,.023,.023],0,m.copper)
+      }
+    }
+  }
+  chip(0,.126,.425,10,true)
+  chip(-.558,.678,.225,5)
+  chip(.55,.705,.243,5)
+  chip(-1.291,.12,.218,5)
+  chip(1.273,.098,.208,5)
+  // Differential buses, test vias and gold contacts. All traces end on the board.
+  for(const s of [-1,1]){
+    const traces=[
+      [[.064,.402],[.064,.566],[.284,.786],[.284,1.03]],
+      [[.121,.402],[.121,.56],[.385,.824],[.385,1.022]],
+      [[.181,.402],[.181,.54],[.326,.685],[.443,.685]],
+      [[.278,.235],[.445,.402],[.559,.402],[.708,.551]],
+      [[.272,.152],[.387,.267],[.625,.267],[.794,.436],[.874,.436]],
+      [[.272,.069],[.471,.069],[.705,.303],[.867,.303],[1.098,.534]],
+      [[.27,-.03],[.411,-.03],[.569,.128],[.946,.128],[1.192,.374],[1.457,.374]],
+      [[.284,-.101],[.401,-.101],[.517,.015],[.968,.015],[1.153,.2]],
+      [[.006,-.128],[.006,-.187],[.071,-.252],[.748,-.252],[.819,-.32],[1.047,-.32],[1.13,-.237],[1.376,-.237],[1.647,.034],[1.647,.31],[1.792,.455],[1.792,.868]],
+      [[.151,-.148],[.209,-.206],[.906,-.206],[1.12,.008],[1.17,.008]],
+      [[.866,-.13],[.998,-.13],[1.174,.046],[1.174,.17]],
+      [[.951,.84],[.707,1.084],[.465,1.084]],
+      [[.76,.881],[.916,1.037],[1.372,1.037],[1.646,.763]],
+      [[1.045,.126],[1.045,.242],[1.322,.519],[1.471,.519],[1.621,.669]],
+      [[1.17,.267],[1.286,.383],[1.502,.383],[1.669,.55]],
+      [[1.704,.656],[1.466,.894],[1.202,.894],[1.06,.752],[.8,.752]],
+      [[1.468,.015],[1.557,.104],[1.557,.318]],
+      [[1.154,-.161],[1.34,-.161],[1.482,-.019]]
+    ]
+    traces.forEach((path,i)=>{
+      const p=mirror(path,s), [x,y]=p.at(-1)
+      line(p,.123,i===8?.012:.008,[m.red,m.foil,m.copper,m.led,m.scarlet][i%5],4)
+      cylinder(x,y,.129,.018,.008,i%4===0?m.amber:m.copper,6)
+    })
+    for(let i=0;i<6;i++){
+      const x=s*(.074+.087*i)
+      g.box([x,1.002,.134],[.057,.123,.026],0,m.brass)
+      g.box([x,1.026,.15],[.057,.021,.008],0,m.nickel)
+    }
+    for(const [x,y] of [[.369,.485],[.778,.794],[1.011,-.225],[1.071,.931],[1.534,.262]]){
+      cylinder(x*s,y,.161,.052,.071,m.silicon,9)
+      cylinder(x*s,y,.198,.047,.012,m.nickel,9)
+      g.box([x*s,y,.205],[.056,.008,.004],0,m.soft)
+    }
+    for(const [x,y] of [[.401,.98],[.92,-.26],[1.488,.11],[1.618,.944]]){
+      cylinder(x*s,y,.135,.047,.021,m.brass,10)
+      cylinder(x*s,y,.146,.025,.005,m.gap,6)
+    }
+    for(let i=0;i<6;i++){
+      const x=(.43+.082*i)*s
+      g.box([x,-.145,.144],[.047,.076,.026],0,m.nickel)
+      g.box([x,-.145,.153],[.051,.043,.029],0,i%3===0?m.led:m.gasket)
+    }
+    // Rear side of the board. Plated holes carry a second set of traces.
+    for(const [x,y] of [[.401,.98],[.92,-.26],[1.488,.11],[1.618,.944]]){
+      cylinder(x*s,y,.044,.047,.012,m.brass,10)
+      cylinder(x*s,y,.036,.025,.008,m.gap,6)
+    }
+    for(let i=0;i<7;i++){
+      const pins=[[.81,.718],[1.138,.552],[1.561,.56]]
+      for(const [u,v] of pins){
+        const x=s*(u+(i%3)*.042),y=v-.049*Math.floor(i/3)
+        cylinder(x,y,.039,.014,.022,m.nickel,6)
+      }
+      const path=traces[3+i].map(([x,y])=>[x*s,y+.045])
+      line(path,.042,.007,[m.foil,m.ox,m.scarlet][i%3],4)
+    }
+    for(let i=0;i<4;i++){
+      const y=.969-.059*i
+      const path=[[.147,.759-.059*i],[.35,y],[1.303-.052*i,y],
+        [1.59-.052*i,.682-.059*i],[1.59-.052*i,.401-.059*i]]
+      line(mirror(path,s),.043,.009,i===0?m.red:m.foil,5)
+    }
+    g.box([.564*s,.655,.032],[.317,.3,.052],0,m.polymer)
+    for(let i=0;i<8;i++){
+      g.box([(.445+.034*i)*s,.473,.035],[.019,.075,.017],0,m.copper)
+    }
+  }
+  g.box([0,.415,.023],[.385,.385,.051],.009,m.gasket)
+  panelLogo(0,.415,-.003,.72,m.copper,-1)
+  // Two independent gimbal housings with collars and keyed drive shafts.
+  for (const [x,y] of [[-1.287,.724],[.646,.075]]){
+    cylinder(x,y,.026,.163,.055,m.gasket,16)
+    cylinder(x,y,-.009,.118,.021,m.shine,16)
+    cylinder(x,y,-.021,.066,.012,m.gap,12)
+    g.box([x,y,.146],[.432,.432,.064],0,m.carbon)
+    cylinder(x,y,.185,.177,.038,m.bolt,20)
+    cylinder(x,y,.198,.147,.024,m.gap,16)
+    halo(x,y,.201,.144,.011,m.red,18,4)
+    cylinder(x,y,.215,.077,.046,m.nickel,12)
+    g.box([x,y,.24],[.08,.038,.007],0,m.gasket)
+  }
+  for(let i=0;i<4;i++){
+    const a=TAU*i/4
+    for (const [x,y,d] of [[-.654,.072,.193],[1.315,.744,.344]]){
+      const u=x+d*cos(a), v=y+d*sin(a)
+      cylinder(u,v,.143,.098,.038,m.ox,12)
+      cylinder(u,v,.164,.077,.022,m.copper,10)
+      cylinder(u,v,.174,.048,.021,m.gasket,8)
+    }
   }
   // Bridge / central machined crest.
   g.move(face)
@@ -350,15 +529,29 @@ function gamepad(g) {
     plate(mirror(shellWing,s),.244,.273,.014,m.panel,m.shine)
     line(mirror([[.821,1.169],[.559,.614],[.299,.38]],s),.277,.009,m.gap)
     line(mirror([[.247,.333],[.05,.15],[.019,.084]],s),.254,.011,m.edge)
-    g.box([s*.115,-.19,.268],[.174,.094,.045],.023,m.gap)
-    g.box([s*.115,-.19,.289],[.137,.067,.039],.017,m.graphite)
-    g.box([s*.115,-.19,.309],[.046,.008,.003],.001,m.ghost)
-    if(s===1)g.box([s*.115,-.19,.309],[.008,.037,.003],.001,m.ghost)
+    g.box([s*.115,-.19,.268],[.174,.094,.045],.004,m.gap)
+    g.box([s*.115,-.19,.289],[.137,.067,.039],.005,m.graphite)
+    g.box([s*.115,-.19,.309],[.046,.008,.003],0,m.ghost)
+    if(s===1)g.box([s*.115,-.19,.309],[.008,.037,.003],0,m.ghost)
     screw(s*1.781,.851,.276,1,.035)
     screw(s*.994,-.325,.247,1,.035)
   }
   cylinder(0,.174,.273,.114,.068,m.gap,30,.011)
   cylinder(0,.174,.304,.094,.041,m.carbon,30,.012)
+  // The undercut of each shoulder panel catches a narrow edge highlight.
+  for(const s of [-1,1]){
+    const run=bez([[.824,1.196],[1.048,1.258,1.297,1.312,1.43,1.264],
+      [1.677,1.219,1.87,.99,1.959,.786]],10)
+    line(mirror(run,s),.249,.014,m.gap)
+    line(mirror(run,s),.255,.009,m.shine)
+    line(mirror(run.slice(3,10),s),.256,.01,m.red)
+    line(mirror([[.303,.464],[.478,.633],[.678,1.045]],s),.323,.012,m.shine)
+    for(let i=0;i<6;i++){
+      const a=.074+i*.064
+      line(mirror([[a-.015,.615],[a+.011,.66]],s),.322,.013,m.gap)
+    }
+    line(mirror([[.048,.446],[.159,.446]],s),.322,.009,m.graphite)
+  }
   const arc=[]
   for(let k=0;k<=17;k++)arc.push([.053*sin(.57+k*(TAU-1.14)/17),.174+.053*cos(.57+k*(TAU-1.14)/17)])
   line(arc,.327,.008,m.red)
@@ -394,17 +587,32 @@ function gamepad(g) {
       line(mirror([pA,pB],s),-.45,.009,m.tread,6)
     }
     // Shoulders over the top edge; each trigger extends slightly farther out at the back.
-    g.move([s*.48,.395,.06])
+    g.move([s*.5,.453,.22])
     const shoulder=bez([[.825,1.185],[.89,1.414,1.165,1.515,1.39,1.482],
       [1.629,1.45,1.835,1.238,1.84,1.091],[1.643,1.021],[.858,1.016]],7)
     plate(mirror(shoulder,s),-.121,.172,.064,m.graphite,m.crown,true)
     plate(mirror(inset(shoulder,1.31,1.26,.935),s),-.083,.185,.027,m.gasket,m.edge,true)
+    g.move([s*.18,.478,-.413])
     const trigger=bez([[1.018,1.125],[1.081,1.371,1.147,1.594,1.371,1.59],
       [1.567,1.586,1.689,1.392,1.68,1.08],[1.526,.99],[1.134,1.043]],8)
     plate(mirror(trigger,s),-.096,-.417,.058,m.edge,m.soft,true)
     plate(mirror(inset(trigger,1.362,1.24,.861),s),-.404,-.449,.029,m.rubber,m.graphite,true)
-    const seam=bez([[.955,1.342],[1.211,1.57,1.613,1.476,1.771,1.229]],12)
-    line(mirror(seam,s),.062,.013,s===-1?m.led:m.scarlet)
+    g.move([s*.5,.453,.22])
+    const actuatorLine=bez([[.96,1.324],[1.185,1.525,1.59,1.475,1.771,1.207]],12)
+    line(mirror(actuatorLine,s),.186,.016,m.shine)
+    line(mirror(actuatorLine.map(([x,y])=>[x,y-.029]),s),.187,.009,m.red)
+    for(let j=-1;j<=1;j++){
+      const h=1.334+j*.074
+      line(mirror([[h-.027,1.268],[h+.012,1.328]],s),.188,.016,m.graphite)
+    }
+    // Keyed pivot of the shoulder paddle and its return spring housing.
+    cylinder(s*1.287,1.176,.191,.081,.018,m.bolt,14)
+    cylinder(s*1.287,1.176,.204,.05,.012,m.gap,6)
+    g.move([s*.18,.478,-.413])
+    cylinder(s*1.365,1.245,-.089,.137,.022,m.graphite,20)
+    cylinder(s*1.365,1.245,-.07,.076,.019,m.nickel,12)
+    cylinder(s*1.365,1.245,-.055,.041,.013,m.gap,6)
+    line(mirror([[1.284,1.441],[1.432,1.441]],s),-.095,.011,m.red)
     for(let i=0;i<4;i++)line(mirror([[1.195,1.192+i*.057],[1.522,1.162+i*.057]],s),-.451,.008,m.tread)
   }
   // A smoked transparent-looking left fascia, complete with discrete traces and dies.
@@ -440,14 +648,14 @@ function gamepad(g) {
     cylinder(-x,y,.344,.017,.007,i%3===0?m.led:m.foil,10)
   })
   function die(x,y,s){
-    g.box([-x,y,.348],[s,s,.028],.01,m.core)
-    g.box([-x,y,.363],[s*.82,s*.82,.016],.006,m.vin)
+    g.box([-x,y,.348],[s,s,.028],0,m.core)
+    g.box([-x,y,.363],[s*.82,s*.82,.016],0,m.vin)
     for(let k=0;k<5;k++){
       let q=s*(k/5-.4)
       g.box([-x+q,y+s*.513,.35],[s*.09,s*.17,.012],0,m.foil)
       g.box([-x+q,y-s*.513,.35],[s*.09,s*.17,.012],0,m.foil)
     }
-    g.box([-x+s*.15,y+s*.15,.375],[s*.12,s*.12,.008],.001,m.red)
+    g.box([-x+s*.15,y+s*.15,.375],[s*.12,s*.12,.008],0,m.red)
   }
   die(1.755,-.11,.204);die(1.453,-.262,.131);die(1.841,-.76,.118)
   ;[[[1.245,-.383],[1.24,.009],[1.899,.595],[2.055,.137],[2.276,-.619]],
@@ -463,24 +671,50 @@ function gamepad(g) {
     line(path,.318,.018,m.gap,6)
     line(path.map(([x,y])=>[x+.006,y-.035]),.318,.011,m.tread,6)
   }
+  // Raised rubber chequering on the right grip. Alternating diagonal cuts
+  // crest above the grip surface, creating highlights as the controller rolls.
+  for(let j=0;j<10;j++){
+    const t=j/10
+    for(let i=0;i<15;i++){
+      const v=(i+.5*(j%2))/15
+      const x=1.454+.511*v+.505*t-.146*t*v
+      const y=-.248+.502*v-.905*t-.04*t*v
+      const a=[x-.022,y-.017,.321],b=[x+.009,y-.012,.321],
+            c=[x+.022,y+.017,.321],d=[x-.009,y+.012,.321]
+      const tip=[x,y,.334]
+      g.tri(a,b,tip,m.rubber);g.tri(b,c,tip,m.graphite)
+      g.tri(c,d,tip,m.tread);g.tri(d,a,tip,m.rubber)
+    }
+  }
+  const edgeRail=bez([[1.253,.007],[1.891,.575],[2.047,.176,2.19,-.274,2.265,-.754],
+    [2.292,-.928,2.25,-1.222,2.122,-1.305],[1.959,-1.319],[1.812,-1.223]],8)
+  line(edgeRail,.321,.024,m.graphite)
+  line(edgeRail,.336,.009,m.shine)
+  line(edgeRail.slice(8,15),.337,.012,m.red)
+  line(edgeRail.slice(16,19),.337,.012,m.led)
+  for(let j=0;j<3;j++){
+    const x=2.053+j*.061
+    line([[x-.049,-1.155],[x-.026,-1.093]],.321,.013,j===0?m.red:m.shine)
+  }
   // Rear inspection hatch, conductive contacts and vents.
-  g.move([0,0,-1.28])
+  g.move([.015,.025,-1])
   const hatch=bez([[-.708,.873],[-.638,.978],[.638,.978],[.708,.873],[.631,.056],[.512,-.064],[-.512,-.064],[-.631,.056]],4)
   plate(hatch,-.376,-.392,.012,m.gap)
   plate(inset(hatch,0,.42,.966),-.388,-.423,.029,m.soft,m.graphite)
   panelLogo(0,.617,-.423,1.56,m.graphite,-1)
-  for(let j=-3;j<=3;j++)g.box([j*.124,.153,-.428],[.074,.04,.011],.004,m.bolt)
+  for(let j=-3;j<=3;j++)g.box([j*.124,.153,-.428],[.074,.04,.011],0,m.bolt)
   g.box([0,.332,-.423],[.359,.023,.012],.003,m.scarlet)
+  g.move(back)
   for(let s of [-1,1]){
     for(let i=0;i<6;i++){
       const a=.887+.098*i
-      g.box([s*a,.411,-.383],[.047,.41,.016],.007,m.gap,[0,0,-s*.295])
+      g.box([s*a,.411,-.383],[.047,.41,.016],0,m.gap,[0,0,-s*.295])
     }
     screw(s*1.677,.866,-.382,-1)
     screw(s*.71,-.187,-.381,-1,.038)
-    cylinder(s*1.21,.89,-.383,.143,.018,m.gap,28,.007)
-    cylinder(s*1.21,.89,-.409,.117,.043,m.carbon,28,.012)
-    halo(s*1.21,.89,-.432,.062,.005,m.bolt,24,6)
+    cylinder(s*1.21,.89,-.383,.143,.018,m.gap,18,.004)
+    cylinder(s*1.21,.89,-.409,.117,.043,m.carbon,18,.006)
+    halo(s*1.21,.89,-.432,.062,.005,m.bolt,18,4)
   }
   g.move(back)
   g.box([0,1.217,-.061],[.419,.049,.189],.021,m.gap)
@@ -489,9 +723,16 @@ function gamepad(g) {
   g.box([0,1.26,-.061],[.2,.007,.019],.002,m.scarlet)
   g.cyl([0,-.36,-.059],.102,.026,m.gap,'y',30,.009)
   g.ring([0,-.373,-.059],.07,.01,m.bolt,'y',28,6)
+  // Stamped charging contacts underneath the body, facing the spring pins.
+  g.move(face)
+  for(const x of [-.253,0,.253]){
+    const y=x===0?-.356:-.368
+    g.cyl([x,y,.095],.069,.051,m.edge,'y',12)
+    g.cyl([x,y-.03,.095],.049,.012,m.brass,'y',12)
+  }
   // Revolve a hand-cut radial section around the z axis. Each point is
   // [radius, height, normal tilt in radians, finish of its outgoing strip].
-  function turn(x,y,sections,n=46){
+  function turn(x,y,sections,n=38){
     const rows=sections.map(([r,z,a])=>Array.from({length:n},(_,i)=>{
       const t=i*TAU/n
       return {p:[x+r*cos(t),y+r*sin(t),z],v:[cos(t)*cos(a),sin(t)*cos(a),sin(a)]}
@@ -510,20 +751,26 @@ function gamepad(g) {
       [r*.91,.352,1.42,m.gap],[r*.845,.352,1.54,m.polymer],
       [r*.826,.351,1.78,m.polymer],[r*.78,.322,2.056,m.edge],[r*.597,.24,2.51,m.soft]
     ])
-    cylinder(x,y,.318,r*.826,.034,m.gap,48,.008)
+    cylinder(x,y,.318,r*.826,.034,m.gap,38)
     // Pivot socket is revealed as the rubber cap lifts off.
-    cylinder(x,y,.339,r*.475,.024,m.polymer,26)
-    cylinder(x,y,.352,r*.325,.022,m.graphite,26)
-    cylinder(x,y,.365,r*.273,.01,m.gap,26)
+    cylinder(x,y,.339,r*.475,.024,m.polymer,20)
+    cylinder(x,y,.352,r*.325,.022,m.graphite,20)
+    cylinder(x,y,.365,r*.273,.01,m.gap,20)
+    halo(x,y,.364,r*.269,.009,m.copper,18,4)
     g.box([x,y,.373],[.136,.072,.028],.009,m.bolt)
     g.box([x,y,.387],[.077,.03,.005],0,m.gap)
     halo(x,y,.353,r*.926,.004,m.shine)
     halo(x,y,.346,r*.794,.023,m.scarlet)
     halo(x,y,.356,r*.767,.017,m.led)
-    halo(x,y,.347,r*.713,.008,m.red,48,6)
-    g.move([0,0,1.89])
+    halo(x,y,.347,r*.713,.008,m.red,36,4)
+    for(let i=0;i<12;i++){
+      const a=TAU*i/12
+      const p=t=>[x+cos(a)*r*t,y+sin(a)*r*t]
+      line([p(.501),p(i%3?.578:.633)],.339,.005,i%3?m.graphite:m.bolt,4)
+    }
+    g.move(s<0?[-.458,.478,1.35]:[.097,-.479,1.35])
     cylinder(x,y,.328,.299*v,.012,m.gap,36)
-    cylinder(x,y,.288,.119*v,.072,m.graphite,24)
+    cylinder(x,y,.288,.119*v,.072,m.shine,24)
     cylinder(x,y,.251,.078*v,.012,m.gap,24)
     turn(x,y,[
       [.303*v,.329,0,m.soft],[.297*v,.37,.235,m.gasket],[.26*v,.412,.818,m.soft],
@@ -531,8 +778,10 @@ function gamepad(g) {
       [.239*v,.572,-1.4,m.gasket],[.294*v,.589,-.764,m.rubber],[.31*v,.608,-.364,m.rubber],
       [.31*v,.675,.196,m.rubber],[.29*v,.694,1.088,m.tread],[.249*v,.702,1.6,m.rubber],
       [.216*v,.69,2.12,m.rubber],[.16*v,.68,1.749,m.rubber],[.084*v,.672,1.72,m.rubber]
-    ],50)
-    cylinder(x,y,.667,.085*v,.01,m.rubber,32)
+    ],42)
+    cylinder(x,y,.667,.085*v,.01,m.rubber,20)
+    halo(x,y,.695,.279*v,.006,m.graphite,38,4)
+    halo(x,y,.499,.133*v,.011,m.shine,28,4)
     for(let i=0;i<48;i++){
       const a=TAU*i/48,b=a+.049
       g.tube([[x+.31*v*cos(a),y+.31*v*sin(a),.612],[x+.31*v*cos(b),y+.31*v*sin(b),.675]],.006,m.tread,5)
@@ -553,36 +802,46 @@ function gamepad(g) {
   // Beveled rocker.
   g.move(face)
   const [dx,dy]=[-.654,.072]
-  cylinder(dx,dy,.313,.425,.101,m.gap,52,.029)
-  halo(dx,dy,.329,.403,.016,m.carbon,48)
+  cylinder(dx,dy,.313,.425,.101,m.gap,38,.018)
+  halo(dx,dy,.329,.403,.016,m.carbon,36)
   for(let i=0;i<4;i++){
     const a=TAU*i/4
-    cylinder(dx+.231*cos(a),dy+.231*sin(a),.365,.062,.017,m.graphite,14)
+    cylinder(dx+.231*cos(a),dy+.231*sin(a),.365,.076,.019,m.graphite,14)
+    cylinder(dx+.231*cos(a),dy+.231*sin(a),.378,.053,.011,m.copper,10)
   }
   cylinder(dx,dy,.37,.085,.026,m.polymer,20)
-  g.move([0,0,1.74])
+  halo(dx,dy,.365,.354,.006,m.shine,32,4)
+  g.move([-.074,-.478,1.257])
   const rocker=[]
   for(let k=0;k<4;k++) {
     const t=k*PI/2
     for(const [u,v] of [[.347,-.094],[.347,.094],[.327,.113],[.145,.113],[.113,.145],[.113,.327]])
       rocker.push([dx+u*cos(t)-v*sin(t),dy+u*sin(t)+v*cos(t)])
-    g.box([dx+.256*cos(t),dy+.256*sin(t),.511],[.104,.013,.004],.001,m.ghost,[0,0,t])
+    const arrow=(a,b)=>[dx+a*cos(t)-b*sin(t),dy+a*sin(t)+b*cos(t)]
+    line([arrow(.238,-.044),arrow(.292,0),arrow(.238,.044)],.511,.009,m.ghost,5)
+    for(let j=0;j<3;j++){
+      const r=.141+.025*j
+      line([arrow(r,-.063),arrow(r,.063)],.51,.004,m.rubber,4)
+    }
   }
-  plate(rocker,.35,.509,.022,m.graphite,m.edge)
+  plate(rocker,.35,.491,.023,m.shine,m.edge)
+  plate(inset(rocker,dx,dy,.97),.489,.509,.012,m.graphite,m.crown)
   // Abstract face glyphs, positioned in a diamond on a central black surround.
   const [cx,cy]=[1.315,.744]
   for(let k=0;k<4;k++){
     const t=k*PI/2, x=cx+.344*cos(t), y=cy+.344*sin(t)
     g.move(face)
-    cylinder(x,y,.299,.205,.079,m.gap,34,.018)
-    halo(x,y,.329,.192,.011,m.carbon,32,6)
+    cylinder(x,y,.299,.205,.079,m.gap,26,.009)
+    halo(x,y,.329,.192,.011,m.carbon,22,4)
     cylinder(x,y,.341,.108,.014,m.carbon,18)
     cylinder(x,y,.353,.062,.012,m.bolt,16)
-    g.move([.043*cos(t),.043*sin(t),1.77])
-    cylinder(x,y,.401,.177,.184,m.key,40,.031)
-    cylinder(x,y,.484,.147,.024,m.polymer,36,.011)
-    const glyph=p=>line(p.map(([a,b])=>[a+x,b+y]),.498,.01,m.ivory,8)
-    if(k===0)halo(x,y,.498,.083,.01,m.ivory,28,8)
+    g.move([.464+.178*cos(t),.288+.187*sin(t),1.289+.05*sin(t)])
+    cylinder(x,y,.401,.177,.184,m.key,32,.03)
+    cylinder(x,y,.484,.147,.024,m.carbon,26,.009)
+    halo(x,y,.466,.169,.007,m.shine,26,4)
+    cylinder(x,y,.311,.106,.042,m.copper,14)
+    const glyph=p=>line(p.map(([a,b])=>[a+x,b+y]),.498,.011,m.ivory,6)
+    if(k===0)halo(x,y,.498,.083,.011,m.ivory,24,5)
     if(k===1)glyph([[0,.092],[-.085,-.066],[.085,-.066],[0,.092]])
     if(k===2)glyph([[0,.096],[.09,0],[0,-.096],[-.09,0],[0,.096]])
     if(k===3){
@@ -599,17 +858,17 @@ return {gamepad};
 const {mouse}=(()=>{
 // Erashu gaming mouse, resting on the XZ plane. Wheel towards -Z.
 function mouse(g) {
-  const coat={color:'#26272e',metal:.24,rough:.38}
-  const key={color:'#303139',metal:.3,rough:.36}
+  const coat={color:'#32343e',metal:.35,rough:.34}
+  const key={color:'#3a3c45',metal:.32,rough:.31}
   const frame={color:'#16161a',metal:.54,rough:.23}
-  const satin={color:'#484a51',metal:.66,rough:.27}
+  const satin={color:'#646673',metal:.76,rough:.27}
   const grip={color:'#0f1013',metal:.08,rough:.75}
-  const rib={color:'#26262b',metal:.1,rough:.52}
+  const rib={color:'#323238',metal:.12,rough:.51}
   const glossy={color:'#0b0a0d',metal:.62,rough:.17}
   const cut={color:'#060507',metal:.05,rough:.92}
   const led={color:'#ff2216',metal:.14,rough:.28,glow:.96}
   const red={color:'#ce0f0b',metal:.3,rough:.26,glow:.54}
-  const gold={color:'#d49b48',metal:.78,rough:.22}
+  const gold={color:'#efad5c',metal:.81,rough:.25}
   const clamp=t=>Math.max(0,Math.min(1,t))
   const mix=(a,b,t)=>a+(b-a)*t
   const sub=(p,q)=>p.map((x,i)=>x-q[i])
@@ -653,7 +912,7 @@ function mouse(g) {
   const levels=[]
   for(let i=1;i<stations.length;i++){
     const a=stations[i-1][0],b=stations[i][0]
-    levels.push(...line(Math.max(2,Math.ceil((b-a)/.05)),a,b).slice(0,-1))
+    levels.push(...line(Math.max(2,Math.ceil((b-a)/.064)),a,b).slice(0,-1))
   }
   levels.push(.775)
   const top=(u,z,y=0)=>{
@@ -667,79 +926,323 @@ function mouse(g) {
     const thumb=s<0?.078*Math.exp(-((z+.06)**2)/.068)*Math.sin(Math.PI*v):0
     return [s*(r*(1+shoulder-thumb)+lift),mix(e,.016,v),z]
   }
-  const cols=[-1,-.98,-.942,-.89,-.78,-.61,-.445,-.28,-.19,-.13,-.073,-.021,0,.021,.073,.13,.19,.28,.445,.61,.78,.89,.942,.98,1]
-  surf(cols,levels,top,(u,z)=>z>.02-.112*u*u?coat:Math.abs(u)<.022?cut:key)
-  for(const s of [-1,1]) {
-    surf([0,.032,.057,.09,.16,.24,.35,.48,.6,.71,.76,.79,.84,.89,.936,1],levels,
-      (v,z)=>flank(s,v,z),(v,z)=>v<.032?satin:v<.057?cut:v<.09?frame:v>.84?frame:v>.79?glossy:v>.76?red:z<-.55||z>.57?glossy:grip,s<0)
-    // Recessed shoulder line and palm seam.
-    g.tube(levels.slice(1,-1).map(z=>flank(s,.045,z,.001)),.005,cut,5)
-    g.tube(line(17,0,1).map(t=>top(s*t,.021-.114*t*t,.0005)),.006,cut,6)
-    g.tube(line(16,-.738,-.092).map(z=>top(s*.918,z,.0002)),.0046,cut,5)
-    g.tube(line(18,-.725,-.093).map(z=>top(s*.928,z,.00065)),.0029,satin,4)
-    // Diagonal molded ribs wrap the thumb rest.
-    for(let j=0;j<16;j++){
-      const z=-.454+j*.0585
-      g.tube(line(3,0,1).map(t=>flank(s,.72-(s<0?.294:.513)*t,z+.102*t,.001)),.007,rib,5)
+  const nickel={color:'#aaaab0',metal:.88,rough:.26}
+  const copper={color:'#cb6932',metal:.85,rough:.23}
+  const board={color:'#154549',metal:.46,rough:.43}
+  const pcbEdge={color:'#3d7571',metal:.65,rough:.31}
+  const lens={color:'#92090a',metal:.46,rough:.13,glow:.36}
+  const glass={color:'#321922',metal:.75,rough:.16}
+  const teflon={color:'#c7c7d1',metal:.07,rough:.36}
+  const signs=[-1,1],tau=2*Math.PI
+  const soft=(a,b,x)=>{const f=clamp((x-a)/(b-a));return f*f*(3-2*f)}
+  const plate=(x,y,z,w,h,d,m,rot)=>g.box([x,y,z],[w,h,d],0,m,rot)
+  const contour=(path,r,m)=>g.tube(path,r,m,5)
+  function facets(pts,y,h,lid,wall){
+    for(let i=0;i<pts.length;i++){
+      const a=pts[i],b=pts[(i+1)%pts.length]
+      const p=[a[0],y,a[1]],q=[b[0],y,b[1]],r=[a[0],y+h,a[1]],t=[b[0],y+h,b[1]]
+      g.tri(p,q,t,wall);g.tri(t,r,p,wall)
+      g.tri([0,y,0],p,q,lid);g.tri([0,y+h,0],t,r,lid)
     }
-    g.tube(levels.slice(3).map(z=>flank(s,.776,z,.003)),.0081,led,5)
-    g.tube(line(10,.524,.751).map(z=>flank(s,.22,z,.001)),.005,red,5)
+  }
+
+  // Lower carriage. The tapered light pipe is split at the USB port.
+  g.move([0,-.27,.015])
+  for(const s of signs){
+    surf([.764,.797,.817,.856,.891,.955,1],levels,(v,z)=>flank(s,v,z),
+       v=>v<.797?red:v<.817?glossy:v<.856?satin:v<.891?frame:grip,s<0)
+    contour(levels.slice(3).map(z=>flank(s,.779,z,.002)),.0083,led)
+    surf([0,.87,.935,1],levels,(u,z)=>{
+      const [x,y]=flank(s,.764,z)
+      return [x*u,.055+(y-.055)*clamp((u-.87)/.065),z]
+    },u=>u>.92?frame:cut)
   }
   surf([-1,1],levels,(u,z)=>[u*section(z)[0]*.943,.016,z],frame,true)
-  // Central optical sensor and two gold dock contacts.
-  for(const z of [-.58,.57])g.box([0,.008,z],[.536,.016,.137],.004,grip)
-  g.cyl([0,.014,.081],.105,.015,cut,'y',22)
-  g.cyl([0,.009,.081],.056,.007,glossy,'y',16)
-  for(const s of [-1,1])g.cyl([.082*s,.012,.361],.032,.012,gold,'y',12)
-  // Narrow splitter and scroll-wheel surround follow the crown.
-  surf([-1,1],line(9,-.679,.021),(u,z)=>top(u*.026,z,.002),cut)
-  surf([-1,-.92,.92,1],line(16,-.591,-.216),(u,z)=>top(u*.176*(1-.21*((z+.399)/.2)**6),z,.007),(u)=>Math.abs(u)>.92?satin:glossy)
-  const wheel=[0,.377,-.404]
-  g.cyl(wheel,.126,.108,red,'x',32,.007)
-  g.cyl(wheel,.133,.074,grip,'x',32,.005)
-  for(const s of [-1,1]){
-    g.ring([s*.047,wheel[1],wheel[2]],.125,.009,led,'x',30,6)
-    g.cyl([s*.055,wheel[1],wheel[2]],.109,.011,glossy,'x',24,.003)
-    g.ring([s*.061,wheel[1],wheel[2]],.085,.003,red,'x',24,5)
-    g.cyl([s*.062,wheel[1],wheel[2]],.038,.007,satin,'x',18)
+  for(const z of [-.58,.57]){
+    g.box([0,.011,z],[.583,.013,.171],.0045,grip)
+    g.box([0,.004,z],[.535,.008,.123],.004,teflon)
   }
-  for(let i=0;i<16;i++){
-    const a=(i-9)*Math.PI/17
-    g.box([0,wheel[1]+.133*Math.cos(a),wheel[2]+.133*Math.sin(a)],[.069,.009,.011],0,rib,[a,0,0])
+  for(const s of signs){
+    g.cyl([.082*s,.014,.361],.032,.012,gold,'y',12)
+    for(const z of [-.5,.43]){
+      g.cyl([s*.279,.068,z],.035,.047,satin,'y',12)
+      g.cyl([s*.279,.090,z],.018,.009,cut,'y',8)
+      g.cyl([s*.279,.015,z],.027,.008,grip,'y',10)
+      g.cyl([s*.279,.011,z],.014,.007,glossy,'y',6)
+    }
   }
-  g.box([0,.501,-.116],[.109,.028,.101],.008,frame,[-.38,0,0])
-  g.box([0,.514,-.123],[.051,.006,.011],.002,led,[-.38,0,0])
+  for(const [r,y,m] of [[.123,.013,cut],[.096,.011,satin],[.081,.009,glass],[.042,.007,lens],[.016,.006,red]]){
+    g.cyl([0,y,.081],r,.005,m,'y',24)
+  }
+  // Overlapping spiral charging windings on a ferrite backer.
+  g.cyl([0,.058,.077],.246,.009,frame,'y',32)
+  contour(line(136,0,tau*4.75).map(a=>{
+    const r=.115+a*.004
+    return [r*Math.cos(a),.066,.077+r*Math.sin(a)]
+  }),.0075,copper)
+  for(const s of signs){
+    g.tube([[s*.082,.062,.361],[s*.082,.062,.329],[s*.05,.062,.297],[s*.05,.062,.282]],.006,gold,4)
+    plate(.003+s*.176,.014,.076,.009,.009,.068,satin)
+  }
+  g.box([0,.015,-.272],[.093,.013,.196],.006,cut)
+  g.box([0,.009,-.246],[.068,.011,.094],.005,satin)
+  for(let i=0;i<4;i++)plate(0,.003,-.273+i*.018,.042,.004,.007,frame)
+  plate(0,.007,-.326,.042,.003,.013,red)
+  for(let i=0;i<18;i++)plate(-.208+i*.008,.015,.268,.003+(i%3)*.001,.005,.044,satin)
+  for(let i=0;i<4;i++)plate(.131,.015,.231+i*.017,.084+i*.009,.005,.007,satin)
+  // Removable sensor lens and shroud between the plate and the board.
+  g.move([0,-.117,.063])
+  g.cyl([0,.066,.081],.108,.028,glossy,'y',20)
+  g.cyl([0,.071,.081],.076,.039,glass,'y',20)
+  g.cyl([0,.071,.081],.047,.045,lens,'y',18)
+  g.ring([0,.092,.081],.06,.004,nickel,'y',16,4)
+
+  // Rigid circuit assembly. Its bevelled ground edge, paired traces, vias,
+  // sockets, optical module and encoder are visible through the stack.
+  g.move([0,.077,-.043])
+  facets([[-.225,-.677],[.225,-.677],[.33,-.573],[.33,.42],[.2,.549],[-.2,.549],[-.33,.42],[-.33,-.573]],.092,.022,board,pcbEdge)
+  for(const s of signs){
+    for(const z of [-.5,.426]){
+      g.cyl([s*.279,.116,z],.032,.007,gold,'y',12)
+      g.cyl([s*.279,.12,z],.019,.007,glossy,'y',8)
+    }
+    for(let i=0;i<4;i++){
+      const x=.153+.026*i
+      const path=[[.077,.013+.023*i],[x-.044,.013+.023*i],[x,-.031+.023*i],[x,-.211-.017*i],[.191+.026*i,-.249-.017*i],[.191+.026*i,-.381]]
+      g.tube(path.map(([x,z])=>[s*x,.114,z]),.0043,i%2?copper:gold,4)
+      g.tube([[s*.077,.114,.103+.018*i],[s*(x-.037),.114,.103+.018*i],[s*x,.114,.14+.018*i],[s*x,.114,.351+i*.024]],.004,i%2?gold:pcbEdge,4)
+      g.cyl([s*x,.115,.351+i*.024],.011,.006,gold,'y',8)
+    }
+    for(let i=0;i<8;i++){
+      plate(s*.094,.123,.009+i*.019,.034,.012,.009,nickel)
+      plate(s*.306,.116,-.229+i*.029,.022,.008,.015,gold)
+    }
+    for(const z of [-.278,-.213,-.148,.113,.168]){
+      plate(s*.272,.126,z,.035,.023,.045,nickel)
+      plate(s*.272,.127,z,.036,.026,.026,frame)
+    }
+    // Switch plungers rise toward the underside of each primary key.
+    g.move([s*.074,.245,-.129])
+    plate(s*.201,.154,-.458,.121,.078,.231,grip)
+    plate(s*.201,.193,-.458,.126,.019,.236,satin)
+    plate(s*.201,.209,-.458,.12,.018,.23,frame)
+    plate(s*.201,.231,-.501,.067,.051,.057,red)
+    for(const z of [-.54,-.452,-.379])plate(s*.201,.109,z,.028,.037,.014,gold)
+    g.move([0,.077,-.043])
+    plate(s*.077,.256,-.404,.017,.284,.086,grip)
+    plate(s*.081,.225,-.404,.027,.189,.089,frame)
+    plate(s*.095,.225,-.404,.003,.152,.012,copper)
+    g.cyl([s*.076,.394,-.404],.041,.019,frame,'x',16)
+    g.cyl([s*.076,.394,-.404],.027,.020,copper,'x',14)
+    g.cyl([s*.076,.394,-.404],.019,.021,cut,'x',12)
+  }
+  for(let i=0;i<7;i++){
+    plate(-.0675+i*.0225,.123,-.198,.012,.015,.033,nickel)
+    plate(-.0675+i*.0225,.123,-.088,.012,.015,.033,nickel)
+  }
+  plate(0,.134,-.143,.18,.035,.096,frame)
+  plate(.057,.153,-.143,.018,.005,.058,pcbEdge)
+  for(let i=0;i<3;i++){
+    plate(-.027,.153,-.164+i*.016,.062,.005,.005,satin)
+    plate(0,.132,-.581+i*.027,.107,.034,.017,nickel)
+    plate(0,.132,-.581+i*.027,.077,.036,.019,frame)
+  }
+  plate(0,.141,.08,.166,.058,.196,frame)
+  plate(0,.17,.08,.119,.008,.134,glass)
+  for(const x of [-.026,0,.026])plate(x,.175,.08,.013,.004,.061,gold,[0,-.4,0])
+  // USB-C shell and tongue, with the front-facing aperture left dark.
+  g.box([0,.138,-.711],[.155,.079,.123],.017,satin)
+  g.box([0,.138,-.776],[.128,.055,.016],.008,cut)
+  plate(0,.138,-.784,.096,.01,.004,copper)
+
+  // Foil-wrapped pouch cell, two retention tabs and insulated power leads.
+  g.move([0,.36,.173])
+  g.box([0,.203,.363],[.438,.139,.327],.018,nickel)
+  g.box([0,.203,.351],[.454,.148,.24],.012,frame)
+  for(const x of [-.156,.156]){
+    plate(x,.278,.353,.027,.004,.236,grip)
+    plate(x,.28,.365,.01,.003,.102,satin)
+  }
+  plate(0,.205,.206,.402,.123,.031,copper)
+  for(let i=0;i<5;i++)plate(-.059,.279,.304+i*.022,.106-i*.014,.004,.007,teflon)
+  for(let i=0;i<3;i++)plate(.059+i*.027,.279,.347,.015,.005,.096,led,[0,-.41,0])
+  for(const s of signs){
+    contour([[.14+s*.014,.209,.206],[.14+s*.014,.205,.162],[.183+s*.014,.18,.136],[.245+s*.014,.142,.136],[.254+s*.014,.128,.091]],.009,s<0?grip:red)
+  }
+  // The flank shells unclip laterally. Return flanges give each edge
+  // thickness even when the viewer is inverted in inspection mode.
+  for(const s of signs){
+    g.move([s*.346,.208,.048])
+    surf([0,.029,.052,.084,.16,.29,.48,.625,.713,.764],levels,
+      (v,z)=>flank(s,v,z),(v,z)=>v<.029?satin:v<.052?cut:v<.084?frame:v>.713?glossy:z<-.55||z>.57?glossy:grip,s<0)
+    surf([0,.12,.88,1],levels,(v,z)=>{
+      const [x,y]=flank(s,clamp((v-.12)/.76)*.764,z)
+      return [x*(v>.01&&v<.99?.933:1),y,z]
+    },frame)
+    contour(levels.slice(1,-1).map(z=>flank(s,.045,z,.001)),.0046,cut)
+    for(let j=0;j<17;j++){
+      const z=-.464+j*.056
+      contour(line(3,0,1).map(t=>flank(s,.685-(s<0?.24:.49)*t,z+.097*t,.001)),.0075,rib)
+    }
+    contour(line(13,.514,.775).map(z=>flank(s,.225,z,.001)),.005,red)
+    // Rear accent wraps around the tail without covering the charging contact.
+    contour(line(12,.549,.775).map(z=>flank(s,.291,z,.002)),.009,satin)
+    for(const z of [-.302,.313]) {
+      const [x,y]=flank(s,.416,z)
+      plate(x*.92,y,z,.04,.07,.035,satin)
+    }
+  }
   for(const z of [-.254,-.023]){
-    // The side paddles are tangent to the thumb contour.
-    const [x,y]=flank(-1,.258,z)
-    const pitch=z<-.15?-.21:-.155
+    g.move([-.44,.355,z<-.15?-.087:.036])
+    const [x,y]=flank(-1,.258,z), pitch=z<-.15?-.21:-.155
     g.box([x-.017,y,z],[.052,.067,.207],.011,frame,[pitch,z<-.15?.136:-.036,0])
     g.box([x-.046,y+.002,z],[.011,.037,.156],.004,satin,[pitch,z<-.15?.136:-.036,0])
+    if(z<-.15)plate(x-.052,y+.003,z,.003,.014,.069,red,[pitch,0,0])
+  }
+
+  // Twin click plates and the curved palm rest are independent molded
+  // shells. A shared analytic seam stops them separating when undisturbed.
+  function cover(xs,zs,skin,finish){
+    const inside=(u,v)=>{const [x,y,z]=skin(u,v);return [x*.994,y-.019,z*.994]}
+    surf(xs,zs,skin,finish)
+    surf(xs,zs,inside,frame,true)
+    for(const u of [xs[0],xs.at(-1)]) {
+      surf([0,1],zs,(d,v)=>d>.5?inside(u,v):skin(u,v),satin)
+    }
+    for(const v of [zs[0],zs.at(-1)]) {
+      surf(xs,[0,1],(u,d)=>d>.5?inside(u,v):skin(u,v),frame)
+    }
+  }
+  const gap=z=>.021 + .181*soft(-.623,-.552,z)*soft(-.174,-.246,z)+.121*soft(-.215,-.171,z)*soft(-.022,-.057,z)
+  const seam=u=>.024-.119*u*u
+  const click=(s,t,v)=>{
+    const u=gap(v)+(1-gap(v))*t,z=v-.119*u*u*soft(-.164,.024,v)
+    const trough=.018*Math.sin(Math.PI*t)**2*soft(-.773,-.665,z)*soft(-.081,-.421,z)
+    return top(s*u,z,-trough-.007*(1-soft(.0,.043,t))-.005*soft(.968,1,t))
+  }
+  const frontZ=[-.775,-.770,-.753,-.718,-.667,-.623,-.602,-.58,-.552,-.491,-.418,-.359,-.301,-.246,-.227,-.208,-.189,-.171,-.144,-.11,-.073,-.048,-.02,.003,.024]
+  for(const s of signs){
+    g.move([s*.27,.791,-.186])
+    cover([0,.026,.058,.123,.238,.411,.568,.719,.814,.889,.953,.982,1],frontZ,
+      (t,v)=>click(s,t,v),t=>t<.026?frame:t>.982?satin:t>.9?coat:key)
+    contour(frontZ.slice(3,-2).map(z=>click(s,.893,z)),.0052,cut)
+    contour(frontZ.slice(5,-3).map(z=>click(s,.913,z)),.0036,satin)
+    contour(frontZ.slice(6,16).map(z=>click(s,.033,z)),.0033,red)
+    const [x,y,z]=click(s,.35,-.501)
+    plate(x,y-.03,z,.055,.03,.05,frame)
+  }
+  g.move([0,.865,.34])
+  const palm=(u,v)=>{
+    const z=v+(seam(u)-.024)*(1-soft(.024,.36,v))
+    return top(u,z,-.006*soft(.968,1,Math.abs(u)))
+  }
+  const palmZ=[.024,.041,.084,.137,.191,.257,.326,.399,.465,.521,.561,.611,.657,.686,.716,.745,.759,.769,.775]
+  const half=[.144,.308,.474,.617,.722,.798,.833,.859,.918,.959,.982,1]
+  cover([...half.map(x=>-x).reverse(),0,...half],palmZ,palm,u=>Math.abs(u)>.982?satin:Math.abs(u)>.859?frame:coat)
+  for(const s of signs){
+    contour(line(16,0,1).map(t=>palm(s*t,.024)),.0063,cut)
+    const shoulder=(v,k)=>palm(s*(.845+k-.195*soft(.405,.763,v)),v)
+    contour(palmZ.slice(0,-1).map(v=>shoulder(v,0)),.0082,glossy)
+    contour(palmZ.slice(1,-1).map(v=>shoulder(v,.024)),.0056,satin)
+    contour(palmZ.slice(9,-1).map(v=>shoulder(v,.004)),.005,led)
+    for(let i=0;i<6;i++){
+      const z=.44+i*.031
+      contour(line(4,0,1).map(t=>palm(s*(.87+.089*t),z+.033*t)),.008,cut)
+    }
   }
   // Surface-conforming illuminated slash inlays on the palm.
   for(const index of [-1,0,1]){
     const logo=(t,z)=>{
       const x=index*.082+t*.026-(z-.424)*.475
-      return top(x/section(z)[0],z,.0023)
+      return top(x/section(z)[0],z,.0034)
     }
     surf([-1,0,1],line(7,.33,.518),logo,led)
   }
+  g.move([0,.46,-.083])
+  surf([-1,1],frontZ.slice(0,8),(u,z)=>top(u*(gap(z)+.024),z,-.014),cut)
+  surf([-1,1],frontZ.slice(14),(u,z)=>top(u*(gap(z)+.024),z,-.017),cut)
+  for(const s of signs){
+    plate(.074*s,.306,-.394,.018,.046,.417,frame)
+    plate(.074*s,.331,-.394,.011,.006,.382,satin)
+    plate(.074*s,.293,-.339,.011,.023,.064,copper)
+    plate(.074*s,.298,-.486,.011,.029,.027,nickel)
+    contour(frontZ.slice(6,16).map(z=>top(s*gap(z),z,-.017)),.011,glossy)
+    // Sculpted bezel shields the axle bearings below the wheel rim.
+    const zRim=line(16,-.545,-.238)
+    const bezel=(u,z)=>{
+      const k=Math.max(0,1-((z+.404)/.156)**2)
+      const x=.06+.044*u
+      const h=top(s*x/section(z)[0],z,-.021)[1]
+      return [s*x,h+(.074-.015*u)*k*k,z]
+    }
+    surf([0,.09,.23,.63,.88,1],zRim,bezel,u=>u<.09?red:u<.23?satin:u<.88?frame:cut)
+    for(const u of [0,1])surf([0,1],zRim,(v,z)=>{
+      const [x,y]=bezel(u,z)
+      return [x,mix(y,.297,v),z]
+    },grip)
+    for(const z of [-.545,-.238])surf([0,1],[0,1],(u,v)=>{
+      const [x,y]=bezel(u,z)
+      return [x,mix(y,.297,v),z]
+    },grip)
+    plate(s*.053,.394,-.126,.018,.161,.074,frame,[-.135,0,0])
+  }
+  g.box([0,.501,-.116],[.107,.032,.1],.008,frame,[-.38,0,0])
+  g.box([0,.515,-.123],[.051,.006,.011],.002,led,[-.38,0,0])
+  // WHEEL_START
+  g.move([0,.695,-.25])
+  // A machined, hollow scroll barrel with an illuminated inner race.
+  const wheel=[0,.394,-.404]
+  const spin=(x,r,a)=>[x,wheel[1]+r*Math.cos(a),wheel[2]+r*Math.sin(a)]
+  const steps=line(32,0,tau)
+  for(const s of signs){
+    const lathe=[
+      [0,.138,grip],[.036,.138,grip],[.041,.135,rib],[.044,.129,grip],
+      [.044,.125,frame],[.05,.125,satin],[.052,.12,led],[.052,.112,led],
+      [.049,.109,copper],[.049,.102,frame],[.045,.097,satin],[0,.097,glossy]
+    ]
+    for(let j=1;j<lathe.length;j++){
+      const [x,y]=lathe[j-1],[u,v,m]=lathe[j]
+      surf([0,1],steps,(k,a)=>spin(s*mix(x,u,k),mix(y,v,k),a),m)
+    }
+    for(let i=0;i<5;i++){
+      const a=tau*i/5
+      const [x,y,z]=spin(.032*s,.066,a)
+      plate(x,y,z,.023,.081,.016,satin,[a,0,0])
+    }
+    g.cyl(spin(.046*s,0,0),.038,.02,copper,'x',16)
+    g.cyl(spin(.058*s,0,0),.027,.006,frame,'x',12)
+  }
+  for(let i=0;i<27;i++){
+    const a=tau*i/27
+    for(const s of signs){
+      const [x,y,z]=spin(.018*s,.138,a)
+      plate(x,y,z,.041,.007,.012,i===0?red:rib,[a,0,0])
+    }
+  }
+  g.cyl(wheel,.032,.096,frame,'x',16)
+  g.cyl(wheel,.016,.17,nickel,'x',8)
+  // WHEEL_END
+  g.move([0,0,0])
 }
 
 return {mouse};
 })();
 const {headset}=(()=>{
 // Wireless over-ear headset. Y up, ear cups face ±X. At X=Z=0 the
-// inner headband rests on the dock at Y=2.51. The dock owns all offsets.
+// inner headband rests on the dock at Y=2.51. The local offsets are
+// independent of the lift off the dock and follow the assembly axes.
 function headset(g) {
  const {tri,cyl,tube}=g,pi=Math.PI,tau=2*pi,sin=Math.sin,cos=Math.cos;
  const mat=(color,metal,rough,glow=0)=>({color,metal,rough,glow});
  const carbon=mat('23242c',.52,.32),graphite=mat('31313a',.69,.26),
-   velvet=mat('27262b',.08,.81),leather=mat('282832',.07,.52),
+   velvet=mat('29282c',.08,.81),leather=mat('333139',.07,.52),
    rubber=mat('131319',.18,.59),voids=mat('09080d',.1,.76),
    steel=mat('787481',.91,.23),alloy=mat('464652',.87,.24),
    inset=mat('731716',.64,.32),crimson=mat('c82119',.42,.25,.32),
-   red=mat('ff2515',.31,.19,.92),gold=mat('ebac66',.92,.22);
+   red=mat('ff2515',.31,.19,.92),gold=mat('ebac66',.92,.22),
+   enamel=mat('101116',.57,.21),thread=mat('bc6455',.06,.71),
+   copper=mat('dc7038',.91,.26),bronze=mat('8b3720',.69,.35),
+   ceramic=mat('acabb2',.82,.26),weave=mat('3a3941',.2,.54);
  function quad(a,b,c,d,m) {
    tri(a[0],b[0],c[0],m,a[1],b[1],c[1]);
    tri(a[0],c[0],d[0],m,a[1],c[1],d[1]);
@@ -769,56 +1272,157 @@ function headset(g) {
    }
    if(trim)for(const d of [-1,1])tube(list(n+1,i=>point(a0+(a1-a0)*i/n,(inner+outer)/2,d*half)),.009,trim,5);
  }
- ribbon(-1.47,1.47,-.039,.037,.141,.015,alloy,42);
+ // A tension spring nests in the stitched spine. Each group lifts
+ // separately, keeping the padded suspension below the metal spring.
+ g.move([0,.193,0]);
+ ribbon(-1.47,1.47,-.039,.037,.141,.015,alloy,42,steel);
+ g.move([0,.407,-.02]);
  ribbon(-1.13,1.13,-.068,.092,.196,.038,carbon,36,crimson);
+ for(const d of [-1,1]){
+   tube(list(29,i=>point(-.98+i*1.96/28,.092,d*.131)),.006,rubber,4);
+   for(let i=0;i<28;i++){
+     const a=(i-14)*.068;
+     tube([point(a,.095,d*.131),point(a+.044,.095,d*.131)],.0065,thread,3)
+   }
+ }
+ for(const i of [-1,0,1]){
+   const a=i*.069;
+   const p=[point(a-.04,.094,.083),point(a,.094,.083),point(a+.04,.094,-.083),point(a,.094,-.083)];
+   tri(p[0],p[1],p[2],steel);tri(p[0],p[2],p[3],steel)
+ }
+ g.move([0,0,0]);
  ribbon(-.98,.98,-.178,-.045,.175,.045,leather,28);
- for(const z of [-.136,.136])tube(list(29,i=>point(-.95+i*1.9/28,.0868,z)),.005,rubber,4);
+ for(const z of [-.174,.174])tube(list(27,i=>point(-.961+i*1.922/26,-.115,z)),.006,velvet,4)
  for(const z of [-.076,0,.076])cyl([0,2.516,z],.024,.014,gold,'y',12);
  for(const s of [-1,1]){
    // Telescoping assembly, locking ferrule and graduation notches.
+   g.move([s*.122,.292,-.013]);
    ribbon(s*1.03,s*1.18,-.082,.098,.202,.021,graphite,4);
    ribbon(s*1.107,s*1.13,-.084,.102,.205,.012,crimson,2);
+   for(const d of [-1,1]){
+     const [x,y,z]=point(s*1.067,.006,d*.204);
+     cyl([x,y,z],.036,.01,steel,'z',12);
+     cyl([x,y,z+d*.006],.019,.004,voids,'z',6)
+   }
+   g.move([0,.11,0]);
    ribbon(s*1.39,s*1.527,-.062,.071,.181,.018,carbon,4);
+   g.move([0,.193,0]);
    for(let j=0;j<4;j++){
      const a=s*(1.235+j*.039);
-     tube([point(a,.037,.02),point(a,.037,.104)],.006,j===0?red:rubber,4);
+     tube([point(a,.037,j%2?.025:-.053),point(a,.037,.104)],.006,j===0?red:rubber,4);
    }
    // Cushions, acoustic baffle, brushed chamfer and recessed light pipe
    // are separate profiles. Each ring is elliptical and tilted forward.
    const cy=.674,lean=.096,u=cos(lean),v=sin(lean),b=.874;
    function map(x,y,z){return [s*x,cy+u*y-v*z,v*y+u*z]}
    function radial(x,y,z){return [s*x,u*y-v*z,v*y+u*z]}
-   function surface(profile,n=40) {
+   const move=(x,y=0,z=0)=>g.move([s*x,y,z]);
+   function surface(profile,n=40,soft=false) {
      let prev;
      for(const [x,r,angle,m] of profile) {
        const ring=list(n,j=>{
          const a=tau*j/n,t=angle*pi/180;
-         return [map(x,r*cos(a),r*b*sin(a)),radial(cos(t),sin(t)*cos(a),sin(t)*sin(a)/b)];
+         // Compressed folds on the leather stop at the molded backing.
+         const crease=soft?Math.max(0,(.537-x)*4.7)*(.75*sin(21*a+15*x)+sin(17*a-6*x)+.4*sin(11*a+2*x)):0;
+         const R=r+crease*.0043,T=t+crease*.109;
+         return [map(x+.005*crease,R*cos(a),R*b*sin(a)),radial(cos(T),sin(T)*cos(a),sin(T)*sin(a)/b)];
        });
        if(prev)bridge(prev,ring,m);prev=ring;
      }
    }
+   const polar=(x,r,a)=>map(x,r*cos(a),r*b*sin(a));
+   function trace(x,r,a0,a1,width,m,n){
+     tube(list(n+1,i=>polar(x,r,a0+(a1-a0)*i/n)),width,m,5)
+   }
+   // Keep the bearing shell on its pivots. The axial stack clears a
+   // 0.43-radius bore instead of sliding through a closed ear cup.
+   move(0);
    surface([[.542,0,180],[.542,.364,180,voids],[.531,.4,180,rubber],[.554,.571,180,rubber],
      [.563,.616,137,carbon],[.583,.649,114,graphite],[.609,.662,90,alloy],
      [.628,.662,90,alloy],[.638,.652,43,steel],[.641,.652,90,rubber],[.659,.652,90,voids],
      [.666,.664,144,carbon],[.681,.674,90,alloy],[.759,.674,90,carbon],[.783,.67,74,carbon],
      [.797,.664,70,inset],[.818,.65,56,graphite],[.913,.572,47,graphite],
      [.938,.542,43,alloy],[.95,.522,30,carbon],[.955,.498,0,carbon],[.955,.477,0,steel],
-     [.948,.467,-47,voids],[.94,.451,-49,voids],[.94,.431,45,crimson],[.959,.421,48,red],
-     [.973,.411,40,red],[.981,.398,30,inset],[.995,.38,38,graphite],[1.026,.33,24,alloy],
-     [1.032,.316,0,carbon],[1.028,.303,-41,rubber],[1.032,.294,30,graphite],
-     [1.04,.265,4,carbon],[1.04,0,0,carbon]]);
+     [.948,.467,-47,voids],[.94,.451,-49,voids],[.936,.43,-64,alloy],
+     [.61,.43,-90,rubber],[.584,.412,-22,alloy],[.584,.39,0,steel],
+     [.573,.376,0,carbon],[.573,0,0,enamel]]);
+   trace(.884,.597,-1.54,1.54,.0075,steel,18);
+   for(let j=0;j<15;j++){
+     const a=2.71+j*.061;
+     tube([polar(.822,.654,a),polar(.884,.602,a)],.009,voids,4)
+   }
+   for(let i=0;i<6;i++){
+     const a=tau*(i+.5)/6;
+     cyl(polar(.956,.493,a),.021,.007,voids,'x',10);
+     cyl(polar(.96,.493,a),.012,.004,alloy,'x',6);
+   }
+   // The acoustic cloth behind each cushion carries a discreet L/R.
+   for(let j=-7;j<=7;j++){
+     const f=j*.042,l=Math.sqrt(.105-f*f)*b;
+     tube([map(.54,f,-l),map(.54,f,l)],.004,carbon,3)
+   }
+   const mark=s<0?[[-.07,.09],[-.07,-.09],[.062,-.09]]:[[-.068,-.09],[-.068,.09],[.026,.09],[.065,.068],[.065,.025],[.026,.001],[-.068,.001],[.006,.001],[.069,-.09]];
+   tube(mark.map(([z,y])=>map(.53,y,s*z)),.012,weave,5);
+   move(-.211,.037,.005);
    surface([[.548,.394,-113],[.492,.369,-90,voids],[.398,.377,-126,rubber],
      [.348,.418,-145,velvet],[.329,.471,180,leather],[.326,.534,178,leather],
      [.341,.589,150,leather],[.38,.627,124,leather],[.43,.639,99,leather],
      [.467,.642,90,velvet],[.483,.64,90,rubber],[.493,.637,77,leather],
      [.529,.617,46,velvet],[.571,.56,0,rubber],
-     [.571,.416,0,rubber],[.548,.394,-113,voids]]);
-   function trace(x,r,a0,a1,width,m,n){
-     tube(list(n+1,i=>{const a=a0+(a1-a0)*i/n;return map(x,r*cos(a),r*b*sin(a))}),width,m,5)
+     [.571,.416,0,rubber],[.548,.394,-113,voids]],56,true);
+   trace(.459,.642,0,tau,.005,graphite,42);
+   for(let i=0;i<40;i++){
+     const a=tau*i/40;
+     tube([polar(.472,.642,a),polar(.474,.642,a+.09)],.0047,weave,3)
    }
-   trace(.884,.597,-1.54,1.54,.0075,alloy,18);
-   trace(.459,.642,0,tau,.005,graphite,36);
+   // Tensioned diaphragm, anodized surround and wound copper voice coil.
+   move(.324,-.029,-s*.045);
+   surface([[.601,0,180],[.601,.387,180,carbon],[.611,.408,124,alloy],[.652,.408,90,bronze],
+     [.662,.393,40,copper],[.662,.353,0,alloy],[.647,.339,8,rubber],[.662,.297,37,steel],
+     [.637,.273,-35,alloy],[.628,.247,-30,carbon],[.67,.153,22,ceramic],
+     [.67,.133,0,bronze],[.71,.099,42,steel],[.72,0,0,alloy]],32);
+   for(let i=0;i<24;i++){
+     const a=i*tau/24;
+     tri(polar(.673,.154,a),polar(.631,.246,a+.049),polar(.631,.246,a+.092),alloy);
+   }
+   for(let i=0;i<4;i++){
+     surface([[.669+i*.021,.145,180],[.67+i*.021,.164,105,bronze],
+       [.686+i*.021,.164,80,copper],[.688+i*.021,.143,0,bronze]],24)
+   }
+   // Magnet, return yoke, radial vents and gold terminals.
+   move(.665,-.061,-s*.105);
+   surface([[.766,0,180],[.766,.273,180,graphite],[.784,.29,119,steel],
+     [.791,.398,180,alloy],[.835,.398,90,carbon],[.847,.384,40,steel],
+     [.847,.319,0,bronze],[.835,.302,0,enamel],[.835,.223,0,carbon],
+     [.886,.22,90,alloy],[.895,.209,33,steel],[.895,.177,0,graphite],
+     [.889,.155,-32,enamel],[.889,0,0,rubber]],32);
+   surface([[.769,.24,180],[.761,.23,214,alloy],[.761,.204,180,steel],[.768,.192,131,bronze]],24);
+   cyl(map(.763,0,0),.117,.009,enamel,'x',24);
+   cyl(map(.758,0,0),.052,.004,copper,'x',16);
+   for(let i=0;i<16;i++){
+     const a=i*tau/16;
+     tube([polar(.84,.252,a),polar(.84,.298,a+.05)],.013,alloy,3);
+     tube([polar(.849,.337,a),polar(.849,.374,a+.07)],.012,voids,3)
+   }
+   for(const d of [-1,1])cyl(map(.894,.065,d*.062),.026,.021,gold,'x',10)
+   // Removable lamp bezel, fluted alloy edge, grille and enamel badge.
+   move(1.025,-.092,-s*.17);
+   surface([[.929,0,180],[.929,.406,180,carbon],[.94,.431,45,crimson],[.959,.421,48,red],
+     [.973,.411,40,red],[.981,.398,30,inset],[.995,.38,38,graphite],[1.026,.33,24,alloy],
+     [1.032,.316,0,steel],[1.028,.303,-41,rubber],[1.028,.222,0,voids],
+     [1.039,.212,39,alloy],[1.04,.202,0,enamel],[1.04,0,0,carbon]]);
+   surface([[.93,.37,180],[.919,.352,229,alloy],[.919,.334,180,steel],[.93,.305,129,carbon]],32);
+   for(let i=0;i<12;i++){
+     const a=tau*i/12;
+     tube([polar(.928,.194,a),polar(.928,.295,a+.152)],.014,alloy,3)
+   }
+   cyl(map(.926,0,0),.133,.012,enamel,'x',20);
+   for(const d of [-1,1])cyl(map(.92,d*.052,0),.022,.005,gold,'x',10);
+   for(let j=0;j<48;j++){
+     const a=tau*j/48;
+     tube([polar(1.028,.229,a),polar(1.028,.299,a+.087)],.006,weave,3);
+     tube([polar(1,.377,a),polar(1.025,.338,a+.036)],.004,carbon,3)
+   }
    for(let j=0;j<3;j++){
      const a=tau*j/3+.025;
      trace(.963,.449,a,a+1.97,.01,crimson,14);
@@ -834,6 +1438,7 @@ function headset(g) {
    }
    // Two floating yokes, fixed by anodized journals on ±Z.
    for(const d of [-1,1]){
+     move(.055,.117,d*.099);
      const path=list(11,i=>{
        const a=1.416*i/10;
        return [s*(.923-.177*sin(a)**2),.669+.745*cos(a),d*.593*sin(a)];
@@ -841,19 +1446,37 @@ function headset(g) {
      tube(path,.052,graphite,7);
      tube(path.map(([x,y,z])=>[x+s*.049,y,z]),.008,steel,4);
      cyl([s*.746,.778,d*.595],.099,.069,rubber,'z',16);
+     move(.055,.117,d*.24);
      cyl([s*.746,.778,d*.633],.07,.012,alloy,'z',14);
-     cyl([s*.746,.778,d*.637],.037,.004,voids,'z',6);
+     cyl([s*.746,.778,d*.641],.051,.006,steel,'z',12);
+     cyl([s*.746,.778,d*.645],.029,.005,voids,'z',6);
    }
-   for(let j=0;j<15;j++){
-     const a=2.71+j*.061;
-     tube([map(.822,.654*cos(a),.654*b*sin(a)),map(.884,.602*cos(a),.602*b*sin(a))],.009,voids,4)
-   }
-   if(s>0){
-     cyl([.731,.364,.52],.068,.046,alloy,[0,-.48,.88],16);
-     tube([[.689,.409,.546],[.762,.409,.546]],.009,red,5);
-   }else{
+   move(0);
+   if(s<0){
+     cyl([-.731,.364,.52],.068,.046,alloy,[0,-.48,.88],16);
+     tube([[-.689,.409,.546],[-.762,.409,.546]],.009,red,5);
      for(const dx of [-.045,.045])cyl([-.719+dx,.005,.003],.026,.01,gold,'y',10);
+   }else{
+     cyl([.743,.436,.538],.089,.077,rubber,[0,-.31,.95],18);
+     cyl([.743,.427,.573],.07,.018,steel,[0,-.31,.95],16);
+     // A detachable gooseneck projects into the empty space between
+     // the cups. Its end sits above the keyboard on the dock.
+     move(-.012,-.134,.284);
+     cyl([.743,.424,.591],.055,.056,graphite,[0,-.31,.95],16);
+     const arc=list(16,i=>{
+       const t=i/15;
+       return [.743-.447*t*t,.421-.231*t+.314*t*t,.589+.95*t-.336*t*t]
+     });
+     tube(arc,.027,rubber,8);
+     tube(arc.map(([x,y,z])=>[x,y+.026,z]),.0043,alloy,4);
+     const axis=[-.901,.385,.21],tip=k=>arc.at(-1).map((x,j)=>x+k*axis[j]);
+     cyl(tip(-.017),.037,.087,enamel,axis,12);
+     cyl(tip(.058),.059,.111,graphite,axis,18,.008);
+     cyl(tip(.102),.06,.022,red,axis,18);
+     cyl(tip(.166),.068,.115,velvet,axis,18,.025);
+     for(let j=0;j<4;j++)cyl(tip(.131+.017*j),.0685,.007,rubber,axis,16)
    }
+   move(0);
  }
 }
 
@@ -888,15 +1511,49 @@ function deck(g){
  const box=g.box;
  for(const x of [-2.74,2.74])for(const z of [-1.46,1.47])box([x,-1.48,z],[.68,.12,.48],.047,rubber);
  shell(g,0,0,[[-1.465,6.43,3.73,.24,dark],[-1.413,6.65,3.97,.31,black],[-1.381,6.68,4,.32,brushed],[-1.349,6.7,4.02,.32,dark],[-1.309,6.82,4.14,.36,ink],[-1.183,6.82,4.14,.36,coal],[-.981,6.54,3.90,.29,brushed],[-.971,6.51,3.87,.29,alloy],[-.95,6.48,3.84,.28,coal]]);
- line(g,0,-1.36,0,6.7,4.03,.325,cherry,.011);
+ // A narrow illuminated gasket, stepped satin lip and graphite shadow line.
+ line(g,0,-1.36,0,6.7,4.03,.325,red,.013);
+ line(g,0,-1.298,0,6.818,4.14,.36,black,.009);
+ line(g,0,-1.184,0,6.81,4.13,.36,alloy,.012);
+ line(g,0,-.972,0,6.51,3.87,.29,ink,.011);
+ for(const side of [-1,1]){
+   const slant=[-.54,0,side*-.38];
+   for(let i=0;i<12;i++){
+     const x=side*(1.965+i*.078);
+     box([x,-1.093,2.026],[.042,.164,.015],0,dark,slant);
+     box([x,-1.093,2.034],[.011,.145,.009],0,i===0?cherry:brushed,slant)
+   }
+   for(const x of [1.854,2.939]){
+     const pin=[side*x,-1.102,2.03];
+     g.cyl(pin,.051,.013,ink,[0,.51,.86],18);
+     g.cyl([pin[0],pin[1]+.006,pin[2]+.009],.038,.011,alloy,[0,.51,.86],14);
+     g.cyl([pin[0],pin[1]+.011,pin[2]+.014],.023,.007,dark,[0,.51,.86],6)
+   }
+   for(const z of [-1.44,1.44]){
+     const x=side*3.12;
+     g.cyl([x,-.946,z],.057,.01,dark,'y',18);
+     g.cyl([x,-.94,z],.042,.008,brushed,'y',16);
+     g.cyl([x,-.935,z],.025,.002,ink,'y',6)
+   }
+ }
+ // Copper meanders exposed on the service side, with vent banks and access cover.
+ shell(g,0,0,[[-1.491,3.6,2.53,.15,ink],[-1.478,3.64,2.57,.17,alloy],[-1.462,3.68,2.61,.18,dark]]);
+ for(const side of [-1,1]){
+   for(let i=0;i<18;i++)box([side*2.34,-1.466,(i-8.5)*.108],[.71,.009,.061],0,dark,[0,side*.12,0]);
+   for(let i=0;i<3;i++)box([(i-1)*.19,-1.499,0],[.111,.02,.53],.005,cherry,[0,.37,0])
+ }
+
  line(g,0,-.947,0,6.32,3.7,.247,ink,.012);
  // A machined, sloped front panel, with light pipes recessed behind the bezel.
  const panel=(x,y,w,h,m,f=.0)=>box([x,y,2.075-(y+1.18)*.60+f],[w,h,.018],.005,m,[-.54,0,0]);
- panel(0,-1.118,3.55,.222,black);
+ panel(0,-1.118,3.6,.235,alloy);
+ panel(0,-1.118,3.565,.211,ink,.006);
  for(const x of [-1.2,-.58,.58,1.2]){
    panel(x,-1.127,.371,.085,dark,.013);
-   panel(x,-1.127,.314,.041,red,.027);
-   panel(x,-1.129,.262,.013,white,.038);
+   for(let k=-3;k<=3;k++){
+     panel(x+.046*k,-1.125,.035,.05,red,.027);
+     panel(x+.046*k,-1.12,.027,.016,white,.038)
+   }
  }
  for(const [x,y,w,h] of [[-.031,.04,.067,.10],[.033,-.038,.066,.1]])box([x,-1.124+y,2.122-(y+.056)*.60],[w,h,.023],.005,white,[-.54,0,-.44]);
  panel(0,-1.122,.139,.032,white,.043);
@@ -911,6 +1568,11 @@ function deck(g){
  // Controller cradle with charging contacts.
  const a=-1.34,b=-1.045;
  shell(g,a,b,[[-.947,3.13,1.40,.16,dark],[-.897,3.1,1.37,.155,black],[-.875,3.1,1.37,.155,cherry],[-.627,2.91,1.18,.124,coal],[-.606,2.88,1.15,.121,brushed],[-.582,2.86,1.13,.118,ink]]);
+ for(const s of [-1,1]){
+   for(let i=0;i<5;i++)box([a+s*(.79+.081*i),-.516,b+.44],[.036,.08,.026],0,brushed,[-.15,0,0]);
+   box([a+s*.334,-.277,b+.338],[.054,.498,.041],.013,ink,[0,0,s*.29]);
+   g.tube([[a+s*.54,-.557,b+.35],[a+s*.378,-.08,b+.295],[a+s*.264,.002,b+.289]],.011,red,6)
+ }
  box([a,-.735,b+.675],[.61,.048,.045],.017,hot);
  for(const s of [-1,1])box([a+s*.905,-.523,b+.045],[.56,.15,.76],.07,rubber);
  shell(g,a,b,[[-.606,1.45,.71,.07,dark],[.055,.95,.55,.06,brushed],[.087,.91,.51,.06,ink]]);
@@ -920,6 +1582,11 @@ function deck(g){
  shell(g,u,v,[[-.945,2.43,1.34,.14,ink],[-.89,2.38,1.29,.13,black],[-.714,2.19,1.16,.12,coal],[-.696,2.145,1.11,.11,brushed],[-.685,2.124,1.09,.11,rubber]]);
  box([u,-.834,v+.689],[.53,.052,.045],.017,hot);
  box([u,.475,v],[.282,2.333,.26],.055,brushed);box([u,.504,v+.134],[.148,2.17,.028],.013,black);
+ for(const s of [-1,1]){
+   box([u+s*.105,.44,v+.116],[.031,2.262,.052],.012,alloy);
+   box([u+s*.093,.44,v-.13],[.031,2.262,.028],.008,black)
+ }
+ for(let i=0;i<4;i++)box([u,-.667+i*.047,v],[.445-i*.037,.052,.43-i*.033],.018,i===2?red:i===0?ink:brushed)
  box([u,.50,v+.156],[.038,2.04,.018],.009,red);
  box([u,1.651,v],[.56,.26,.42],.058,black);box([u,1.805,v],[.61,.08,.47],.037,rubber);
  for(const dx of [-.072,.072])g.cyl([u,1.855,v+dx],.033,.065,gold,'y',12,.01);
@@ -927,17 +1594,43 @@ function deck(g){
  for(const [x,z,w,d] of [[-.867,.77,4.36,1.872],[2.23,.77,1.60,1.872]]){
    shell(g,x,z,[[-.953,w,d,.143,dark],[-.934,w,d,.143,black],[-.926,w-.033,d-.033,.137,rubber]]);
    line(g,x,-.926,z,w-.066,d-.066,.125,red,.009);
-   for(let i=0;i<4;i++)g.ring([x,-.921,z],.36-i*.032,.009,i===0?cherry:brushed,'y',40,5);
+   g.cyl([x,-.923,z],.451,.01,black,'y',48);
+   for(let i=0;i<6;i++)g.ring([x,-.912,z],.34-i*.033,.011,i===0?red:i===5?alloy:cherry,'y',40,5);
+   for(let j=0;j<48;j++){
+     const a=j*Math.PI/24;
+     g.box([x+Math.sin(a)*.39,-.915,z+Math.cos(a)*.39],[.013,.009,j%6===0?.078:.042],0,j%6===0?red:alloy,[0,a,0]);
+   }
+   for(const s of [-1,1])for(let i=0;i<3;i++){
+      const tx=x+s*(w*.5-.12-i*.029),tz=z+s*(d*.5-.13-i*.029);
+      g.tube([[tx,-.917,tz-s*.26],[tx,-.917,tz-s*.059],[tx-s*.059,-.917,tz],[tx-s*.26,-.917,tz]],.006,i===0?brushed:ink,4)
+   }
    for(const dx of [-.056,0,.056])g.cyl([x+dx,-.916,z],.018,.022,gold,'y',12,.004)
  }
 }
 const alpha={
- A:'607228',B:'6001244376|345',C:'2068',D:'6015876',E:'2068|34',F:'206|34',G:'206854',H:'06|28|35',I:'02|17|68',J:'0286',K:'06|238',L:'068',M:'60428',N:'6082',O:'02680',P:'60253',Q:'02860|48',R:'60253|48',S:'203586',T:'02|17',U:'0682',V:'072',W:'06482',X:'08|26',Y:'042|47',Z:'0268',
+ A:'63158|35',B:'6015476|34',C:'2068',D:'601576',E:'2068|34',F:'206|34',G:'206854',H:'06|28|35',I:'02|17|68',J:'0286',K:'06|238',L:'068',M:'60428',N:'6082',O:'02860',P:'60253',Q:'02860|48',R:'60253|48',S:'203586',T:'02|17',U:'0682',V:'072',W:'06482',X:'08|26',Y:'042|47',Z:'0268',
  0:'02860',1:'317|68',2:'025368',3:'0286|45',4:'035|28',5:'203586',6:'206853',7:'026',8:'02860|35',9:'85302', '-':'35','+':'35|17','<':'238','>':'056','^':'618','?':'02547','/':'26','.':'67',',':'47','=':'02|35','[':'1067',']':'1287','!':'14|47','~':'342'
 };
 function keyboard(g){
  shell(g,0,0,[[0,4.08,1.54,.09,dark],[.029,4.127,1.57,.09,black],[.046,4.132,1.57,.09,brushed],[.135,4.13,1.57,.09,coal],[.15,4.1,1.54,.082,brushed],[.153,4.03,1.474,.07,dark]]);
+ // Mechanical sandwich: aluminium tub, insulating foam, circuit board, switch plate.
  line(g,0,.157,0,3.995,1.444,.052,cherry,.008);
+ g.move([0,.128,0]);
+ const pcb=material('#153331',.37,.42),electric=material('#99643d',.82,.31), ceramic=material('#ada295',.35,.37);
+ shell(g,0,0,[[.137,3.991,1.44,.064,black],[.15,3.99,1.44,.064,pcb],[.154,3.988,1.443,.062,pcb]]);
+ for(let j=-2;j<=2;j++)for(let k=-1;k<=1;k++){
+   const z=j*.278+.024*k;
+   g.tube([[-1.91,.156,z],[-1.46,.156,z],[-1.37,.156,z+.084],[.24,.156,z+.084],[.35,.156,z],[1.9,.156,z]],.0032,electric,3)
+ }
+ for(let i=0;i<9;i++){
+   const x=-1.86+i*.46;
+   g.box([x,.158,.646],[.116,.012,.061],0,ink);
+   for(let j=0;j<4;j++)g.box([x+(j-1.5)*.029,.16,.606],[.012,.009,.021],0,gold)
+ }
+ g.move([0,.257,0]);
+ shell(g,0,0,[[.149,4.005,1.444,.052,ink],[.159,4.009,1.444,.052,alloy],[.166,3.972,1.418,.047,brushed]]);
+ for(const x of [-1.954,1.954])for(const z of [-.68,.68])g.cyl([x,.167,z],.022,.006,dark,'y',6);
+ g.move([0,0,0]);
  const rows=[
  [['~'],...Array.from('1234567890-=').map(t=>[t]),['<',2]],
  [['>',1.5],...Array.from('QWERTYUIOP[]').map(t=>[t]),['/',1.5]],
@@ -951,8 +1644,18 @@ function keyboard(g){
   for(const [char,n=1] of rows[r]){
    const x=a+unit*n*.5,w=unit*n-.019;a+=unit*n;
    const m=(r===0&&x< -1.75)?cherry:char===' '?black:n>1?coal:brushed;
-   g.box([x,.168,z],[w,.025,.247],0,red);
-   shell(g,x,z,[[.18,w,.25,.018,black],[h-.013,w-.035,.206,.022,coal],[h,w-.059,.181,.016,m]]);
+   g.move([0,.145,0]);
+   for(const dx of [-.04,.04])g.cyl([x+dx,.157,z],.018,.005,gold,'y',6);
+   g.move([0,.343,0]);
+   g.box([x,.176,z],[.19,.034,.196],0,black);
+   g.box([x,.202,z],[.165,.024,.156],0,ceramic);
+   g.box([x,.217,z],[.119,.011,.1],0,coal);
+   for(const axis of [0,1])g.box([x,.231,z],axis?[.041,.042,.082]:[.086,.042,.039],0,cherry);
+   g.box([x,.189,z-.092],[.079,.018,.017],0,hot);
+   if(n>=2)for(const sign of [-1,1])g.box([x+sign*(w*.5-.108),.181,z],[.104,.062,.14],0,ink);
+   g.move([x*.057,.73+(2-r)*.072+.085*Math.cos(x*2.85+r*.53),z*.146]);
+   shell(g,x,z,[[.178,w-.009,.243,.02,black],[.186,w,.251,.019,coal],[h-.018,w-.032,.217,.023,black],[h-.004,w-.038,.198,.022,brushed],[h,w-.052,.186,.018,m]]);
+   if(char===' ')for(let k=-1;k<=1;k++)g.box([x+k*.055,h+.001,z],[.031,.004,.078],0,red,[0,-.44,0]);
    for(const p of (alpha[char]||'').split('|')){
     const pc=c=>[x+(Number(c)%3-1)*.027,h+.002,z+(Math.floor(Number(c)/3)-1)*.038];
     for(let k=1;k<p.length;k++){
@@ -963,64 +1666,95 @@ function keyboard(g){
    }
   }
  }
+ g.move([0,0,0]);
  for(let i=0;i<3;i++)g.box([1.644+i*.06,.087,.789],[.032,.071,.011],0,red,[0,0,-.43]);
 }
+
 function station(){
- const chunks=[];
- function add(build,x,y,z,size,rx,ry,offset){
-   const data=mesh(build),cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry);
-   for(let i=0;i<data.length;i+=15){
-     for(const j of [i,i+3]){
-       const a=data[j],b=data[j+1]*cx-data[j+2]*sx,c=data[j+1]*sx+data[j+2]*cx;
-       const k=j===i?size:1;
-       data[j]=(a*cy+c*sy)*k+(j===i?x:0);data[j+1]=b*k+(j===i?y:0);data[j+2]=(-a*sy+c*cy)*k+(j===i?z:0)
-     }
-     data[i+6]=offset[0];data[i+7]=offset[1];data[i+8]=offset[2]
+ const groups=[];
+ function add(build,id){
+   const raw=mesh(build),bins=new Map();
+   for(let i=0;i<raw.length;i+=45){
+     const [x,y,z]=[raw[i+6],raw[i+7],raw[i+8]];
+     // Batch identical timing into single draw calls, keeping rigid screws and logos in sync.
+     let layer=0;
+     if(id===2)layer=y>.57?4:y>.3?3:y>.21?2:y>0?1:0;
+     if(id===3 && Math.abs(y-.695)<.0001 && Math.abs(z+.25)<.0001 && !x)layer=5;
+     if(!bins.has(layer))bins.set(layer,[]);
+     bins.get(layer).push(i);
    }
-   chunks.push(data)
+   for(const [layer,list] of bins){
+     const data=bins.size===1?raw:new Float32Array(list.length*45);
+     if(data!==raw)for(let i=0;i<list.length;i++)data.set(raw.subarray(list[i],list[i]+45),i*45);
+     groups.push({id,layer,data});
+   }
  }
- add(deck,0,0,0,1,0,0,[0,0,0]);
- add(gamepad,-1.34,.353,-1.038,.55,-.18,.11,[-.84,1.53,.38]);
- add(keyboard,-.867,-.871,.77,1,.069,0,[-.46,1.48,1.33]);
- add(mouse,2.24,-.902,.78,1,0,-.09,[.67,1.63,1.06]);
- add(headset,1.665,-.665,-1.047,1,0,-.51,[1.78,1.76,1.39]);
- const out=new Float32Array(chunks.reduce((t,c)=>t+c.length,0));let cursor=0;
- for(const c of chunks){out.set(c,cursor);cursor+=c.length}
- return out
+ add(deck,0);add(gamepad,1);add(keyboard,2);add(mouse,3);add(headset,4);
+ return groups
 }
+
+
 
 return {station};
 })();
 const {renderer}=(()=>{
-// Model coordinates are Y-up, in front of an orthographic camera looking along -Z.
-// Each triangle has position, normal, disassembly vector, sRGB color and finish.
-const vertex = `
-  attribute vec3 aPosition, aNormal, aOffset, aTint, aFinish;
-  uniform mat3 uOrientation;
-  uniform vec2 uScale, uShift;
-  varying mediump vec2 vAssembly;
-  uniform float uOpen;
-  varying vec3 vNormal, vPosition, vTint, vFinish, vLocal;
-  void main() {
-    vLocal = aPosition;
-    vAssembly = vec2(aOffset.z,uOpen);
-    vPosition = uOrientation * (aPosition + uOpen * aOffset);
-    vNormal = uOrientation * aNormal;
-    vTint = aTint;
-    vFinish = aFinish;
-    gl_Position = vec4(vPosition.xy * uScale + uShift, -vPosition.z * .128, 1.);
-  }
+// Perspective studio with an offscreen light-space depth pass for contact shadows.
+// A fixed light relative to the product keeps the shadow map stable during drags.
+const space=`
+ uniform mat3 uModel;
+ uniform vec3 uCenter;
+ uniform float uApart;
+ attribute vec3 aPosition,aOffset;
+ vec3 world(){return uModel*(aPosition+aOffset*uApart)+uCenter;}
+ vec3 lightSpace(vec3 p){
+    return vec3(dot(p,vec3(.806,.0,.592)),dot(p,vec3(.489,.565,-.665)),dot(p,vec3(.335,-.825,-.455)))*.159;
+ }`;
+const depthVS=space+`
+ void main(){gl_Position=vec4(lightSpace(world()),1.);}
 `;
-const fragment = `
-  #ifdef GL_FRAGMENT_PRECISION_HIGH
-    precision highp float;
-  #else
-    precision mediump float;
-  #endif
-
-  varying mediump vec2 vAssembly;
-  varying vec3 vNormal, vPosition, vTint, vFinish, vLocal;
-
+const depthFS=`
+ precision highp float;
+ void main(){
+   vec2 d=fract(gl_FragCoord.z*vec2(1.,255.));
+   gl_FragColor=vec4(d.x-d.y/255.,d.y,0.,1.);
+ }
+`;
+const vertex=space+`
+  attribute vec3 aNormal,aTint,aFinish;
+  uniform mat3 uOrientation;
+  uniform vec2 uScale,uShift;
+  varying vec3 vNormal,vPosition,vTint,vFinish,vLocal,vLight;
+  void main(){
+    vec3 p=world();
+    vLocal=aPosition;vPosition=uOrientation*p;
+    vNormal=uOrientation*uModel*aNormal;
+    vTint=aTint;vFinish=aFinish;
+    vLight=lightSpace(p)*.5+.5;
+    float w=1.-vPosition.z/16.5;
+    gl_Position=vec4(vPosition.xy*uScale+uShift*w,-vPosition.z*.095,w);
+  }`;
+const fragment=`
+ #ifdef GL_FRAGMENT_PRECISION_HIGH
+   precision highp float;
+ #else
+   precision mediump float;
+ #endif
+ varying vec3 vNormal,vPosition,vTint,vFinish,vLocal,vLight;
+ uniform highp sampler2D uShadow;
+ uniform float uTexel,uClock,uFlash,uLift,uDevice,uPart;
+ float occlusion(){
+   if(uTexel==0.)return 1.;
+   float a=0.;
+   vec2 d=vLight.xy;
+   float target=vLight.z-1.7*uTexel;
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+      vec2 s=vec2(float(i)+.3*float(j),float(j)-.3*float(i))*1.32;
+      float z=dot(texture2D(uShadow,d+s*uTexel).rg,vec2(1.,.0039215686));
+      a+=smoothstep(.0,.0018,target-z);
+   }
+   return 1.-a*.075;
+ }
+ float pulse(float x){float d=fract(x)-.5;return exp2(-105.*d*d);}
   // Rectangular light sources in a small studio, blurred by the surface finish.
   float softbox(vec3 r, vec3 axis, vec3 tangent, vec2 extent, float blur) {
     vec2 p = abs(vec2(dot(r,tangent),dot(r,cross(axis,tangent))));
@@ -1028,23 +1762,53 @@ const fragment = `
     return smoothstep(.05,.65,dot(r,axis)) * exp2(-dot(d,d) / (blur*blur));
   }
 
-  // Reflection of the under-key lighting and the charging rails.
-  vec2 dockLight(vec3 p){
-    float lift=vAssembly.y;
-    float front=exp2(-15.*abs(p.y+1.14)-10.*abs(p.z-2.08))*step(abs(p.x),1.72);
-    float seat=exp2(-14.*abs(p.y+.92))*smoothstep(.0,.17,p.z);
-    float shadow=(1.-lift)*seat*.58;
-    float keys=exp2(-26.*abs(p.y+.694))*step(.09,p.z)*step(p.x,1.20);
-    float pole=exp2(-16.*abs(p.x-1.665)-12.*abs(p.z+.895));
-    return vec2(1.-shadow,(1.-lift)*(.24*front+.081*seat)+.092*keys+.22*pole);
-  }
+
+ // Contact lighting and travelling charging current under the smoked acrylic.
+ vec3 luminous(vec3 p,inout float power){
+   float dock=1.-smoothstep(.009,.315,uLift);
+   float scan=pulse(uClock*.39-.128*p.x);
+   float glow=0.;
+   if(uDevice<.5){
+     float panel=step(1.943,p.z)*step(p.y,-.96)*step(abs(p.x),1.78)*step(-1.27,p.y);
+     if(panel>.5){
+        float lamp=step(.22,abs(p.x));
+        float blockDist=abs(abs(p.x)-mix(.58,1.2,step(.9,abs(p.x))));
+        float bank=floor(3.5+p.x*1.63);
+        float progress=1.-smoothstep(.73,.98,fract(uClock*.38-bank*.081));
+        float fade=.66+.34*progress;
+        power*=dock*mix(.87,fade,lamp)+.008;
+        glow+=.26*exp2(-24.*abs(p.y+1.123)-32.*max(0.,blockDist-.124))*dock;
+     }
+     float led=step(1.6,p.z)*step(p.y,-1.28);
+     float stand=step(abs(p.x-1.665),.23)*step(abs(p.z+.89),.13)*step(-.67,p.y);
+     float mast=pulse(uClock*.47-p.y*.32);
+     if(panel<.5){
+       float sweep=mix(scan,mast,stand);
+       float coil=step(abs(p.y+.912),.02)*step(.0,p.z);
+       float ripple=pulse(length(vec2(min(abs(p.x+.867),abs(p.x-2.23)),p.z-.77))*1.25-uClock*.55);
+       power*=(.22+.54*dock+.35*coil+.38*coil*ripple+1.18*sweep+.8*uFlash);
+       glow+=stand*(.035+.15*mast)*exp2(-17.*abs(p.x-1.665));
+       glow+=led*(.015+.095*scan)*exp2(-27.*abs(p.y+1.36));
+     }
+     glow+=.068*dock*exp2(-36.*abs(p.y+.923));
+     float ring=abs(length(p.xz)-4.7*(1.-uFlash));
+     glow+=uFlash*.43*exp2(-10.*ring);
+   }else{
+     power*=.88+dock*(.12+.38*scan)+.58*uFlash;
+     if(abs(uDevice-2.)<.5){
+       glow+=.106*exp2(-42.*abs(p.y-.175))*(1.-uPart)*(.42+scan);
+     }
+     if(abs(uDevice-4.)<.5)glow+=.018*exp2(-4.*abs(p.x))*(1.-uLift);
+   }
+   return glow*vec3(1.,.012,.004);
+ }
   void main() {
     vec3 n = normalize(vNormal);
-    if (n.z < 0.) n = -n;
+    if (dot(n,vec3(0.,0.,16.5)-vPosition)<0.) n=-n;
     float metal = vFinish.x, rough = vFinish.y, emission = vFinish.z;
-    vec3 eye = normalize(vec3(0.,0.,11.) - vPosition);
+    vec3 eye = normalize(vec3(0.,0.,16.5) - vPosition);
     // A finite lighting rig gives flat machined faces a moving highlight too.
-    vec3 r = normalize(reflect(-eye,n) + .23*vPosition);
+    vec3 r = normalize(reflect(-eye,n) + .17*vPosition);
     float edge = 1. - clamp(dot(n,eye),0.,1.);
     float grazing = edge * edge * edge;
     float blur = .040 + rough*rough*.94;
@@ -1058,22 +1822,23 @@ const fragment = `
     float fill = max(0.,dot(n,vec3(.74,.21,.639)));
     float floorLight = max(0.,-.44*n.x-.81*n.y-.39*n.z);
     float pool = smoothstep(-1.9,1.8,vPosition.y-.42*vPosition.x);
-    float ambient = .08+.055*n.y+.14*fill+key*(.22+.83*pool);
+    float ambient = .119+.059*n.y+.205*fill+key*(.33+.88*pool);
     float sky = max(0.,.78*r.y-.32*r.x+.18);
     float f0 = .027+.085*metal;
-    vec3 warm = vec3(1.,.91,.83);
+    vec3 warm = vec3(1.,.967,.929);
     vec3 red = vec3(1.,.013,.004);
     vec3 base = vTint*vTint;
     vec3 glossTint = mix(vec3(1.),.35+.75*vTint,metal);
-    vec3 reflection = vec3(.007+.125*sky*sky);
+    vec3 reflection = vec3(.012+.12*sky*sky)*vec3(.8,.94,1.28);
     reflection += gloss*gloss*((top*4.8+crown*8.)*warm + right*6.8*vec3(.82,.89,1.));
     reflection += grazing*(.035+.37*max(0.,n.y))*warm;
     vec3 color = base*ambient + glossTint*(f0+.44*grazing)*reflection;
-    color += red*(.055*floorLight*floorLight+(strip+.68*back)*gloss*gloss*(.19+metal*.47+.59*grazing));
-    vec2 light = dockLight(vLocal);
-    color = color * light.x + red * light.y;
-    if(vLocal.z>2.06 && vLocal.y< -1. && abs(vLocal.x)<1.63){float powered=1.-smoothstep(.0,.18,vAssembly.y);emission*=powered;color*=.15+.85*powered;}
-    color += emission*(2.75*base+.12*vTint);
+    color += red*(.055*floorLight*floorLight+(strip+.68*back)*gloss*gloss*(.31+metal*.53+.67*grazing));
+
+    float shadow=occlusion();
+    color*=shadow;
+    color+=luminous(vLocal,emission);
+    color+=emission*(2.14*base+.175*vTint);
     // Roll off highlights without lifting the black point.
     vec3 excess = max(vec3(0.),color-.56);
     color = min(color,vec3(.56))+.44*excess/(excess+.44);
@@ -1083,83 +1848,143 @@ const fragment = `
     vec3 grain = fract(cell*vec3(.1031,.1030,.0973));
     grain += dot(grain,grain.yzx+19.19);
     float fleck = fract((grain.x+grain.y)*grain.z)-.5;
-    gl_FragColor = vec4(sqrt(max(color,vec3(0.))) + fleck*(.015+.025*metal),1.);
+    gl_FragColor = vec4(sqrt(max(color,vec3(0.))) + fleck*(.012+.021*metal+.02*rough),1.);
   }
 `;
 
-function webgl(canvas, gl) {
-  const program = gl.createProgram();
-  for (const [stage, source] of [[gl.VERTEX_SHADER,vertex], [gl.FRAGMENT_SHADER,fragment]]) {
-    const shader = gl.createShader(stage);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const error = gl.getShaderInfoLog(shader);
-      gl.deleteShader(shader);
-      gl.deleteProgram(program);
-      throw new Error(error);
-    }
-    gl.attachShader(program, shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    const error = gl.getProgramInfoLog(program);
-    gl.deleteProgram(program);
-    throw new Error(error);
-  }
-  const buffer = gl.createBuffer();
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  for (const [i,name] of ['aPosition','aNormal','aOffset','aTint','aFinish'].entries()) {
-    const location = gl.getAttribLocation(program,name);
-    gl.enableVertexAttribArray(location);
-    gl.vertexAttribPointer(location,3,gl.FLOAT,false,60,i*12);
-  }
-  const orientation = gl.getUniformLocation(program, 'uOrientation');
-  const scaleXY = gl.getUniformLocation(program, 'uScale');
-  const shift = gl.getUniformLocation(program, 'uShift');
 
-  const open = gl.getUniformLocation(program, 'uOpen');
-  gl.disable(gl.CULL_FACE);
-  gl.enable(gl.DEPTH_TEST);
-  gl.depthFunc(gl.LEQUAL);
-  gl.clearColor(0,0,0,0);
-  let count = 0;
-  return {
-    isSoftware:false,
-    setModel(data,id='pad') {
-
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      count = data.length/15;
-    },
-    draw(rotation, scale, explosion=0, shiftX=0, shiftY=0) {
-      const {width, height} = canvas;
-      if (!width || !height) return;
-      gl.viewport(0,0,width,height);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform2f(scaleXY,scale*2/width,scale*2/height);
-      gl.uniform2f(shift,shiftX*2/width,-shiftY*2/height);
-      gl.uniformMatrix3fv(orientation,false,rotation);
-      gl.uniform1f(open,explosion);
-      gl.drawArrays(gl.TRIANGLES,0,count);
-    },
-    dispose() {
-      gl.deleteBuffer(buffer);
-      gl.deleteProgram(program);
+// Screen-space halos follow the actual charge contacts and remain depth tested.
+const sparkVS=`
+ attribute vec3 aPosition;
+ attribute vec3 aGlow;
+ uniform mat3 uOrientation;
+ uniform vec3 uCenter;
+ uniform vec2 uScale,uShift;
+ uniform float uPixels,uClock,uLift,uFlash;
+ varying mediump float energy;
+ void main(){
+   vec3 p=uOrientation*(aPosition+uCenter);
+   float w=1.-p.z/16.5;
+   gl_Position=vec4(p.xy*uScale+uShift*w,-p.z*.095-.004,w);
+   gl_PointSize=aGlow.x*uPixels/w;
+   float d=fract(uClock*.39-aGlow.y)-.5;
+   float powered=1.-smoothstep(.015,.32,uLift);
+   energy=aGlow.z*(powered*(.4+1.6*exp2(-110.*d*d))+uFlash*2.);
+ }`;
+const sparkFS=`
+ precision mediump float;
+ varying mediump float energy;
+ void main(){
+    vec2 p=gl_PointCoord-.5;
+    float g=max(0.,exp2(-30.*dot(p,p))-.0056)*energy;
+    gl_FragColor=vec4(g,g*.041,g*.008,g*.64);
+ }`;
+function webgl(canvas,gl){
+ const programs=[],buffers=[];
+ const names=['aPosition','aNormal','aOffset','aTint','aFinish','aGlow'];
+ function program(vs,fs){
+    const p=gl.createProgram();
+    for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+      const shader=gl.createShader(type);
+      gl.shaderSource(shader,src);gl.compileShader(shader);
+      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(p,shader);gl.deleteShader(shader)
     }
-  };
+    names.forEach((n,i)=>gl.bindAttribLocation(p,i,n));
+    gl.linkProgram(p);programs.push(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+    const locations={};
+    const at=name=>locations[name]??(locations[name]=gl.getUniformLocation(p,'u'+name));
+    return {use(){gl.useProgram(p)},num:(n,v)=>gl.uniform1f(at(n),v),
+       pair:(n,a,b)=>gl.uniform2f(at(n),a,b),vec:(n,a)=>gl.uniform3fv(at(n),a),
+       mat:(n,a)=>gl.uniformMatrix3fv(at(n),false,a)};
+ }
+ const main=program(vertex,fragment),shadow=program(depthVS,depthFS),spark=program(sparkVS,sparkFS);
+ function buffer(data){
+    const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
+    gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;
+ }
+ const strobes=[];
+ for(const x of [-1.2,-.58,.58,1.2])strobes.push(x,-1.12,2.09,.87,x*.128,.36);
+ for(const z of [-1,1])for(let j=0;j<=22;j++)strobes.push((j-11)*.27,-1.36,2.024*z,.60,j*.27*.128,.073);
+ for(let j=0;j<=10;j++)strobes.push(1.665,-.5+.2*j,-.869,.58,j*.066,.094);
+ for(const x of [-1.34,1.665])strobes.push(x,x<0?-.735:-.834,-.34,.82,x*.128,.27);
+ const glow=buffer(new Float32Array(strobes));
+ const n=Math.min(canvas.clientWidth>600?1536:1024,gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+ const fbo=gl.createFramebuffer(),tex=gl.createTexture(),rb=gl.createRenderbuffer();
+ gl.bindTexture(gl.TEXTURE_2D,tex);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+ for(const prop of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,prop,gl.NEAREST);
+ for(const prop of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,prop,gl.CLAMP_TO_EDGE);
+ gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,n,n);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,rb);
+ const ready=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+ let previous=-1,previousID=-1;
+ function render(p,groups){
+   for(const g of groups){
+     gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);
+     for(let k=0;k<5;k++){
+       gl.enableVertexAttribArray(k);
+       gl.vertexAttribPointer(k,3,gl.FLOAT,false,60,k*12)
+     }
+     p.mat('Model',g.matrix);p.vec('Center',g.center);p.num('Apart',g.spread);
+     if(p===main){p.num('Device',g.id);p.num('Part',g.spread)}
+     gl.drawArrays(gl.TRIANGLES,0,g.data.length/15)
+   }
+ }
+ return {
+    setModel(groups){for(const g of groups)g.buffer=buffer(g.data)},
+    draw(groups,rot,scale,dx,dy,time,flash,t){
+      const {width:w,height:h}=canvas;
+      if(!w||!h)return;
+      const id=groups[0].id;
+      if(ready&&(t!==previous||id!==previousID)){
+        previous=t;previousID=id;
+        gl.bindTexture(gl.TEXTURE_2D,null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,n,n);
+        gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        shadow.use();render(shadow,groups);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      }
+      gl.bindTexture(gl.TEXTURE_2D,tex);gl.viewport(0,0,w,h);
+      gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      const camera=p=>{
+         p.use();p.mat('Orientation',rot);p.pair('Scale',scale*2/w,scale*2/h);
+         p.pair('Shift',dx*2/w,-dy*2/h);p.num('Clock',time);p.num('Flash',flash);p.num('Lift',groups[0].lift)
+      };
+      camera(main);main.num('Texel',ready?1/n:0);
+      render(main,groups);
+      if(!id&&t<.23){
+        camera(spark);spark.num('Pixels',scale);spark.vec('Center',groups[0].center);
+        gl.bindBuffer(gl.ARRAY_BUFFER,glow);
+        for(let i=1;i<5;i++)gl.disableVertexAttribArray(i);
+        gl.enableVertexAttribArray(5);
+        gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(5,3,gl.FLOAT,false,24,12);
+        gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+        gl.drawArrays(gl.POINTS,0,strobes.length/6);
+        gl.disableVertexAttribArray(5);gl.disable(gl.BLEND);gl.depthMask(true)
+      }
+    },
+    dispose(){
+      for(const b of buffers)gl.deleteBuffer(b);
+      for(const p of programs)gl.deleteProgram(p);
+      gl.deleteFramebuffer(fbo);gl.deleteRenderbuffer(rb);gl.deleteTexture(tex);
+    }
+ }
 }
-
 // The CPU path uses the same 3D data and a Z buffer. Lighting at the vertices
 // keeps the inner scanline loop down to depth tests and color interpolation.
 function software(canvas) {
   const ctx = canvas.getContext('2d',{alpha:true});
-  let model, image, depth;
+  let image, depth;
   const scratch = new Float64Array(18);
-  function render(rotation, scale, explosion=0, shiftX=0, shiftY=0) {
-    const {width:w,height:h} = canvas, data = model;
-    if (!w || !h || !data) return;
+  function render(groups,rotation,scale,shiftX,shiftY,time,flash,progress) {
+    const {width:w,height:h} = canvas;
+    if (!w || !h || !groups) return;
     if (!image || image.width!==w || image.height!==h) {
       image = ctx.createImageData(w,h);
       depth = new Float32Array(w*h);
@@ -1167,18 +1992,25 @@ function software(canvas) {
     const pixels = image.data, p = scratch;
     const originX = w*.5-.5+shiftX, originY = h*.5-.5+shiftY;
     depth.fill(-Infinity);
-    const [m0,m1,m2,m3,m4,m5,m6,m7,m8] = rotation;
+    for(const group of groups){
+    const {data,origin:[ox,oy,oz],spread:explosion,view,layer,id}=group;
+    const [m0,m1,m2,m3,m4,m5,m6,m7,m8]=view;
+    const unit=1/Math.hypot(m0,m1,m2);
+    const charge=Math.max(.02,1-progress*5);
+    const wave=.66+.34*Math.cos(time*3.0);
     for (let t=0; t<data.length; t+=45) {
-      const power=(data[t+2]>2.06&&data[t+1]<-1&&Math.abs(data[t])<1.63&&data[t+14]>.6)?Math.max(.14,1-explosion*7):1;
+      const power=id===0&&data[t+14]>.58 ? (data[t+2]>2.06&&data[t+1]<-1&&Math.abs(data[t])<1.63 ? .1+.9*charge:.48+.45*charge+.12*wave):1;
       const red = data[t+9]*power, green = data[t+10]*power, blue = data[t+11]*power;
       const metal = data[t+12], rough = data[t+13], led = data[t+14];
       const shine = 1-rough*.86, reflectivity = .031 + .093*metal;
       for (let j=t,k=0; k<18; j+=15,k+=6) {
         const x=data[j]+explosion*data[j+6], y=data[j+1]+explosion*data[j+7], z=data[j+2]+explosion*data[j+8];
-        p[k]   = originX + scale*(m0*x+m3*y+m6*z);
-        p[k+1] = originY - scale*(m1*x+m4*y+m7*z);
-        p[k+2] = m2*x+m5*y+m8*z;
-        const a=data[j+3], b=data[j+4], c=data[j+5];
+        const depthZ=m2*x+m5*y+m8*z+oz;
+        const px=scale*16.5/(16.5-depthZ);
+        p[k]   = originX + px*(m0*x+m3*y+m6*z+ox);
+        p[k+1] = originY - px*(m1*x+m4*y+m7*z+oy);
+        p[k+2] = 1/(16.5-depthZ);
+        const a=data[j+3]*unit, b=data[j+4]*unit, c=data[j+5]*unit;
         const nz=m2*a+m5*b+m8*c, sign=nz<0?-1:1;
         const u=(m0*a+m3*b+m6*c)*sign, v=(m1*a+m4*b+m7*c)*sign, l=nz*sign;
         const f=1-l, rim=f*f*f;
@@ -1186,7 +2018,8 @@ function software(canvas) {
         const fill=Math.max(0,.74*u+.21*v+.639*l);
         const bottom=Math.max(0,-.44*u-.81*v-.39*l);
         const pool=Math.min(1,Math.max(0,.5+.27*((m1-.42*m0)*x+(m4-.42*m3)*y+(m7-.42*m6)*z)));
-        const ambient=.13+.075*v+(.27+.71*pool)*key+.21*fill+led*2.8;
+        const occlusion=id===0&&y>-.955&&y<-.9&&Math.abs(x)<3.12&&z>-.145 ? .56+.44*(1-charge):1;
+        const ambient=(.101+.065*v+(.36+.87*pool)*key+.26*fill)*occlusion+led*2.6;
         let white=Math.max(0,-.218*u+.388*v+.896*l);
         let crown=Math.max(0,.096*u+.776*v+.623*l);
         crown*=crown; crown*=crown; crown*=crown; crown*=crown; crown*=crown;
@@ -1198,7 +2031,8 @@ function software(canvas) {
         const highlight=(reflectivity+.44*rim)*
           (.008+.27*Math.max(0,v*l)+shine*shine*(5.5*white*white*white+3.4*cool*cool*cool+7.3*crown*crown));
         const edge=rim*Math.min(.19,Math.max(0,v*.27));
-        const warm=.055*bottom*bottom+ruby*shine*shine*(.19+.47*metal);
+        const warm=.048*bottom*bottom+ruby*shine*shine*(.24+.61*metal)+
+          (id===0 ? .035*flash+(y< -1.3 ? .016:0):0);
         const tint = 1-.65*metal;
         p[k+3]=255*Math.sqrt(red*red*ambient+highlight*(tint+.78*metal*red)+warm+.2*edge);
         p[k+4]=255*Math.sqrt(green*green*ambient+highlight*(tint+.78*metal*green)*.91+.014*warm+.69*edge);
@@ -1241,17 +2075,19 @@ function software(canvas) {
         }
       }
     }
+    }
     ctx.putImageData(image,0,0);
   }
   return {
     isSoftware:true,
-    setModel(data) {model=data;},
+    setModel() {},
     draw:render,
-    dispose() {model=depth=image=null;}
+    dispose() {depth=image=null;}
   };
 }
 
-function renderer(canvas) {
+function renderer(canvas,forceCPU=false) {
+  if(forceCPU)return software(canvas);
   const gl = canvas.getContext('webgl',{alpha:true,antialias:true,depth:true,stencil:false});
   if (!gl) return software(canvas);
   let pass=webgl(canvas,gl), current=null, kind='pad', frame=null;
@@ -1266,8 +2102,8 @@ function renderer(canvas) {
   return {
     isSoftware:false,
     setModel(data,id='pad') {current=data; kind=id; pass.setModel(data,id);},
-    draw(rotation,scale,explosion=0,shiftX=0,shiftY=0) {
-      frame=[rotation,scale,explosion,shiftX,shiftY];
+    draw(...args) {
+      frame=args;
       pass.draw(...frame);
     },
     dispose() {
@@ -1279,6 +2115,8 @@ function renderer(canvas) {
   };
 }
 
+
+
 return {renderer};
 })();
 const {makeScene}=(()=>{
@@ -1288,55 +2126,127 @@ const {makeScene}=(()=>{
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const ease=t=>t*t*(3-2*t);
 const tau=2*Math.PI;
-const presets={dock:{build:station,closed:[.35,-.21,.028],open:[.47,-.208,.061],minWidth:6.7,minHeight:4.13}};
+const presets={dock:{build:station}};
 function rotation(p,y,r){
  const a=Math.cos(p),b=Math.sin(p),c=Math.cos(y),d=Math.sin(y),e=Math.cos(r),f=Math.sin(r);
  return new Float32Array([e*c-f*b*d,f*c+e*b*d,-a*d,-f*a,e*a,b,e*d+f*b*c,f*d-e*b*c,a*c]);
 }
 
-// Sample each component before upload. Impose both a fit limit and a minimum
-// frame so that objects viewed edge-on do not lurch towards the visitor.
-function samplePositions(vertices){
- const points=[];
- for(let i=0;i<vertices.length;i+=15*7){
-  for(const k of [0,1,2,6,7,8])points.push(vertices[i+k]);
- }
- return new Float32Array(points);
+
+// Column-major rigid transforms keep complete devices and their internals independent.
+const xyz=(x,y,z=0)=>{
+ const a=Math.cos(x),b=Math.sin(x),c=Math.cos(y),d=Math.sin(y),e=Math.cos(z),f=Math.sin(z);
+ return [c*e,c*f,-d,b*d*e-a*f,b*d*f+a*e,b*c,a*d*e+b*f,a*d*f-b*e,a*c];
+};
+function product3(a,b){
+ const out=[];
+ for(let i=0;i<9;i+=3)for(let k=0;k<3;k++)out.push(a[k]*b[i]+a[k+3]*b[i+1]+a[k+6]*b[i+2]);
+ return out
 }
-function bounds(points,r,t){
- let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
- for(let i=0;i<points.length;i+=6){
-  const x=points[i]+points[i+3]*t,y=points[i+1]+points[i+4]*t,z=points[i+2]+points[i+5]*t;
-  const u=r[0]*x+r[3]*y+r[6]*z,v=r[1]*x+r[4]*y+r[7]*z;
-  xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);ymin=Math.min(ymin,v);ymax=Math.max(ymax,v);
+const transform=(m,p)=>[0,1,2].map(k=>m[k]*p[0]+m[k+3]*p[1]+m[k+6]*p[2]);
+const between=(t,start,end)=>ease(clamp((t-start)/(end-start),0,1));
+const distance=16.5;
+function pose(group,t,spin,focus){
+ const {id,layer}=group;
+ const mode=focus===id&&id>0;
+ const release=between(t,[0,.043,0,.021,.064][id],[.4,.374,.323,.347,.40][id]);
+ const apart=between(t,.396+[0,.026,.012,.052,0][id],1);
+ const arc=Math.sin(release*Math.PI),spread=id===2?between(t,.38+(4-layer)*.058,1-(layer-1)*.037):apart;
+ let x=0,y=0,z=0,rx=0,ry=0,rz=0,scale=1;
+ switch(id){
+  case 0:
+    y=-.39*release-.76*apart;
+    break;
+  case 1:
+    x=-1.34-.62*release-.32*apart;
+    y=.353+1.26*release+.87*apart+.15*arc;
+    z=-1.038-.04*release+.22*arc;
+    scale=.55;rx=-.18-.102*release-.12*apart;ry=.11-.12*release-.25*apart;rz=.042*release+.04*arc;
+    break;
+  case 2:
+    x=-.867-.21*release-.24*apart;
+    y=-.871+.96*release-.09*apart+.20*arc;
+    z=.77+.83*release+.34*apart;
+    rx=.069+.22*release-.205*apart;ry=.075*release+.085*arc;rz=-.021*release;
+    break;
+  case 3:
+    x=2.24+.27*release+.48*apart;
+    y=-.902+1.15*release-.07*apart+.19*arc;
+    z=.78+.81*release+.38*apart;
+    rx=.23*release+.10*apart;ry=-.09+.49*release+.25*arc+.19*apart;rz=-.105*release;scale=1+.15*apart;
+    break;
+  case 4:
+    x=1.665+.57*release+.11*apart;
+    y=-.665+1.32*release+.88*apart+.12*arc;
+    z=-1.047+.26*release-.17*apart;
+    rx=-.09*release;ry=-.51-.056*release+.10*apart;rz=-.061*release;
+    break;
  }
- return [xmax-xmin,ymax-ymin,(xmax+xmin)*.5,(ymax+ymin)*.5];
+ if(mode){x=0;y=id===4?-1.33:0;z=0;scale=1;rx=[0,-.19,.13,.12,-.115][id];ry=[0,-.335,0,.62,-.53][id];rz=0}
+ let matrix=xyz(rx,ry,rz),center=[x,y,z];
+ if(layer===5){
+    const pivot=[0,.394,-.404],twist=xyz(spin,0);
+    const correction=transform(matrix,transform(twist,pivot).map((v,k)=>pivot[k]-v));
+    center=center.map((v,k)=>v+scale*correction[k]);
+    matrix=product3(matrix,twist);
+    // The displacement belongs to the axle, not to the rotating tire.
+    group.axle=transform(xyz(-spin,0),[0,.695,-.25]).map(v=>v*spread)
+ }
+ group.matrix=matrix.map(v=>v*scale);group.center=center;
+ group.spread=layer===5?0:spread*(id===2?(mode?1.70:1.31):mode&&id===1?1.19:1);group.lift=release;
+ if(layer===5){const v=transform(group.matrix,group.axle);group.center=center.map((a,k)=>a+v[k])}
+}
+function cloud(data){
+ const p=[];
+ for(let i=0;i<data.length;i+=15*13)for(const k of [0,1,2,6,7,8])p.push(data[i+k]);
+ return new Float32Array(p)
+}
+function bounds(groups,r){
+ let minU=Infinity,minV=Infinity,maxU=-Infinity,maxV=-Infinity;
+ for(const group of groups){
+  const m=group.view=product3(r,group.matrix),a=group.origin=transform(r,group.center);
+  const t=group.spread,p=group.points;
+  for(let i=0;i<p.length;i+=6){
+   const x=p[i]+p[i+3]*t,y=p[i+1]+p[i+4]*t,z=p[i+2]+p[i+5]*t;
+   const d=distance/(distance-m[2]*x-m[5]*y-m[8]*z-a[2]);
+   const u=(m[0]*x+m[3]*y+m[6]*z+a[0])*d,v=(m[1]*x+m[4]*y+m[7]*z+a[1])*d;
+   minU=Math.min(minU,u);maxU=Math.max(maxU,u);minV=Math.min(minV,v);maxV=Math.max(maxV,v)
+  }
+ }
+ return [maxU-minU,maxV-minV,(maxU+minU)*.5,(maxV+minV)*.5]
 }
 
 function makeScene(host,dialog,controls) {
- const canvas=host.querySelector('canvas'), theater=dialog.querySelector('#scene');
+ let canvas=host.querySelector('canvas'), theater=dialog.querySelector('#scene');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- const pass=renderer(canvas), cache=new Map(), touches=new Map();
+ let pass;
+ try{pass=renderer(canvas)}catch(error){
+   // A context which rejects the shaders cannot be reused as a 2D canvas.
+   const copy=canvas.cloneNode(false);
+   canvas.replaceWith(copy);canvas=copy;pass=renderer(canvas,true);
+ }
+ const touches=new Map();
  const fast=!pass.isSoftware;
- let current,config,points,zoom=1,zoomGoal=1,autoplay=false,open=false,spread=0;
+ let current,groups,focus=0,goal=0,angle=0,angleGoal=0,chargeTime=0,flash=0,zoom=1,zoomGoal=1,autoplay=false,open=false,spread=0;
  let pitch=0,yaw=0,vx=0,vy=0,mouseX=0,mouseY=0,x=0,y=0;
  let raf=0,last=0,dirty=true,visible=true,paused=false,phase=0,still=false,held=false;
  let pinchDistance=0,pinchZoom=1,entrance=1,recent=0,slowFrames=0,settled=false;
  let width=0,height=0,pixelRatio=1,resize=true;
+ const lit=()=>fast&&!reduced.matches&&!settled&&spread<.4&&!focus;
  const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!held;
  const active=()=>!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
  function wake(){dirty=true;schedule()}
  function sync(){
-   controls.onChange({id:current,open,autoplay,zoom:zoomGoal});
-   canvas.setAttribute('aria-pressed',String(open));
+   controls.onChange({id:current,open,autoplay,zoom:zoomGoal,progress:goal,focus});
+   canvas.setAttribute('aria-pressed',String(focus ? goal>.4 : open));
    host.classList.toggle('disassembled',open);
    dialog.classList.toggle('disassembled',open);
  }
  function setSize(){
    const w=canvas.clientWidth,h=canvas.clientHeight;
    if(!w||!h)return false;
-   pixelRatio=Math.min(devicePixelRatio||1,fast?1.8:1.25,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
+   pixelRatio=Math.min(Math.max(1.3,devicePixelRatio||1),fast?2:1.25,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
    width=Math.round(w*pixelRatio);height=Math.round(h*pixelRatio);
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    resize=false;return true;
@@ -1345,13 +2255,14 @@ function makeScene(host,dialog,controls) {
    raf=0;
    if(!current||!active())return;
    const idle=allowIdle(),motion=!reduced.matches;
-   const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||Math.abs(spread-Number(open))>.0001||entrance<1||Math.abs(zoom-zoomGoal)>.001;
-   const budget=fast?(moving?0:32):32;
+   const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||Math.abs(spread-goal)>.0001||flash>0||Math.abs(angle-angleGoal)>.001||entrance<1||Math.abs(zoom-zoomGoal)>.001;
+   const budget=fast?(moving?0:33):32;
    if(!dirty&&time-last<budget){schedule();return}
    if(resize&&!setSize())return;
-   const dt=last?clamp((time-last)/1000,.001,.05):1/60;
+   const dt=last?clamp((time-last)/1000,.001,.083):1/60;
    last=time;dirty=false;
    if(idle)phase+=dt;
+   if(motion&&fast)chargeTime+=dt;
    if(!held){
      if(autoplay)yaw+=dt*.55;
      if(!motion){vx=vy=0}
@@ -1360,10 +2271,16 @@ function makeScene(host,dialog,controls) {
      vx*=drag;vy*=drag;
      if(Math.abs(vx)+Math.abs(vy)<.008)vx=vy=0;
    }
-   const target=Number(open);
-   if(!motion){spread=target;zoom=zoomGoal;entrance=1}
+   const target=goal, prev=spread;
+   if(!motion){spread=goal;zoom=zoomGoal;entrance=1;angle=angleGoal;flash=0}
    else{
-    spread+=clamp(target-spread,-dt*1.32,dt*1.15);
+    const error=goal-spread;
+    spread+=clamp(error*(1-Math.exp(-dt*11)), -dt*.83,dt*.715);
+    if(Math.abs(spread-goal)<.0012)spread=goal;
+    if(prev>.052&&spread<=.052&&goal===0)flash=1;
+    flash=Math.max(0,flash-dt*1.27);
+    angle+=(angleGoal-angle)*(1-Math.exp(-dt*10));
+    if(Math.abs(angle-angleGoal)<.002)angle=angleGoal;
     entrance=Math.min(1,entrance+dt*1.95);
     zoom+=(zoomGoal-zoom)*(1-Math.exp(-dt*15));
     if(Math.abs(zoomGoal-zoom)<.001)zoom=zoomGoal;
@@ -1371,45 +2288,54 @@ function makeScene(host,dialog,controls) {
    const approach=motion?1-Math.exp(-dt*8):1;
    x+=((idle?mouseX:0)-x)*approach;
    y+=((idle?mouseY:0)-y)*approach;
-   const t=ease(spread), mix=i=>config.closed[i]+t*(config.open[i]-config.closed[i]);
-   const bob=idle?Math.sin(phase*1.37):0, arrive=1-ease(entrance);
-   const rot=rotation(mix(0)+pitch+y*.067+bob*.017,mix(1)+yaw+x*.105+arrive*.51+(idle?Math.sin(phase*.91)*.043:0),mix(2)+arrive*.06);
-   const [dw,dh,cx,cy]=bounds(points,rot,t);
-   const room=dialog.open ? .918 : .948;
-   const scale=Math.min(width/Math.max(config.minWidth,dw),height/Math.max(config.minHeight,dh))*room*zoom*(1-arrive*.13);
+   const lift=between(spread,0,.4), apart=between(spread,.4,1), sway=Math.sin(Math.PI*lift);
+   const bob=idle?Math.sin(phase*1.22):0, arrive=1-ease(entrance);
+   const pitch0=focus?[0,.34,.44,.62,.315][focus]:.442+.039*lift-.024*apart+.065*sway;
+   const yaw0=focus?[0,-.23,-.28,-.135,-.25][focus]:-.262+.074*lift-.118*apart-.14*sway;
+   const rot=rotation(pitch0+pitch+y*.088+bob*.012,yaw0+yaw+x*.144+arrive*.51+(idle?Math.sin(phase*.83)*.038:0),.023+.02*lift+.03*sway+arrive*.06);
+   const visibleGroups=focus?groups.filter(g=>g.id===focus):groups;
+   for(const g of visibleGroups)pose(g,spread,angle,focus);
+   const [dw,dh,cx,cy]=bounds(visibleGroups,rot);
+   const room=dialog.open ? .887 : .953;
+   const scale=Math.min(width/Math.max(focus ? .8:6.52,dw),height/Math.max(focus ? .8:4.19,dh))*room*zoom*(1-arrive*.13);
    const before=performance.now();
-   pass.draw(rot,scale,t,-scale*cx,scale*cy+height*(bob*.008+arrive*.038));
+   pass.draw(visibleGroups,rot,scale,-scale*cx,scale*cy+height*(bob*.006+arrive*.038),chargeTime,flash,spread);
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
-   if(allowIdle()||autoplay||spread!==target||entrance<1||zoomGoal!==zoom||vx||vy||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
+   if(lit()||allowIdle()||autoplay||spread!==target||entrance<1||zoomGoal!==zoom||vx||vy||flash||angle!==angleGoal||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
  }
  function halt(){vx=vy=0;autoplay=false;still=true}
  function clearTouches(){touches.clear();held=false;canvas.classList.remove('dragging')}
  function reset(){
-   clearTouches();pitch=yaw=vx=vy=0;autoplay=false;open=false;
+   clearTouches();pitch=yaw=vx=vy=0;autoplay=false;open=false;goal=angleGoal=focus=0;
    zoomGoal=1;still=false;phase=0;sync();wake();
  }
- function toggle(){
-   halt();open=!open;sync();wake();
+ function seek(value){
+   halt();goal=clamp(value,0,1);
+   open=goal>0;angleGoal=goal*Math.PI*4;
+   sync();wake()
+ }
+ function toggle(){seek(focus?(goal>.4 ? .4:1):(open?0:.4))}
+ function inspect(id){
+   if(!dialog.open||!Number.isInteger(id)||id<0||id>4||id===focus)return;
+   clearTouches();halt();focus=id;
+   pitch=yaw=0;zoom=zoomGoal=1;
+   if(focus&&goal<.4){spread=.4;seek(.4)}
+   if(!reduced.matches)canvas.animate?.([{opacity:.22,transform:'scale(.92)'},{opacity:1,transform:'scale(1)'}],{duration:330,easing:'cubic-bezier(.2,.85,.2,1)'});
+   sync();wake()
  }
  function setZoom(v){if(!dialog.open)return;zoomGoal=clamp(v,.58,2.6);sync();wake()}
  function select(id){
    if(current===id){reset();return}
-   const previous=current;
-   config=presets[id];
-   if(!cache.has(id)){
-    const vertices=config.build();
-    cache.set(id,{vertices,cloud:samplePositions(vertices)});
-   }
-   const {vertices,cloud}=cache.get(id);
-   pass.setModel(vertices,id);current=id;points=cloud;
-   host.dataset.active=id;
-   zoom=1;spread=0;entrance=previous&&!reduced.matches?0:1;
-   x=y=0;reset();
-   if(previous&&!reduced.matches&&canvas.animate)canvas.animate([{opacity:.3},{opacity:1}],{duration:260,easing:'ease-out'});
+   groups=presets[id].build();
+   for(const g of groups)g.points=cloud(g.data);
+   pass.setModel(groups);
+   current=id;host.dataset.active=id;
+   zoom=1;spread=0;entrance=1;
+   x=y=0;reset()
  }
  function expand(full){
    clearTouches();autoplay=false;vx=vy=0;
-   if(!full)zoomGoal=zoom=1;
+   if(!full){zoomGoal=zoom=1;if(focus){focus=0;pitch=yaw=0}}
    (full?theater:host).append(canvas);
    resize=true;sync();wake();
  }
@@ -1458,13 +2384,29 @@ function makeScene(host,dialog,controls) {
  }
  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,drop);
  canvas.addEventListener('click',e=>{if(e.detail===0&&performance.now()-recent>260)toggle()});
+ // Only the model consumes vertical wheel input. At either travel limit the
+ // next scroll goes back to the document. Never intercept browser pinch zoom.
  canvas.addEventListener('wheel',e=>{
-   if(!dialog.open||e.ctrlKey)return;
-   e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(e.deltaY,-160,160)*.0016));
+   if(!dialog.open&&host.getBoundingClientRect?.().top< -host.clientHeight*.35)return;
+   if(held||e.ctrlKey||e.metaKey||e.altKey||!e.deltaY||Math.abs(e.deltaX||0)>Math.abs(e.deltaY))return;
+   const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?580:1);
+   if(dialog.open&&e.shiftKey){
+      e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(delta,-160,160)*.0016));return
+   }
+   const min=focus ? .4:0;
+   if(delta>0&&goal===1||delta<0&&goal===min)return;
+   e.preventDefault();
+   let dest=goal+clamp(delta,-160,160)/785;
+   if(dest<min+.005)dest=min;
+   if(dest>.995)dest=1;
+   seek(dest)
  },{passive:false});
  function keys(e){
    if(e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.target?.tagName==='INPUT')return;
    switch(e.key){
+    case '[':seek(Math.max(focus ? .4:0,goal-.1));break;
+    case ']':seek(goal+.1);break;
     case 'Enter':case ' ':if(e.target!==canvas)return;if(!e.repeat)toggle();break;
     case 'ArrowLeft':halt();yaw-=.18;break;case 'ArrowRight':halt();yaw+=.18;break;
     case 'ArrowUp':halt();pitch-=.18;break;case 'ArrowDown':halt();pitch+=.18;break;
@@ -1485,8 +2427,11 @@ function makeScene(host,dialog,controls) {
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
  canvas.addEventListener('webglcontextrestored',onResize);
- return {select,reset,toggle,spin,expand,aim,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
+ return {select,reset,toggle,spin,expand,aim,seek,inspect,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
+
+
+
 
 return {makeScene};
 })();

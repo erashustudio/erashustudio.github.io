@@ -67,9 +67,17 @@ function track(a,b){
 hero.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')track(e.clientX/hero.clientWidth*2-1,(e.clientY-hero.getBoundingClientRect().top)/hero.clientHeight*2-1)});
 hero.addEventListener('pointerleave',()=>track(0,0));
 
-function updateStage({id,open,autoplay,zoom}){
- const label=open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
- const name=tr('Şarj istasyonu','Charging station');
+function updateStage({id,open,autoplay,zoom,progress=0,focus=0}){
+ const label=focus?(progress>.4?tr('Birleştir','Assemble'):tr('Parçaları ayır','Disassemble')):open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
+ const name=[tr('Şarj istasyonu','Charging station'),tr('Oyun kumandası','Gamepad'),tr('Mekanik klavye','Mechanical keyboard'),tr('Oyuncu faresi','Gaming mouse'),tr('Oyuncu kulaklığı','Gaming headset')][focus];
+ for(const el of [$('#travel'),$('#view-travel')]){
+   const low=el.id==='view-travel'&&focus?40:0;
+   el.min=low;el.value=Math.round(progress*100);
+   el.style.setProperty('--pct',100*(el.value-low)/(100-low)+'%');
+   el.setAttribute('aria-valuetext',progress===0?tr('Şarjda','Docked'):progress<=.4?tr('İstasyondan ayrılıyor','Releasing'):tr('Parçalar ayrıldı ','Disassembly ')+Math.round((progress-.4)/.6*100)+'%')
+ }
+ for(const b of document.querySelectorAll('[data-subject]'))b.setAttribute('aria-pressed',String(Number(b.dataset.subject)===focus));
+ viewer.classList.toggle('solo',!!focus);
  for(const s of document.querySelectorAll('.charge')){s.classList.toggle('released',open);s.title=$('.status',s).textContent=open?tr('Bağlantı kesildi','Undocked'):tr('Şarj oluyor','Charging')}
  $('#separate').dataset.short=open?tr('Şarja tak','Dock'):tr('Ayır','Release');
  $('#object-name').textContent=name;
@@ -78,7 +86,7 @@ function updateStage({id,open,autoplay,zoom}){
  $('#in').disabled=zoom>=2.6;
  $('#out').disabled=zoom<=.58;
  for(const b of [$('#explode'),$('#separate')]){
-    b.setAttribute('aria-pressed',String(open));
+    b.setAttribute('aria-pressed',String(focus?progress>.4:open));
     b.setAttribute('aria-label',label);
     $('span',b).textContent=label;
  }
@@ -86,6 +94,8 @@ function updateStage({id,open,autoplay,zoom}){
 try{
  scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage});
  scene.select('dock');
+ for(const el of [$('#travel'),$('#view-travel')])el.oninput=()=>scene.seek(Number(el.value)/100);
+ for(const b of document.querySelectorAll('[data-subject]'))b.onclick=()=>scene.inspect(Number(b.dataset.subject));
  for(const b of [$('#separate'),$('#explode')])b.onclick=()=>scene.toggle();
  for(const b of [$('#home-reset'),$('#reset')])b.onclick=()=>scene.reset();
  $('#spin').onclick=()=>scene.spin();
