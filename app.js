@@ -123,7 +123,7 @@ for(const b of $$('.project-open'))b.onclick=()=>{
  translate(detail);
  const video=$('video',detail);
  scene?.pause(true);detail.showModal();detail.scrollTop=0;
- if(video){if(english&&video.textTracks.length>1)video.textTracks[1].mode="showing";video.play().catch(()=>{})}
+ if(video){video.play().catch(()=>{})}
 };
 detail.addEventListener('close',()=>{$('video',detail)?.pause();$('#detail-body').replaceChildren()});
 for(const button of $$('.start'))button.onclick=()=>{
