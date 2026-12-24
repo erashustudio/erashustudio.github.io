@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://erashustudio.github.io/sitemap.xml
