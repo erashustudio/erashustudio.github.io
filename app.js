@@ -224,12 +224,108 @@ previewVisibility();
 const filmNames=new Map($$('.project.game .project-open').map(b=>[b.dataset.project,$('strong',b).textContent]));
 const films=[...filmNames.keys()], rail=$('.film-rail',detail);
 let showing='';
+// Keep the full movie unrequested on a direct 3D link. Stale loads may never
+// start another render loop after closing the panel or changing films.
+let pondWidget=null;
+function endPond(){
+ const old=pondWidget;pondWidget=null;
+ if(old)old.dispose();
+ detail.classList.remove?.('pond-active');
+}
+function buildPond(panel){
+ const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]};
+ const canvas=$('canvas',panel),on=new Set([1,2,3,4,5]),items=$('[data-limb]',panel);
+ const bars=$('.rates>div',panel);
+ const clear=$('.remove-parts',panel),reset=$('.renew',panel),wait=$('.pond-wait',panel);
+ const active=i=>on.has(i)?data.parts[i-1]:0;
+ const format=n=>n.toLocaleString(english?'en-US':'tr-TR',{maximumFractionDigits:1});
+ let view=null,dead=false;
+ const recalc=()=>{
+   const delta=[active(1)+active(2),(active(3)+active(4))*data.scale,active(5)];
+   const base=[data.atk,data.walk,data.health],max=[data.parts[0]+data.parts[1],(data.parts[2]+data.parts[3])*data.scale,data.parts[4]];
+   for(let i=0;i<3;i++){
+    const line=bars[i],start=base[i],end=start+delta[i];
+    $('b',line).textContent=format(end);
+    $('i',line).style.setProperty('--bonus',delta[i]/max[i]);
+    $('i',line).style.setProperty('--base',100*start/(max[i]+start)+'%');
+   }
+   for(const b of items)b.setAttribute('aria-pressed',String(on.has(+b.dataset.limb)));
+   $('.limb-count',panel).textContent=on.size+' / 5';
+   clear.disabled=!on.size;
+   view?.queue();
+ };
+ items.forEach(b=>b.onclick=()=>{
+  const i=Number(b.dataset.limb);
+  if(on.has(i))on.delete(i);else on.add(i);
+  recalc();
+ });
+ clear.onclick=()=>{on.clear();recalc()};
+ reset.onclick=()=>{for(let i=1;i<=5;i++)on.add(i);recalc();view?.reset()};
+ recalc();
+ function still(){
+  if(dead)return;
+  wait.hidden=false;
+  wait.textContent=tr('3D görünüm kullanılamıyor. Uzuv bonuslarını karşılaştırabilirsin.','3D view unavailable. You can still compare limb bonuses.');
+  canvas.hidden=true;$('.pool-label',panel).hidden=true;
+  panel.classList.add('unavailable')
+ }
+ import('./pond.js?v=life8').then(({mountPond})=>{
+   if(dead)return;
+   view=mountPond(canvas,on,motion,still);wait.hidden=true;
+ }).catch(still);
+ return {dispose(){dead=true;view?.dispose()}};
+}
+function initFilmTools(id,v,fromUrl){
+ const copy=$('.copy-film',detail);
+ if(!copy?.querySelector)return;
+ let copiedTimer;
+ const base=copy.getAttribute('aria-label');
+ copy.title=base;
+ copy.onclick=async()=>{
+  const url=location.href.split('#')[0]+'#work-'+id+(pondWidget?'-3d':'');
+  let done=false;
+  try{await navigator.clipboard.writeText(url);done=true}catch{}
+  if(!copy.isConnected)return;
+  const note=$('.film-toast',detail);
+  note.hidden=false;
+  note.textContent=done?tr('Bağlantı kopyalandı','Link copied'):url;
+  clearTimeout(copiedTimer);
+  copiedTimer=setTimeout(()=>{note.hidden=true},done?2300:9500);
+ };
+ if(id!=='jam')return;
+ const panel=$('.pond',detail),btn=$('.swap',detail);
+ const toggle=(open,link)=>{
+  endPond();
+  panel.hidden=!open;
+  detail.classList.toggle('pond-active',open);
+  btn.setAttribute('aria-pressed',String(open));
+  $('.film-toast',detail).hidden=true;
+  detail.scrollTop=0;
+  if(open){
+    v.pause();
+    const replacement=$('canvas',panel).cloneNode(false);
+    replacement.hidden=false;$('.pool-label',panel).hidden=false;
+    panel.classList.remove('unavailable');
+    $('.pond-wait',panel).hidden=false;
+    $('.pond-wait',panel).textContent=tr('3D model yükleniyor…','Loading 3D model…');
+    $('canvas',panel).replaceWith(replacement);
+    pondWidget=buildPond(panel)
+  }else{
+    v.play().catch(()=>{})
+  }
+  if(link)try{history.replaceState(history.state,'',open?'#work-jam-3d':'#work-jam')}catch{}
+ };
+ btn.onclick=()=>toggle(!pondWidget,true);
+ if(fromUrl&&location.hash==='#work-jam-3d')toggle(true,false)
+}
+
 function neighbor(steps){
  const i=films.indexOf(showing);
  return films[(i+steps+films.length)%films.length]
 }
 function openWork(id,fromUrl=false){
  const tpl=$('#template-'+id);if(!tpl)return;
+ endPond();
  if(showing&&detail.open)$('video',detail)?.pause();
  showing=id;
  $('#detail-body').replaceChildren(tpl.content.cloneNode(true));
@@ -247,6 +343,7 @@ function openWork(id,fromUrl=false){
  detail.scrollTop=0;
  syncClips();
  if(v){
+   initFilmTools(id,v,fromUrl);
    v.addEventListener('error',()=>{
      if(!detail.open||showing!==id)return;
      const msg=document.createElement('p');
@@ -254,14 +351,15 @@ function openWork(id,fromUrl=false){
      msg.textContent=tr('Film yüklenemedi. Bağlantını kontrol edip yeniden dene.','The film could not load. Check your connection and try again.');
      $('.detail-text',detail).append(msg)
    },{once:true});
-   v.play().catch(()=>{})
+   if(!pondWidget)v.play().catch(()=>{})
  }
  // Fragment links let a copied project URL open the same film on another
  // device. Advance within this single history entry when switching films.
  if(!fromUrl&&window.history?.pushState){
    const state=window.history.state||{},url='#work-'+id;
+     const existing=location.hash?.startsWith('#work-');
    try{
-     if(state.movie)window.history.replaceState(state,'',url);
+     if(state.movie||existing)window.history.replaceState(state,'',url);
      else window.history.pushState({movie:true,previous:location.hash},'',url)
    }catch{}
  }
@@ -276,17 +374,19 @@ detail.addEventListener('keydown',ev=>{
  }
 });
 function followWork(){
+ if(location.hash==='#work-jam-3d'){if(!pondWidget)openWork('jam',true);return}
  const id=location.hash?.match(/^#work-([a-z-]+)$/)?.[1];
  if(id&&$$('.project-open').some(b=>b.dataset.project===id)){
-   if(!detail.open||id!==showing)openWork(id,true)
+   if(!detail.open||id!==showing||pondWidget)openWork(id,true)
  }else if(detail.open)detail.close()
 }
 detail.addEventListener('close',()=>{
  if(detail.open)return;
+ endPond();
  $('video',detail)?.pause();$('#detail-body').replaceChildren();showing='';
  if(window.history&&location.hash?.startsWith('#work-')){
    if(window.history.state?.movie)window.history.back();
-   else window.history.replaceState(null,'','#projeler')
+   else {window.history.replaceState(null,'','#projeler');$('#projeler')?.scrollIntoView?.({behavior:'instant'})}
  }
  scene?.pause(false);syncClips()
 });
