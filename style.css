@@ -452,7 +452,7 @@ html{scrollbar-gutter:stable}
 .pond[hidden],.pool-label[hidden],#detail.pond-active .media,#detail.pond-active .detail-text>:not(.titles),.swap .to-film,#detail.pond-active .swap .to-3d{display:none}
 #detail.pond-active .swap .to-film{display:block}
 #detail.pond-active .film-toast{bottom:auto;top:calc(100% + 7px)}
-#detail.pond-active[open]{display:block;max-width:none;width:min(970px,94vw);height:auto;overflow:auto;background:linear-gradient(140deg,#171619,#0d0e10)}
+#detail.pond-active[open]{display:block;max-width:none;width:min(970px,94vw);height:fit-content;overflow:auto;background:linear-gradient(140deg,#171619,#0d0e10)}
 #detail.pond-active #detail-body{display:flex;flex-direction:column}
 #detail.pond-active .detail-text{order:-1;overflow:visible;padding:15px 0 15px 22px;align-self:stretch;margin-right:68px}
 #detail.pond-active .titles{margin:0}

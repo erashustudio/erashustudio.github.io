@@ -234,8 +234,8 @@ function endPond(){
 }
 function buildPond(panel){
  const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]};
- const canvas=$('canvas',panel),on=new Set([1,2,3,4,5]),items=$('[data-limb]',panel);
- const bars=$('.rates>div',panel);
+ const canvas=$('canvas',panel),on=new Set([1,2,3,4,5]),items=$$('[data-limb]',panel);
+ const bars=$$('.rates>div',panel);
  const clear=$('.remove-parts',panel),reset=$('.renew',panel),wait=$('.pond-wait',panel);
  const active=i=>on.has(i)?data.parts[i-1]:0;
  const format=n=>n.toLocaleString(english?'en-US':'tr-TR',{maximumFractionDigits:1});
