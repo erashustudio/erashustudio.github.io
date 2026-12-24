@@ -2,7 +2,7 @@
 const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.from(root.querySelectorAll(s));
 const header=$('header'), hero=$('.hero'), product=$('.product'), viewer=$('#viewer'), detail=$('#detail'), brief=$('#brief');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let english=false, current='pad', scene;
+let english=false, scene;
 const tr=(a,b)=>english?b:a;
 function translate(root){
   for(const el of $$('[data-en]',root)){
@@ -66,12 +66,12 @@ function track(a,b){
 }
 hero.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')track(e.clientX/hero.clientWidth*2-1,(e.clientY-hero.getBoundingClientRect().top)/hero.clientHeight*2-1)});
 hero.addEventListener('pointerleave',()=>track(0,0));
-const models=['pad','key','chip'];
-const modelLabel=id=>$('[data-model="'+id+'"]').getAttribute('aria-label');
+
 function updateStage({id,open,autoplay,zoom}){
- const label=open?tr('Birleştir','Assemble'):tr('Parçaları ayır','Separate');
- const name=modelLabel(id);
- $('#separate').dataset.short=open?tr('Birleştir','Assemble'):tr('Ayır','Separate');
+ const label=open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
+ const name=tr('Şarj istasyonu','Charging station');
+ for(const s of document.querySelectorAll('.charge')){s.classList.toggle('released',open);s.title=$('.status',s).textContent=open?tr('Bağlantı kesildi','Undocked'):tr('Şarj oluyor','Charging')}
+ $('#separate').dataset.short=open?tr('Şarja tak','Dock'):tr('Ayır','Release');
  $('#object-name').textContent=name;
  $('#artifact').setAttribute('aria-label',name+' · '+label);
  $('#spin').setAttribute('aria-pressed',String(autoplay));
@@ -83,16 +83,9 @@ function updateStage({id,open,autoplay,zoom}){
     $('span',b).textContent=label;
  }
 }
-function changeModel(id){
- current=id;
- for(const button of $$('[data-model]'))button.setAttribute('aria-pressed',String(button.dataset.model===id));
- if(scene){scene.select(id);return}
- $('.poster').src='media-'+id+'.webp';
- $('.poster').alt=modelLabel(id);
-}
 try{
  scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage});
- scene.select(current);
+ scene.select('dock');
  for(const b of [$('#separate'),$('#explode')])b.onclick=()=>scene.toggle();
  for(const b of [$('#home-reset'),$('#reset')])b.onclick=()=>scene.reset();
  $('#spin').onclick=()=>scene.spin();
@@ -105,14 +98,9 @@ try{
  $('.inline-tools').hidden=true;
  $('.inspect').hidden=true;
  $('#artifact').hidden=true;
- $('.poster').alt=modelLabel(current);
+ $('.poster').alt=tr('Erashu şarj istasyonu','Erashu charging station');$('.charge').hidden=true;
 }
 
-for(const b of $$('[data-model]'))b.onclick=()=>changeModel(b.dataset.model);
-for(const group of $$('.choices'))group.addEventListener('keydown',e=>{
- if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
- e.preventDefault();const key=models[(models.indexOf(current)+(e.key==='ArrowRight'?1:2))%3];changeModel(key);$('[data-model="'+key+'"]',group).focus();
-});
 for(const btn of $$('[data-close]'))btn.onclick=()=>btn.closest('dialog').close();
 for(const d of [brief,detail]){
  d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
@@ -134,15 +122,8 @@ for(const b of $$('.project-open'))b.onclick=()=>{
  $('h2',detail).id='detail-name';
  translate(detail);
  const video=$('video',detail);
- for(const film of $$('[data-film]',detail))film.onclick=()=>{
-   if(film.getAttribute('aria-pressed')==='false'){
-     for(const other of $$('[data-film]',detail))other.setAttribute('aria-pressed',String(other===film));
-     video.src='media-'+film.dataset.film+'.mp4';
-     video.removeAttribute('poster');video.setAttribute('aria-label',film.textContent);
-   }
-   video.play().catch(()=>{});
- };
  scene?.pause(true);detail.showModal();detail.scrollTop=0;
+ if(video){if(english&&video.textTracks.length>1)video.textTracks[1].mode="showing";video.play().catch(()=>{})}
 };
 detail.addEventListener('close',()=>{$('video',detail)?.pause();$('#detail-body').replaceChildren()});
 for(const button of $$('.start'))button.onclick=()=>{

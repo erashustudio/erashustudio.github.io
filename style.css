@@ -141,3 +141,61 @@ header{display:flex;justify-content:space-between;align-items:center;padding-top
  #explode{padding-inline:8px}
  #explode .ico{display:none}
 }
+
+.product{left:70%;width:min(54vw,105svh);height:min(45vw,73svh)}
+.product:after{height:18%;bottom:2%;width:96%;left:1%;background:radial-gradient(ellipse closest-side,#070104cd 5%,#3b04006b 45%,transparent)}
+.inline-tools{margin-right:clamp(16px,1.85vw,48px)}
+#separate{min-width:12.35em}
+.charge{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;color:#fff4e8}
+.charge[hidden]{display:none}
+.charge .status{position:absolute;clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;overflow:hidden}
+.battery{width:52px;height:26px;display:flex;padding:3.5px;gap:3px;border:1.6px solid #fff2e7dd;border-radius:6px;position:relative}
+.battery:after{content:'';position:absolute;top:6px;right:-5px;background:#fff2e7cc;width:3px;height:10px;border-radius:1px 2px 2px 1px}
+.battery i{flex:1;border-radius:1.5px;background:#fc271c;box-shadow:0 0 9px #ff23173a;transition:background .6s;animation:charging 2.7s ease-in-out infinite}
+.battery i:nth-child(2){animation-delay:.18s}.battery i:nth-child(3){animation-delay:.36s}.battery i:nth-child(4){animation-delay:.54s}
+.charge svg{transition:opacity .5s;filter:drop-shadow(0 0 6px #ff483d77)}
+@keyframes charging{0%,34%,100%{opacity:1}17%{opacity:.42}}
+.released svg{opacity:.3;filter:none}.released .battery i{background:#fff2e63b;box-shadow:none;animation:none}
+.cover{position:relative}.duration{position:absolute;right:15px;bottom:14px;padding:7px 12px;display:flex;gap:7px;align-items:center;background:#050507c9;border:1px solid #fff3;border-radius:999px;backdrop-filter:blur(10px);color:white;font-size:.81rem;font-weight:560;font-variant-numeric:tabular-nums}
+.duration svg{width:10px;height:12px}
+#detail:has(video){max-width:min(94vw,1000px);width:min(94vw,105svh);background:#100f11}
+#detail video{display:block;object-fit:contain;background:#050406}
+#detail video::cue{font-family:Inter,sans-serif}
+#detail:has(video) .detail-text{padding:clamp(22px,2.3vw,38px)}
+#detail:has(video) h2{margin:6px 0 12px}
+#detail:has(video) p{font-size:clamp(1rem,1.16vw,1.2rem)}
+@media(min-width:1000px){
+ .gallery{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:clamp(22px,2.15vw,56px)}
+ .gallery article{grid-column:span 3}.gallery article.game{grid-column:span 2}
+ .game .caption strong{font-size:clamp(1.5rem,2.14vw,2.9rem)}
+ .caption .more{width:clamp(41px,3.44vw,62px);height:auto;aspect-ratio:1}
+}
+@media(max-width:1080px){.product{left:70%;width:53.5vw}.charge{gap:8px}.battery{width:46px;height:24px}.charge svg{height:20px}}
+@media(max-width:740px),(max-aspect-ratio:4/5) and (max-width:1050px){
+ .product{left:auto;width:min(97vw,58svh);height:min(77vw,38svh)}
+ .inline-tools{margin-right:clamp(14px,5vw,32px)}
+ .charge .battery{height:24px;width:44px}.charge{gap:8px}
+ #separate{min-width:11.8em}
+ .drag-hint{font-size:.856rem}
+ .hero-bottom{bottom:max(25px,env(safe-area-inset-bottom),4.5svh)}
+ .hero{gap:clamp(15px,3.5svh,45px)}
+}
+@media(max-width:426px){#separate{min-width:8em} .inline-action{height:46px}#home-reset{width:46px}.inline-tools{gap:10px;font-size:.875rem}}
+@media(max-height:740px) and (orientation:portrait){.hero{gap:12px}.hero-bottom{bottom:20px}.product{height:min(75vw,36svh)}}
+@media(max-height:560px) and (orientation:landscape){.product{left:70%;width:min(54vw,94svh);height:65svh}.hero-bottom{bottom:14px}.charge{display:none}.hero-bottom .inline-tools{margin-right:0}}
+@media(prefers-reduced-motion:reduce){.battery i{animation:none}}
+@media(max-width:460px){
+ #viewer .view-controls{gap:clamp(4px,1.32vw,7px)}
+ #viewer #explode{font-size:clamp(.77rem,3.57vw,.93rem);padding-inline:clamp(7px,2.6vw,12px)}
+ #viewer #explode .ico{display:none}
+ .viewer-top h2{font-size:clamp(1.42rem,6.6vw,1.8rem)}
+ .viewer-foot .charge{display:none}
+}
+@media(max-width:355px){
+ #viewer{padding-inline:3vw}
+ .viewer-foot .view-controls button:not(#explode){width:37px}
+}
+@media(min-width:741px) and (max-width:950px) and (min-aspect-ratio:4/5){
+ .headline .pill{padding:.8em .82em}
+}
+

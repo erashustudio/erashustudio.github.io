@@ -320,55 +320,6 @@ function gamepad(g) {
   loft(base,[[.188,-.378,-1.55,m.polymer],[.116,-.357,-1.09,m.edge],[.047,-.291,-.64,m.edge],
     [.011,-.192,-.20,m.soft],[.003,-.097,-.008,m.polymer],[.006,-.059,.27,m.edge],
     [.024,-.029,1.24,m.edge]],m.edge,m.polymer)
-  // The rear shell holds the stamped battery shield, two haptic motors,
-  // injection-molded locating bosses and the wiring looms.
-  function rimPath(path,z,r,material,k=5){
-    line([...path,path[0]],z,r,material,k)
-  }
-  const innerCase=base.map(([x,y])=>[.947*x,.872*y+.03])
-  rimPath(innerCase,.068,.021,m.graphite)
-  g.box([0,.407,.083],[1.583,1.065,.068],.03,m.gasket)
-  g.box([0,.407,.128],[1.461,.995,.065],.03,m.carbon)
-  g.box([0,.427,.167],[1.275,.757,.018],.009,m.soft)
-  panelLogo(0,.424,.178,1.76,m.shine)
-  for(let i=-4;i<=4;i++)
-    g.box([.115*i,.012,.162],[.069,.047,.018],0,m.copper)
-  for(const s of [-1,1]){
-    g.box([.743*s,.395,.149],[.04,.754,.061],.008,m.shine)
-    g.box([.741*s,.395,.18],[.017,.542,.01],0,m.scarlet)
-    for (const [x,y] of [[.868,.805],[.871,-.149],[1.736,.467],[1.836,-1.203],[2.278,-.936]]){
-      cylinder(s*x,y,.114,.068,.115,m.graphite,16)
-      cylinder(s*x,y,.174,.058,.01,m.bolt,16)
-      cylinder(s*x,y,.182,.034,.009,m.gap,12)
-    }
-    const cradle=[[1.212,-.271],[1.592,.119],[1.828,.119],[2.11,-.155],
-      [2.269,-.664],[2.212,-1.102],[2.063,-1.256],[1.867,-1.054],[1.551,-.864]]
-    plate(mirror(cradle,s),.055,.084,.013,m.soft,m.panel)
-    rimPath(mirror(cradle,s),.082,.015,m.graphite)
-    for(let i=0;i<5;i++){
-      const x=1.333+.065*i,y=-.301-.106*i
-      line(mirror([[x,y],[x+.195,y+.195]],s),.102,.019,m.graphite,5)
-    }
-    // Cylindrical motor cans with a drive shaft and asymmetric brass weights.
-    const axis=[s*.345,-.939,0]
-    const pos=t=>[s*1.852+axis[0]*t,-.477+axis[1]*t,.142]
-    const can=(t,d,r,ma,seg=20)=>g.cyl(pos(t),r,d,ma,axis,seg)
-    can(0,.547,.131,m.bolt)
-    can(0,.35,.134,m.carbon)
-    can(-.217,.028,.134,m.ox)
-    can(-.247,.017,.134,m.red)
-    can(.211,.027,.134,m.soft)
-    can(.279,.031,.084,m.graphite)
-    can(.379,.204,.03,m.nickel,12)
-    const weight=pos(.442)
-    weight[0]+=.055*s
-    g.cyl(weight,.109,.111,m.copper,axis,16)
-    for(let j=0;j<3;j++){
-      const ribbon=[[1.746+j*.037,-.218],[1.633+j*.037,-.093],[1.431+j*.037,-.093],
-        [1.223+j*.037,.106+j*.04],[.773,.106+j*.04]]
-      line(mirror(ribbon,s),.145,.014,[m.scarlet,m.gap,m.foil][j],6)
-    }
-  }
   // Tooling lines split the front shell along both replaceable hand grips.
   // Both molds follow the same parting curve, so they meet when reassembled.
   const seam = bez([[2.092,.796],[1.981,.757],[1.176,.078],
@@ -382,132 +333,6 @@ function gamepad(g) {
   for (const s of [-1,1]){
     g.move(rail(s))
     shell(mirror(lower,s))
-  }
-  // A continuous copper-edged board follows the sticks, rocker and key contacts.
-  // The package heights all stay below the closed front case.
-  g.move(board)
-  const pcbHalf=[[0,1.1],[.69,1.1],[.805,1.216],[1.506,1.216],[1.837,.885],
-    [1.837,.407],[1.68,.25],[1.68,.018],[1.401,-.26],[1.19,-.26],[1.107,-.343],
-    [.856,-.343],[.784,-.271],[0,-.271]]
-  const pcb=pcbHalf.concat(mirror(pcbHalf.slice(1,-1).reverse(),-1))
-  plate(pcb,.058,.113,.015,m.enamel,m.ruby)
-  plate(pcb.map(([x,y])=>[x*.983,.42+.953*(y-.42)]),.061,.048,.005,m.enamel,m.foil)
-  plate(pcb.map(([x,y])=>[x*.983,.42+.953*(y-.42)]),.112,.119,.004,m.vin,m.copper)
-  // A small pin grid and a graphite heat spreader on each IC.
-  function chip(x,y,size,pins,main=false){
-    g.box([x,y,.15],[size,size,.06],.012,m.gasket)
-    g.box([x,y,.18],[size*.88,size*.88,.017],.006,m.silicon)
-    if(main) {
-      panelLogo(x,y,.189,.76,m.red)
-      cylinder(x-.151,y-.151,.191,.017,.006,m.brass,10)
-    }else cylinder(x-size*.24,y-size*.24,.191,.012,.005,m.foil,8)
-    for(let i=0;i<pins;i++){
-      const u=size*.82*((i+.5)/pins-.5)
-      for(const s of [-1,1]){
-        const offset=s*(size*.5+.026)
-        g.box([x+u,y+offset,.134],[.023,.073,.023],0,m.copper)
-        g.box([x+offset,y+u,.134],[.073,.023,.023],0,m.copper)
-      }
-    }
-  }
-  chip(0,.126,.425,10,true)
-  chip(-.558,.678,.225,5)
-  chip(.55,.705,.243,5)
-  chip(-1.291,.12,.218,5)
-  chip(1.273,.098,.208,5)
-  // Differential buses, test vias and gold contacts. All traces end on the board.
-  for(const s of [-1,1]){
-    const traces=[
-      [[.064,.402],[.064,.566],[.284,.786],[.284,1.03]],
-      [[.121,.402],[.121,.56],[.385,.824],[.385,1.022]],
-      [[.181,.402],[.181,.54],[.326,.685],[.443,.685]],
-      [[.278,.235],[.445,.402],[.559,.402],[.708,.551]],
-      [[.272,.152],[.387,.267],[.625,.267],[.794,.436],[.874,.436]],
-      [[.272,.069],[.471,.069],[.705,.303],[.867,.303],[1.098,.534]],
-      [[.27,-.03],[.411,-.03],[.569,.128],[.946,.128],[1.192,.374],[1.457,.374]],
-      [[.284,-.101],[.401,-.101],[.517,.015],[.968,.015],[1.153,.2]],
-      [[.006,-.128],[.006,-.187],[.071,-.252],[.748,-.252],[.819,-.32],[1.047,-.32],[1.13,-.237],[1.376,-.237],[1.647,.034],[1.647,.31],[1.792,.455],[1.792,.868]],
-      [[.151,-.148],[.209,-.206],[.906,-.206],[1.12,.008],[1.17,.008]],
-      [[.866,-.13],[.998,-.13],[1.174,.046],[1.174,.17]],
-      [[.951,.84],[.707,1.084],[.465,1.084]],
-      [[.76,.881],[.916,1.037],[1.372,1.037],[1.646,.763]],
-      [[1.045,.126],[1.045,.242],[1.322,.519],[1.471,.519],[1.621,.669]],
-      [[1.17,.267],[1.286,.383],[1.502,.383],[1.669,.55]],
-      [[1.704,.656],[1.466,.894],[1.202,.894],[1.06,.752],[.8,.752]],
-      [[1.468,.015],[1.557,.104],[1.557,.318]],
-      [[1.154,-.161],[1.34,-.161],[1.482,-.019]]
-    ]
-    traces.forEach((path,i)=>{
-      const p=mirror(path,s), [x,y]=p.at(-1)
-      line(p,.123,i===8?.012:.008,[m.red,m.foil,m.copper,m.led,m.scarlet][i%5],5)
-      cylinder(x,y,.129,.018,.008,i%4===0?m.amber:m.copper,8)
-    })
-    for(let i=0;i<6;i++){
-      const x=s*(.074+.087*i)
-      g.box([x,1.002,.134],[.057,.123,.026],0,m.brass)
-      g.box([x,1.026,.15],[.057,.021,.008],0,m.nickel)
-    }
-    for(const [x,y] of [[.369,.485],[.778,.794],[1.011,-.225],[1.071,.931],[1.534,.262]]){
-      cylinder(x*s,y,.161,.052,.071,m.silicon,14)
-      cylinder(x*s,y,.198,.047,.012,m.nickel,14)
-      g.box([x*s,y,.205],[.056,.008,.004],0,m.soft)
-    }
-    for(const [x,y] of [[.401,.98],[.92,-.26],[1.488,.11],[1.618,.944]]){
-      cylinder(x*s,y,.135,.047,.021,m.brass,14)
-      cylinder(x*s,y,.146,.025,.005,m.gap,12)
-    }
-    for(let i=0;i<6;i++){
-      const x=(.43+.082*i)*s
-      g.box([x,-.145,.144],[.047,.076,.026],0,m.nickel)
-      g.box([x,-.145,.153],[.051,.043,.029],0,i%3===0?m.led:m.gasket)
-    }
-    // Rear side of the board. Plated holes carry a second set of traces.
-    for(const [x,y] of [[.401,.98],[.92,-.26],[1.488,.11],[1.618,.944]]){
-      cylinder(x*s,y,.044,.047,.012,m.brass,12)
-      cylinder(x*s,y,.036,.025,.008,m.gap,12)
-    }
-    for(let i=0;i<7;i++){
-      const pins=[[.78,.61],[.81,.718],[.865,.31],[1.138,.552],[1.3,.237],[1.561,.56],[1.654,.454]]
-      for(const [u,v] of pins){
-        const x=s*(u+(i%3)*.042),y=v-.049*Math.floor(i/3)
-        cylinder(x,y,.039,.014,.022,m.nickel,6)
-      }
-      const path=traces[3+i].map(([x,y])=>[x*s,y+.045])
-      line(path,.042,.007,[m.foil,m.ox,m.scarlet][i%3],4)
-    }
-    for(let i=0;i<4;i++){
-      const y=.969-.059*i
-      const path=[[.147,.759-.059*i],[.35,y],[1.303-.052*i,y],
-        [1.59-.052*i,.682-.059*i],[1.59-.052*i,.401-.059*i]]
-      line(mirror(path,s),.043,.009,i===0?m.red:m.foil,5)
-    }
-    g.box([.564*s,.655,.032],[.317,.3,.052],.011,m.polymer)
-    for(let i=0;i<8;i++){
-      g.box([(.445+.034*i)*s,.473,.035],[.019,.075,.017],0,m.copper)
-    }
-  }
-  g.box([0,.415,.023],[.385,.385,.051],.009,m.gasket)
-  panelLogo(0,.415,-.003,.72,m.copper,-1)
-  // Two independent gimbal housings with collars and keyed drive shafts.
-  for (const [x,y] of [[-1.287,.724],[.646,.075]]){
-    cylinder(x,y,.026,.163,.055,m.gasket,22)
-    cylinder(x,y,-.009,.118,.021,m.shine,22)
-    cylinder(x,y,-.021,.066,.012,m.gap,12)
-    g.box([x,y,.146],[.432,.432,.064],.021,m.carbon)
-    cylinder(x,y,.185,.177,.038,m.bolt,28,.008)
-    cylinder(x,y,.198,.147,.024,m.gap,28)
-    halo(x,y,.201,.144,.011,m.red,28,6)
-    cylinder(x,y,.215,.077,.046,m.nickel,18,.006)
-    g.box([x,y,.24],[.08,.038,.007],0,m.gasket)
-  }
-  for(let i=0;i<4;i++){
-    const a=TAU*i/4
-    for (const [x,y,d] of [[-.654,.072,.193],[1.315,.744,.344]]){
-      const u=x+d*cos(a), v=y+d*sin(a)
-      cylinder(u,v,.143,.098,.038,m.ox,18)
-      cylinder(u,v,.164,.077,.022,m.copper,18)
-      cylinder(u,v,.174,.048,.021,m.gasket,16)
-    }
   }
   // Bridge / central machined crest.
   g.move(face)
@@ -771,364 +596,400 @@ function gamepad(g) {
 
 return {gamepad};
 })();
-const {keycap,chip}=(()=>{
-// Geometry for the two technology studies. Both mounts use a vertical
-// assembly axis. Y is up, +Z is the front edge of the workpiece.
-const TAU = Math.PI * 2, HALF = Math.PI * .5
-const finish = (color, metal, rough, glow = 0) => ({ color, metal, rough, glow })
-const black = finish('#101014', .47, .41)
-const cavity = finish('#07070a', .18, .52)
-const graphite = finish('#24252a', .65, .38)
-const graphiteEdge = finish('#46464e', .76, .26)
-const ceramic = finish('#191a1f', .18, .5)
-const silver = finish('#858895', .91, .23)
-const steel = finish('#50515a', .87, .32)
-const springMetal = finish('#b9aba2', .94, .19)
-const copper = finish('#ba6a41', .91, .31)
-const gold = finish('#eca069', .91, .25)
-const trace = finish('#8b624e', .9, .36)
-const cherry = finish('#87080a', .45, .23)
-const vermilion = finish('#de1814', .33, .23)
-const led = finish('#ff2116', .18, .23, .91)
-const ledEdge = finish('#ff4120', .28, .18, .7)
-const unit = v => {
-  const l = Math.hypot(...v) || 1
-  return v.map(x => x / l)
-}
-
-// A thin extruded outline in the XZ plane. Contours run clockwise as seen
-// from above. The ledges between successive profiles can use different metals.
-function bridge(g, lower, upper, mat) {
-  for (let i = 0; i < lower.length; ++i) {
-    const j = (i + 1) % lower.length
-    g.tri(lower[i], upper[i], upper[j], mat)
-    g.tri(lower[i], upper[j], lower[j], mat)
-  }
-}
-function disk(g, p, mat, up = true) {
-  for (let i = 1; i < p.length - 1; ++i) {
-    if (up) g.tri(p[0], p[i+1], p[i], mat)
-    else g.tri(p[0], p[i], p[i+1], mat)
-  }
-}
-function rectProfile(x, y, z, w, d, c) {
-  const a = w / 2, b = d / 2
-  return [[c-a,-b], [a-c,-b], [a,c-b], [a,b-c], [a-c,b], [c-a,b], [-a,b-c], [-a,c-b]]
-    .map(([u,v]) => [x+u,y,z+v])
-}
-function plate(g, pos, w, d, h, cut, bevel, material, edge = material) {
-  const [x,y,z] = pos, b = Math.min(h * .48, bevel)
-  const profiles = [[b,-h/2],[0,-h/2+b],[0,h/2-b],[b,h/2]]
-    .map(([s,j]) => rectProfile(x,y+j,z,w-2*s,d-2*s,cut-s*.55))
-  disk(g, profiles[0], material, false)
-  bridge(g, profiles[0], profiles[1], edge)
-  bridge(g, profiles[1], profiles[2], material)
-  bridge(g, profiles[2], profiles[3], edge)
-  disk(g, profiles[3], material)
-}
-function turn(side, x, y, z) {
-  switch (side & 3) {
-    case 1: return [z,y,-x]
-    case 2: return [-x,y,-z]
-    case 3: return [-z,y,x]
-    default: return [x,y,z]
-  }
-}
-function detail(g, s, x, y, z, w, h, d, mat, bevel = 0) {
-  g.box(turn(s,x,y,z), s&1 ? [d,h,w] : [w,h,d], bevel, mat)
-}
-function slashes(g, size, yAt, normAt, pad = 0, inset = cavity) {
-  for (let k=-1; k<=1; ++k) {
-    const x0 = size * .294 * k
-    for (const [add, height, mat] of [[.024,.003,inset],[.007,.007,cherry],[0,.012,led]]) {
-      const extent = (.361 + add) * size, halfWidth = (.096 + add) * size
-      const point = (x,z) => [x, yAt(x,z) + height * size + pad, z]
-      let prevL, prevR, prevNL, prevNR
-      for (let i=0; i<=12; ++i) {
-        const z = (i/6 - 1) * extent, x = x0 - .442*z
-        const l=point(x-halfWidth,z), r=point(x+halfWidth,z)
-        const nl=normAt(l[0],z), nr=normAt(r[0],z)
-        if (i) {
-          g.tri(prevL,l,r,mat,prevNL,nl,nr)
-          g.tri(prevL,r,prevR,mat,prevNL,nr,prevNR)
-        }
-        prevL=l; prevR=r; prevNL=nl; prevNR=nr
+const {mouse}=(()=>{
+// Erashu gaming mouse, resting on the XZ plane. Wheel towards -Z.
+function mouse(g) {
+  const coat={color:'#26272e',metal:.24,rough:.38}
+  const key={color:'#303139',metal:.3,rough:.36}
+  const frame={color:'#16161a',metal:.54,rough:.23}
+  const satin={color:'#484a51',metal:.66,rough:.27}
+  const grip={color:'#0f1013',metal:.08,rough:.75}
+  const rib={color:'#26262b',metal:.1,rough:.52}
+  const glossy={color:'#0b0a0d',metal:.62,rough:.17}
+  const cut={color:'#060507',metal:.05,rough:.92}
+  const led={color:'#ff2216',metal:.14,rough:.28,glow:.96}
+  const red={color:'#ce0f0b',metal:.3,rough:.26,glow:.54}
+  const gold={color:'#d49b48',metal:.78,rough:.22}
+  const clamp=t=>Math.max(0,Math.min(1,t))
+  const mix=(a,b,t)=>a+(b-a)*t
+  const sub=(p,q)=>p.map((x,i)=>x-q[i])
+  const cross=([a,b,c],[x,y,z])=>[b*z-c*y,c*x-a*z,a*y-b*x]
+  const unit=a=>{const d=Math.hypot(...a)||1;return a.map(x=>x/d)}
+  const line=(n,a,b)=>Array.from({length:n+1},(_,i)=>mix(a,b,i/n))
+  const surf=(xs,zs,fn,m,flip=false)=>{
+    let prev
+    for (let j=0;j<zs.length;j++) {
+      const z=zs[j]
+      const row=xs.map(x=>{
+        const h=.00011,p=fn(x,z)
+        const dx=sub(fn(x+h,z),fn(x-h,z)),dz=sub(fn(x,z+h),fn(x,z-h))
+        return [p,unit(flip?cross(dx,dz):cross(dz,dx))]
+      })
+      if(j)for (let k=1;k<row.length;k++){
+        const a=prev[k-1],b=row[k-1],c=row[k],d=prev[k]
+        const mat=typeof m==='function'?m((xs[k]+xs[k-1])/2,(zs[j]+zs[j-1])/2):m
+        g.tri(a[0],b[0],c[0],mat,a[1],b[1],c[1])
+        g.tri(a[0],c[0],d[0],mat,a[1],c[1],d[1])
       }
+      prev=row
     }
+  }
+  // Each station defines half breadth, spine height and shoulder height.
+  const stations=[
+    [-.775,0,.218,.218],[-.77,.16,.235,.219],[-.75,.323,.253,.203],
+    [-.716,.39,.268,.199],[-.65,.423,.289,.208],[-.49,.422,.356,.25],
+    [-.29,.408,.447,.306],[-.08,.407,.532,.361],[.155,.449,.599,.397],
+    [.262,.466,.61,.399],[.417,.465,.586,.369],[.553,.424,.512,.316],
+    [.657,.347,.414,.256],[.716,.261,.343,.215],[.759,.144,.268,.183],
+    [.775,0,.173,.173]
+  ]
+  function section(z) {
+    let i=1
+    while (i<stations.length-1 && stations[i][0]<z)i++
+    const a=stations[i-1],b=stations[i],l=stations[Math.max(0,i-2)],r=stations[Math.min(stations.length-1,i+1)]
+    const d=b[0]-a[0],t=clamp((z-a[0])/d)
+    return [1,2,3].map(k=>mix(a[k],b[k],t*t*(3-2*t))+d*t*(1-t)*((1-t)*(b[k]-l[k])/(b[0]-l[0])-t*(r[k]-a[k])/(r[0]-a[0])))
+  }
+  const levels=[]
+  for(let i=1;i<stations.length;i++){
+    const a=stations[i-1][0],b=stations[i][0]
+    levels.push(...line(Math.max(2,Math.ceil((b-a)/.05)),a,b).slice(0,-1))
+  }
+  levels.push(.775)
+  const top=(u,z,y=0)=>{
+    const [r,h,e]=section(z),w=u*u
+    const split=clamp((.025-z)*10)*clamp((z+.775)*80), channel=Math.exp(-w*75)
+    return [r*u,h-(h-e)*(.62*w+.38*w*w*w)-.022*channel*split+y,z]
+  }
+  const flank=(s,v,z,lift=0)=>{
+    const [r,h,e]=section(z)
+    const shoulder=.047*Math.sin(Math.PI*v)-.057*v
+    const thumb=s<0?.078*Math.exp(-((z+.06)**2)/.068)*Math.sin(Math.PI*v):0
+    return [s*(r*(1+shoulder-thumb)+lift),mix(e,.016,v),z]
+  }
+  const cols=[-1,-.98,-.942,-.89,-.78,-.61,-.445,-.28,-.19,-.13,-.073,-.021,0,.021,.073,.13,.19,.28,.445,.61,.78,.89,.942,.98,1]
+  surf(cols,levels,top,(u,z)=>z>.02-.112*u*u?coat:Math.abs(u)<.022?cut:key)
+  for(const s of [-1,1]) {
+    surf([0,.032,.057,.09,.16,.24,.35,.48,.6,.71,.76,.79,.84,.89,.936,1],levels,
+      (v,z)=>flank(s,v,z),(v,z)=>v<.032?satin:v<.057?cut:v<.09?frame:v>.84?frame:v>.79?glossy:v>.76?red:z<-.55||z>.57?glossy:grip,s<0)
+    // Recessed shoulder line and palm seam.
+    g.tube(levels.slice(1,-1).map(z=>flank(s,.045,z,.001)),.005,cut,5)
+    g.tube(line(17,0,1).map(t=>top(s*t,.021-.114*t*t,.0005)),.006,cut,6)
+    g.tube(line(16,-.738,-.092).map(z=>top(s*.918,z,.0002)),.0046,cut,5)
+    g.tube(line(18,-.725,-.093).map(z=>top(s*.928,z,.00065)),.0029,satin,4)
+    // Diagonal molded ribs wrap the thumb rest.
+    for(let j=0;j<16;j++){
+      const z=-.454+j*.0585
+      g.tube(line(3,0,1).map(t=>flank(s,.72-(s<0?.294:.513)*t,z+.102*t,.001)),.007,rib,5)
+    }
+    g.tube(levels.slice(3).map(z=>flank(s,.776,z,.003)),.0081,led,5)
+    g.tube(line(10,.524,.751).map(z=>flank(s,.22,z,.001)),.005,red,5)
+  }
+  surf([-1,1],levels,(u,z)=>[u*section(z)[0]*.943,.016,z],frame,true)
+  // Central optical sensor and two gold dock contacts.
+  for(const z of [-.58,.57])g.box([0,.008,z],[.536,.016,.137],.004,grip)
+  g.cyl([0,.014,.081],.105,.015,cut,'y',22)
+  g.cyl([0,.009,.081],.056,.007,glossy,'y',16)
+  for(const s of [-1,1])g.cyl([.082*s,.012,.361],.032,.012,gold,'y',12)
+  // Narrow splitter and scroll-wheel surround follow the crown.
+  surf([-1,1],line(9,-.679,.021),(u,z)=>top(u*.026,z,.002),cut)
+  surf([-1,-.92,.92,1],line(16,-.591,-.216),(u,z)=>top(u*.176*(1-.21*((z+.399)/.2)**6),z,.007),(u)=>Math.abs(u)>.92?satin:glossy)
+  const wheel=[0,.377,-.404]
+  g.cyl(wheel,.126,.108,red,'x',32,.007)
+  g.cyl(wheel,.133,.074,grip,'x',32,.005)
+  for(const s of [-1,1]){
+    g.ring([s*.047,wheel[1],wheel[2]],.125,.009,led,'x',30,6)
+    g.cyl([s*.055,wheel[1],wheel[2]],.109,.011,glossy,'x',24,.003)
+    g.ring([s*.061,wheel[1],wheel[2]],.085,.003,red,'x',24,5)
+    g.cyl([s*.062,wheel[1],wheel[2]],.038,.007,satin,'x',18)
+  }
+  for(let i=0;i<16;i++){
+    const a=(i-9)*Math.PI/17
+    g.box([0,wheel[1]+.133*Math.cos(a),wheel[2]+.133*Math.sin(a)],[.069,.009,.011],0,rib,[a,0,0])
+  }
+  g.box([0,.501,-.116],[.109,.028,.101],.008,frame,[-.38,0,0])
+  g.box([0,.514,-.123],[.051,.006,.011],.002,led,[-.38,0,0])
+  for(const z of [-.254,-.023]){
+    // The side paddles are tangent to the thumb contour.
+    const [x,y]=flank(-1,.258,z)
+    const pitch=z<-.15?-.21:-.155
+    g.box([x-.017,y,z],[.052,.067,.207],.011,frame,[pitch,z<-.15?.136:-.036,0])
+    g.box([x-.046,y+.002,z],[.011,.037,.156],.004,satin,[pitch,z<-.15?.136:-.036,0])
+  }
+  // Surface-conforming illuminated slash inlays on the palm.
+  for(const index of [-1,0,1]){
+    const logo=(t,z)=>{
+      const x=index*.082+t*.026-(z-.424)*.475
+      return top(x/section(z)[0],z,.0023)
+    }
+    surf([-1,0,1],line(7,.33,.518),logo,led)
   }
 }
 
-// Topography sampled analytically. This keeps the gloss rolling smoothly
-// along the bowl while the slash inlays stay flush with the concave surface.
-const bowl = (x,z) => 1.226 + .084*x*x + .027*z*z - .037*z
-const slope = (x,z) => unit([-.168*x,1,.037-.054*z])
-function capShell(g) {
-  const contour = []
-  for (let k=0; k<4; ++k) {
-    const [a,b] = [[1,-1],[1,1],[-1,1],[-1,-1]][k]
-    const [c,d] = [[1,1],[-1,1],[-1,-1],[1,-1]][k]
-    for (let i=0; i<=8; ++i) {
-      const t = (k-1+i/8)*HALF
-      contour.push([a,b,Math.cos(t),Math.sin(t)])
-    }
-    for (let i=1; i<15; ++i) {
-      const t = k*HALF
-      contour.push([a+(c-a)*i/15,b+(d-b)*i/15,Math.cos(t),Math.sin(t)])
-    }
-  }
-  let old
-  const surface = finish('#26262b',.13,.42)
-  const side = finish('#1a1a20',.21,.39)
-  function ring(w, r, y, arc, mat, dished = false) {
-    const points = contour.map(([a,b,nx,nz]) => {
-      const x=(w-r)*a+r*nx, z=(w-r)*b+r*nz
-      const h=dished?bowl(x,z)+y:y
-      const c=Math.cos(arc), s=Math.sin(arc)
-      return [[x,h,z],unit([nx*c-(dished ? .168*x*s : 0),s,nz*c+(dished ? (.037-.054*z)*s : 0)])]
-    })
-    if (old) for(let i=0; i<old.length; ++i) {
-      const j=(i+1)%old.length
-      const [a,na]=old[i], [b,nb]=points[i], [c,nc]=points[j], [d,nd]=old[j]
-      g.tri(a,b,c,mat,na,nb,nc); g.tri(a,c,d,mat,na,nc,nd)
-    }
-    old=points
-  }
-  // Hollow underside, integral socket, red gasket and double-step skirt.
-  ring(.822,.15,.999,Math.PI,cavity)
-  for (let i=0;i<old.length;i++)
-    g.tri([0,.999,0],old[i][0],old[(i+1)%old.length][0],cavity)
-  ring(1.041,.207,.29,Math.PI+.22,black)
-  ring(1.054,.212,.264,Math.PI+.96,black)
-  ring(1.075,.214,.259,-HALF,graphiteEdge)
-  ring(1.111,.222,.259,-HALF,black)
-  ring(1.13,.23,.277,-.58,graphiteEdge)
-  ring(1.13,.23,.302,0,black)
-  ring(1.116,.224,.307,.32,cavity)
-  ring(1.112,.221,.339,0,led)
-  ring(1.132,.236,.348,-.58,cherry)
-  ring(1.142,.239,.362,-.28,graphiteEdge)
-  ring(1.144,.241,.386,.1,side)
-  ring(1.122,.238,.486,.25,side)
-  ring(.948,.196,-.147,.204,side,true)
-  ring(.932,.188,-.073,.271,side,true)
-  ring(.921,.186,-.043,.51,side,true)
-  ring(.904,.182,-.019,.837,surface,true)
-  ring(.879,.179,-.005,1.213,surface,true)
-  ring(.85,.169,0,HALF,surface,true)
-  for (let i=14;i>=1;i--) ring(.85*i/15,.169*i/15,0,HALF,surface,true)
-  for (let i=0;i<old.length;++i) {
-    const [a,na] = old[i], [b,nb] = old[(i+1)%old.length]
-    g.tri([0,bowl(0,0),0],b,a,surface,slope(0,0),nb,na)
-  }
-  slashes(g,1.027,bowl,slope)
-  g.cyl([0,.75,0],.335,.52,graphite,'y',40,.03)
-  g.cyl([0,.49,0],.243,.026,cavity,'y',32,.006)
-  for (const w of [-1,1]) {
-    g.box([0,.765,w*.591],[.046,.433,.54],.006,black)
-    g.box([w*.591,.765,0],[.54,.433,.046],.006,black)
-  }
+return {mouse};
+})();
+const {headset}=(()=>{
+// Wireless over-ear headset. Y up, ear cups face ±X. At X=Z=0 the
+// inner headband rests on the dock at Y=2.51. The dock owns all offsets.
+function headset(g) {
+ const {tri,cyl,tube}=g,pi=Math.PI,tau=2*pi,sin=Math.sin,cos=Math.cos;
+ const mat=(color,metal,rough,glow=0)=>({color,metal,rough,glow});
+ const carbon=mat('23242c',.52,.32),graphite=mat('31313a',.69,.26),
+   velvet=mat('27262b',.08,.81),leather=mat('282832',.07,.52),
+   rubber=mat('131319',.18,.59),voids=mat('09080d',.1,.76),
+   steel=mat('787481',.91,.23),alloy=mat('464652',.87,.24),
+   inset=mat('731716',.64,.32),crimson=mat('c82119',.42,.25,.32),
+   red=mat('ff2515',.31,.19,.92),gold=mat('ebac66',.92,.22);
+ function quad(a,b,c,d,m) {
+   tri(a[0],b[0],c[0],m,a[1],b[1],c[1]);
+   tri(a[0],c[0],d[0],m,a[1],c[1],d[1]);
+ }
+ function bridge(a,b,m) {
+   for(let i=0;i<a.length;i++){const j=(i+1)%a.length;quad(a[i],b[i],b[j],a[j],m)}
+ }
+ const list=(n,f)=>Array.from({length:n},(_,i)=>f(i));
+ // Rounded rectangular section transported along the elliptical metal arch.
+ const point=(a,r,z)=>[(.91+r)*sin(a),1.274+(1.414+r)*cos(a),z];
+ function ribbon(a0,a1,inner,outer,half,b,m,n,trim) {
+   let prev;
+   for(let i=0;i<=n;i++){
+     const a=a0+(a1-a0)*i/n;
+     const edge=[0,1,2,3].flatMap(k=>list(3,j=>{
+       const t=(k+.5*j)*pi/2,nr=cos(t),nz=sin(t);
+       const r=k===0||k===3?outer-b:inner+b;
+       const z=k<2?half-b:b-half;
+       return [point(a,r+nr*b,z+nz*b),[sin(a)*nr,cos(a)*nr,nz]];
+     }));
+     if(prev)bridge(prev,edge,m);
+     if(!i||i===n){
+       const c=point(a,(inner+outer)/2,0),s=i?1:-1,N=[s*cos(a),-s*sin(a),0];
+       for(let j=0;j<edge.length;j++)tri(c,edge[j][0],edge[(j+1)%edge.length][0],m,N,N,N);
+     }
+     prev=edge;
+   }
+   if(trim)for(const d of [-1,1])tube(list(n+1,i=>point(a0+(a1-a0)*i/n,(inner+outer)/2,d*half)),.009,trim,5);
+ }
+ ribbon(-1.47,1.47,-.039,.037,.141,.015,alloy,42);
+ ribbon(-1.13,1.13,-.068,.092,.196,.038,carbon,36,crimson);
+ ribbon(-.98,.98,-.178,-.045,.175,.045,leather,28);
+ for(const z of [-.136,.136])tube(list(29,i=>point(-.95+i*1.9/28,.0868,z)),.005,rubber,4);
+ for(const z of [-.076,0,.076])cyl([0,2.516,z],.024,.014,gold,'y',12);
+ for(const s of [-1,1]){
+   // Telescoping assembly, locking ferrule and graduation notches.
+   ribbon(s*1.03,s*1.18,-.082,.098,.202,.021,graphite,4);
+   ribbon(s*1.107,s*1.13,-.084,.102,.205,.012,crimson,2);
+   ribbon(s*1.39,s*1.527,-.062,.071,.181,.018,carbon,4);
+   for(let j=0;j<4;j++){
+     const a=s*(1.235+j*.039);
+     tube([point(a,.037,.02),point(a,.037,.104)],.006,j===0?red:rubber,4);
+   }
+   // Cushions, acoustic baffle, brushed chamfer and recessed light pipe
+   // are separate profiles. Each ring is elliptical and tilted forward.
+   const cy=.674,lean=.096,u=cos(lean),v=sin(lean),b=.874;
+   function map(x,y,z){return [s*x,cy+u*y-v*z,v*y+u*z]}
+   function radial(x,y,z){return [s*x,u*y-v*z,v*y+u*z]}
+   function surface(profile,n=40) {
+     let prev;
+     for(const [x,r,angle,m] of profile) {
+       const ring=list(n,j=>{
+         const a=tau*j/n,t=angle*pi/180;
+         return [map(x,r*cos(a),r*b*sin(a)),radial(cos(t),sin(t)*cos(a),sin(t)*sin(a)/b)];
+       });
+       if(prev)bridge(prev,ring,m);prev=ring;
+     }
+   }
+   surface([[.542,0,180],[.542,.364,180,voids],[.531,.4,180,rubber],[.554,.571,180,rubber],
+     [.563,.616,137,carbon],[.583,.649,114,graphite],[.609,.662,90,alloy],
+     [.628,.662,90,alloy],[.638,.652,43,steel],[.641,.652,90,rubber],[.659,.652,90,voids],
+     [.666,.664,144,carbon],[.681,.674,90,alloy],[.759,.674,90,carbon],[.783,.67,74,carbon],
+     [.797,.664,70,inset],[.818,.65,56,graphite],[.913,.572,47,graphite],
+     [.938,.542,43,alloy],[.95,.522,30,carbon],[.955,.498,0,carbon],[.955,.477,0,steel],
+     [.948,.467,-47,voids],[.94,.451,-49,voids],[.94,.431,45,crimson],[.959,.421,48,red],
+     [.973,.411,40,red],[.981,.398,30,inset],[.995,.38,38,graphite],[1.026,.33,24,alloy],
+     [1.032,.316,0,carbon],[1.028,.303,-41,rubber],[1.032,.294,30,graphite],
+     [1.04,.265,4,carbon],[1.04,0,0,carbon]]);
+   surface([[.548,.394,-113],[.492,.369,-90,voids],[.398,.377,-126,rubber],
+     [.348,.418,-145,velvet],[.329,.471,180,leather],[.326,.534,178,leather],
+     [.341,.589,150,leather],[.38,.627,124,leather],[.43,.639,99,leather],
+     [.467,.642,90,velvet],[.483,.64,90,rubber],[.493,.637,77,leather],
+     [.529,.617,46,velvet],[.571,.56,0,rubber],
+     [.571,.416,0,rubber],[.548,.394,-113,voids]]);
+   function trace(x,r,a0,a1,width,m,n){
+     tube(list(n+1,i=>{const a=a0+(a1-a0)*i/n;return map(x,r*cos(a),r*b*sin(a))}),width,m,5)
+   }
+   trace(.884,.597,-1.54,1.54,.0075,alloy,18);
+   trace(.459,.642,0,tau,.005,graphite,36);
+   for(let j=0;j<3;j++){
+     const a=tau*j/3+.025;
+     trace(.963,.449,a,a+1.97,.01,crimson,14);
+     trace(.962,.449,a+.035,a+.25,.011,red,3);
+   }
+   for(let i=-1;i<=1;i++){
+     const slash=(x,w,h,m)=>{
+       const pt=(dy,dz)=>[x*s,cy+dy,-s*(i*.092+dz+dy*.46)];
+       const p=[pt(-h,-w),pt(-h,w),pt(h,w),pt(h,-w)],N=[s,0,0];
+       for(let j=1;j<=2;j++)tri(p[0],p[j],p[j+1],m,N,N,N);
+     };
+     slash(1.041,.037,.119,rubber);slash(1.044,.027,.106,red)
+   }
+   // Two floating yokes, fixed by anodized journals on ±Z.
+   for(const d of [-1,1]){
+     const path=list(11,i=>{
+       const a=1.416*i/10;
+       return [s*(.923-.177*sin(a)**2),.669+.745*cos(a),d*.593*sin(a)];
+     });
+     tube(path,.052,graphite,7);
+     tube(path.map(([x,y,z])=>[x+s*.049,y,z]),.008,steel,4);
+     cyl([s*.746,.778,d*.595],.099,.069,rubber,'z',16);
+     cyl([s*.746,.778,d*.633],.07,.012,alloy,'z',14);
+     cyl([s*.746,.778,d*.637],.037,.004,voids,'z',6);
+   }
+   for(let j=0;j<15;j++){
+     const a=2.71+j*.061;
+     tube([map(.822,.654*cos(a),.654*b*sin(a)),map(.884,.602*cos(a),.602*b*sin(a))],.009,voids,4)
+   }
+   if(s>0){
+     cyl([.731,.364,.52],.068,.046,alloy,[0,-.48,.88],16);
+     tube([[.689,.409,.546],[.762,.409,.546]],.009,red,5);
+   }else{
+     for(const dx of [-.045,.045])cyl([-.719+dx,.005,.003],.026,.01,gold,'y',10);
+   }
+ }
 }
 
-function keycap(g) {
-  g.move([0,.99,0])
-  capShell(g)
-  // Stem and sliding carriage.
-  g.move([0,.32,0])
-  g.box([0,.317,0],[.445,.477,.152],.023,vermilion)
-  g.box([0,.317,0],[.152,.477,.445],.023,vermilion)
-  plate(g,[0,.101,0],.78,.67,.166,.087,.026,vermilion,ledEdge)
-  plate(g,[0,.012,0],.855,.736,.06,.11,.02,cherry)
-  g.cyl([0,-.089,0],.219,.241,vermilion,'y',36,.024)
-  for (const x of [-1,1]) {
-    g.box([x*.441,-.129,0],[.094,.46,.52],.023,vermilion)
-    g.box([x*.441,-.184,0],[.101,.25,.164],.018,cherry)
-  }
-  // Guide rails are separate from the sliding core.
-  g.move([0,-.135,0])
-  const path=[]
-  for (let i=0;i<=240;i++) {
-    const t=i/240, a=8.5*TAU*t
-    path.push([.268*Math.cos(a),-.873+.823*t,.268*Math.sin(a)])
-  }
-  g.tube(path,.036,springMetal,8)
-  for(const x of [-1,1]) for (const z of [-1,1]) {
-    const v=.592*x, w=.566*z
-    g.box([v,-.547,w],[.143,.753,.18],.03,black)
-    g.box([v,-.536,w*1.125],[.094,.576,.037],.009,steel)
-    g.box([v,-.503,w*1.174],[.031,.362,.024],.007,led)
-    g.box([v,-.175,w],[.183,.116,.207],.024,graphiteEdge)
-    g.box([v,-.115,w],[.112,.036,.102],.009,cherry)
-  }
-  for (const x of [-1,1]) {
-    g.box([x*.584,-.182,0],[.158,.095,1.05],.025,graphite)
-    g.box([x*.673,-.553,0],[.116,.654,.843],.018,cherry)
-    for(let n=-2;n<=2;n++) {
-      g.box([x*.739,-.58,n*.124],[.015,.466,.046],0,vermilion)
+return {headset};
+})();
+const {station}=(()=>{
+
+
+
+
+
+const material=(color,metal=.51,rough=.37,glow=0)=>({color,metal,rough,glow});
+const ink=material('#121217',.25,.42), black=material('#1a1a20',.35,.39),coal=material('#27262c',.47,.41),brushed=material('#46464f',.75,.35),alloy=material('#716c70',.83,.31),rubber=material('#201d20',.12,.62),dark=material('#08070a',.21,.55),cherry=material('#a21918',.52,.28,.17),red=material('#fa190b',.3,.26,.94),gold=material('#e8ab53',.87,.29),hot=material('#ff3c21',.29,.22,1),white=material('#fff2e6',.28,.38,.68),legend=material('#ddd7d2',.27,.48,.12);
+const xz=(x,z,w,d,r)=>[[x-w/2+r,z-d/2],[x+w/2-r,z-d/2],[x+w/2,z-d/2+r],[x+w/2,z+d/2-r],[x+w/2-r,z+d/2],[x-w/2+r,z+d/2],[x-w/2,z+d/2-r],[x-w/2,z-d/2+r]];
+function shell(g,x,z,layers){
+  let last;
+  for(const [y,w,d,r,m] of layers){
+    const pts=xz(x,z,w,d,r).map(([u,v])=>[u,y,v]);
+    for(let i=0;i<8;i++){
+      let j=(i+1)%8;
+      if(!last)g.tri([x,y,z],pts[i],pts[j],m);
+      else {g.tri(last[i],pts[i],pts[j],m);g.tri(last[i],pts[j],last[j],m)}
     }
-    g.box([x*.744,-.500,0],[.074,.152,.692],.013,graphite)
-    g.box([x*.787,-.5,0],[.014,.055,.36],0,led)
+    last=pts;
   }
-  // A warm copper wiper visible through the cutaway.
-  for (const s of [0,2]) for (const x of [-1,1]) {
-    const leaf = [[.454,-.9],[.454,-.67],[.381,-.539],[.381,-.394],[.411,-.338]]
-    for(let n=0;n<3;n++) g.tube(leaf.map(([a,y])=>turn(s,a*x,y,.407+.022*n)),.015,gold,6)
+  for(let i=0;i<8;i++)g.tri([x,last[i][1],z],last[(i+1)%8],last[i],layers.at(-1)[4]);
+}
+function line(g,x,y,z,w,d,r,m,h){
+ const pts=xz(x,z,w,d,r).map(([u,v])=>[u,y,v]);g.tube([...pts,pts[0]],h,m,6)
+}
+function deck(g){
+ const box=g.box;
+ for(const x of [-2.74,2.74])for(const z of [-1.46,1.47])box([x,-1.48,z],[.68,.12,.48],.047,rubber);
+ shell(g,0,0,[[-1.465,6.43,3.73,.24,dark],[-1.413,6.65,3.97,.31,black],[-1.381,6.68,4,.32,brushed],[-1.349,6.7,4.02,.32,dark],[-1.309,6.82,4.14,.36,ink],[-1.183,6.82,4.14,.36,coal],[-.981,6.54,3.90,.29,brushed],[-.971,6.51,3.87,.29,alloy],[-.95,6.48,3.84,.28,coal]]);
+ line(g,0,-1.36,0,6.7,4.03,.325,cherry,.011);
+ line(g,0,-.947,0,6.32,3.7,.247,ink,.012);
+ // A machined, sloped front panel, with light pipes recessed behind the bezel.
+ const panel=(x,y,w,h,m,f=.0)=>box([x,y,2.075-(y+1.18)*.60+f],[w,h,.018],.005,m,[-.54,0,0]);
+ panel(0,-1.118,3.55,.222,black);
+ for(const x of [-1.2,-.58,.58,1.2]){
+   panel(x,-1.127,.371,.085,dark,.013);
+   panel(x,-1.127,.314,.041,red,.027);
+   panel(x,-1.129,.262,.013,white,.038);
+ }
+ for(const [x,y,w,h] of [[-.031,.04,.067,.10],[.033,-.038,.066,.1]])box([x,-1.124+y,2.122-(y+.056)*.60],[w,h,.023],.005,white,[-.54,0,-.44]);
+ panel(0,-1.122,.139,.032,white,.043);
+ // Rear power connection, cooling slots and fasteners.
+ box([0,-1.25,-2.073],[.52,.152,.023],.011,dark);
+ box([0,-1.25,-2.087],[.25,.046,.01],.005,alloy);
+ for(const s of [-1,1])for(let i=0;i<21;i++)box([s*(.55+.099*i),-1.245,-2.072],[.043,.099,.008],0,dark);
+ for(const s of [-1,1])for(let i=0;i<10;i++)box([s*3.411,-1.245,-.35+.091*i],[.007,.103,.044],0,dark);
+ for(const x of [-2.97,2.97])for(const z of [-1.42,1.42]){
+   g.cyl([x,-1.463,z],.067,.03,brushed,'y',12);g.cyl([x,-1.484,z],.037,.015,dark,'y',6)
+ }
+ // Controller cradle with charging contacts.
+ const a=-1.34,b=-1.045;
+ shell(g,a,b,[[-.947,3.13,1.40,.16,dark],[-.897,3.1,1.37,.155,black],[-.875,3.1,1.37,.155,cherry],[-.627,2.91,1.18,.124,coal],[-.606,2.88,1.15,.121,brushed],[-.582,2.86,1.13,.118,ink]]);
+ box([a,-.735,b+.675],[.61,.048,.045],.017,hot);
+ for(const s of [-1,1])box([a+s*.905,-.523,b+.045],[.56,.15,.76],.07,rubber);
+ shell(g,a,b,[[-.606,1.45,.71,.07,dark],[.055,.95,.55,.06,brushed],[.087,.91,.51,.06,ink]]);
+ for(const dx of [-.14,0,.14])g.cyl([a+dx,.125,b],.039,.087,gold,'y',12,.012);
+ // Headset stand, padded crown and guide rails.
+ const u=1.665,v=-1.047;
+ shell(g,u,v,[[-.945,2.43,1.34,.14,ink],[-.89,2.38,1.29,.13,black],[-.714,2.19,1.16,.12,coal],[-.696,2.145,1.11,.11,brushed],[-.685,2.124,1.09,.11,rubber]]);
+ box([u,-.834,v+.689],[.53,.052,.045],.017,hot);
+ box([u,.475,v],[.282,2.333,.26],.055,brushed);box([u,.504,v+.134],[.148,2.17,.028],.013,black);
+ box([u,.50,v+.156],[.038,2.04,.018],.009,red);
+ box([u,1.651,v],[.56,.26,.42],.058,black);box([u,1.805,v],[.61,.08,.47],.037,rubber);
+ for(const dx of [-.072,.072])g.cyl([u,1.855,v+dx],.033,.065,gold,'y',12,.01);
+ // Induction coils and two recessed charging areas.
+ for(const [x,z,w,d] of [[-.867,.77,4.36,1.872],[2.23,.77,1.60,1.872]]){
+   shell(g,x,z,[[-.953,w,d,.143,dark],[-.934,w,d,.143,black],[-.926,w-.033,d-.033,.137,rubber]]);
+   line(g,x,-.926,z,w-.066,d-.066,.125,red,.009);
+   for(let i=0;i<4;i++)g.ring([x,-.921,z],.36-i*.032,.009,i===0?cherry:brushed,'y',40,5);
+   for(const dx of [-.056,0,.056])g.cyl([x+dx,-.916,z],.018,.022,gold,'y',12,.004)
+ }
+}
+const alpha={
+ A:'607228',B:'6001244376|345',C:'2068',D:'6015876',E:'2068|34',F:'206|34',G:'206854',H:'06|28|35',I:'02|17|68',J:'0286',K:'06|238',L:'068',M:'60428',N:'6082',O:'02680',P:'60253',Q:'02860|48',R:'60253|48',S:'203586',T:'02|17',U:'0682',V:'072',W:'06482',X:'08|26',Y:'042|47',Z:'0268',
+ 0:'02860',1:'317|68',2:'025368',3:'0286|45',4:'035|28',5:'203586',6:'206853',7:'026',8:'02860|35',9:'85302', '-':'35','+':'35|17','<':'238','>':'056','^':'618','?':'02547','/':'26','.':'67',',':'47','=':'02|35','[':'1067',']':'1287','!':'14|47','~':'342'
+};
+function keyboard(g){
+ shell(g,0,0,[[0,4.08,1.54,.09,dark],[.029,4.127,1.57,.09,black],[.046,4.132,1.57,.09,brushed],[.135,4.13,1.57,.09,coal],[.15,4.1,1.54,.082,brushed],[.153,4.03,1.474,.07,dark]]);
+ line(g,0,.157,0,3.995,1.444,.052,cherry,.008);
+ const rows=[
+ [['~'],...Array.from('1234567890-=').map(t=>[t]),['<',2]],
+ [['>',1.5],...Array.from('QWERTYUIOP[]').map(t=>[t]),['/',1.5]],
+ [['^',1.75],...Array.from('ASDFGHJKL').map(t=>[t]),['.'],[','],['<',2.25]],
+ [['^',2.25],...Array.from('ZXCVBNM,./').map(t=>[t]),['^',1.75],['^']],
+ [['C',1.25],['/',1.25],['A',1.25],[' ',6.25],['A'],['F'],['<'],['V'],['>']]
+ ];
+ const unit=.262;
+ for(let r=0;r<5;r++){
+  let a=-7.5*unit;const z=(r-2)*.278,h=.304+(2-r)*.013;
+  for(const [char,n=1] of rows[r]){
+   const x=a+unit*n*.5,w=unit*n-.019;a+=unit*n;
+   const m=(r===0&&x< -1.75)?cherry:char===' '?black:n>1?coal:brushed;
+   g.box([x,.168,z],[w,.025,.247],0,red);
+   shell(g,x,z,[[.18,w,.25,.018,black],[h-.013,w-.035,.206,.022,coal],[h,w-.059,.181,.016,m]]);
+   for(const p of (alpha[char]||'').split('|')){
+    const pc=c=>[x+(Number(c)%3-1)*.027,h+.002,z+(Math.floor(Number(c)/3)-1)*.038];
+    for(let k=1;k<p.length;k++){
+     const [x1,y,z1]=pc(p[k-1]),[x2,,z2]=pc(p[k]),dx=x2-x1,dz=z2-z1,l=Math.hypot(dx,dz)||.01,b=.005*dx/l,c=.005*dz/l;
+     const aa=[x1-c,y,z1+b],bb=[x1+c,y,z1-b],cc=[x2+c,y,z2-b],dd=[x2-c,y,z2+b];
+     g.tri(aa,bb,cc,legend);g.tri(aa,cc,dd,legend)
+    }
+   }
   }
-  g.move([0,-.58,0])
-  plate(g,[0,-.888,0],1.5,1.5,.132,.146,.025,graphite,steel)
-  plate(g,[0,-.991,0],1.558,1.558,.09,.137,.013,cherry,vermilion)
-  plate(g,[0,-1.025,0],1.569,1.569,.034,.145,.008,led)
-  plate(g,[0,-1.125,0],1.668,1.668,.185,.18,.029,black,graphiteEdge)
-  g.cyl([0,-.797,0],.153,.31,black,'y',32,.019)
-  g.ring([0,-.814,0],.351,.021,steel,'y',44,6)
-  for (let s=0;s<4;s++) {
-    detail(g,s,0,-.776,.654,.724,.191,.129,cherry,.018)
-    detail(g,s,0,-.755,.723,.574,.071,.014,vermilion)
-    detail(g,s,0,-.735,.733,.387,.013,.012,ledEdge)
-    for(const x of [-.497,-.355,.355,.497]) detail(g,s,x,-1.131,.838,.069,.074,.017,steel)
-  }
-  g.move([0,-.818,0])
-  g.cyl([0,-1.31,0],.173,.204,black,'y',28,.015)
-  for (const x of [-1,1]) {
-    g.box([x*.449,-1.326,x*.311],[.124,.284,.053],.011,gold)
-    g.cyl([x*.491,-1.29,-x*.347],.084,.181,graphite,'y',16,.012)
-  }
-  g.move([0,0,0])
+ }
+ for(let i=0;i<3;i++)g.box([1.644+i*.06,.087,.789],[.032,.071,.011],0,red,[0,0,-.43]);
+}
+function station(){
+ const chunks=[];
+ function add(build,x,y,z,size,rx,ry,offset){
+   const data=mesh(build),cx=Math.cos(rx),sx=Math.sin(rx),cy=Math.cos(ry),sy=Math.sin(ry);
+   for(let i=0;i<data.length;i+=15){
+     for(const j of [i,i+3]){
+       const a=data[j],b=data[j+1]*cx-data[j+2]*sx,c=data[j+1]*sx+data[j+2]*cx;
+       const k=j===i?size:1;
+       data[j]=(a*cy+c*sy)*k+(j===i?x:0);data[j+1]=b*k+(j===i?y:0);data[j+2]=(-a*sy+c*cy)*k+(j===i?z:0)
+     }
+     data[i+6]=offset[0];data[i+7]=offset[1];data[i+8]=offset[2]
+   }
+   chunks.push(data)
+ }
+ add(deck,0,0,0,1,0,0,[0,0,0]);
+ add(gamepad,-1.34,.353,-1.038,.55,-.18,.11,[-.84,1.53,.38]);
+ add(keyboard,-.867,-.871,.77,1,.069,0,[-.46,1.48,1.33]);
+ add(mouse,2.24,-.902,.78,1,0,-.09,[.67,1.63,1.06]);
+ add(headset,1.665,-.665,-1.047,1,0,-.51,[1.78,1.76,1.39]);
+ const out=new Float32Array(chunks.reduce((t,c)=>t+c.length,0));let cursor=0;
+ for(const c of chunks){out.set(c,cursor);cursor+=c.length}
+ return out
 }
 
-// Stamped contacts. A single profile at either side of the strip describes
-// the gull-wing bends. One contact is 36 triangles including both end caps.
-function pin(g,side,x) {
-  const p=[[1.255,-.094],[1.462,-.094],[1.534,-.158],[1.598,-.339],[1.716,-.339]]
-  const l=.094
-  const strip = (i,d) => turn(side,x+d*l/2,p[i][1],p[i][0])
-  for(let i=1;i<p.length;i++) {
-    const a=strip(i-1,-1), b=strip(i-1,1), c=strip(i,1), d=strip(i,-1)
-    const lower=[a,b,c,d].map(([x,y,z])=>[x,y-.053,z])
-    const [e,f,h,k]=lower
-    const quad=(a,b,c,d,m)=>{ g.tri(a,b,c,m);g.tri(c,d,a,m) }
-    quad(a,d,c,b,gold)
-    quad(e,f,h,k,copper)
-    quad(a,e,k,d,copper)
-    quad(b,c,h,f,copper)
-    if (i===1) quad(a,b,f,e,gold)
-    if (i===p.length-1) quad(c,d,k,h,gold)
-  }
-}
-function route(g,side,y,points,width,mat) {
-  // Route a thin strip through a sequence of 45° bends, with miter joins.
-  let left,right
-  const normal=(i,j)=>{
-    const [x,z]=points[i], [x2,z2]=points[j], n=Math.hypot(x2-x,z2-z)
-    return [(z2-z)/n,(x-x2)/n]
-  }
-  for (let i=0;i<points.length;i++) {
-    const [x,z]=points[i], j=Math.min(i+1,points.length-1)
-    const a=i?normal(i-1,i):normal(0,1), b=i===j?a:normal(i,j)
-    const scale=width*.5/(1 + a[0]*b[0]+a[1]*b[1])
-    const dx=(a[0]+b[0])*scale, dz=(a[1]+b[1])*scale
-    const l=turn(side,x-dx,y,z-dz), r=turn(side,x+dx,y,z+dz)
-    if(i) {g.tri(left,l,r,mat); g.tri(left,r,right,mat)}
-    left=l;right=r
-  }
-}
-function smd(g,s,x,y,z,w,d) {
-  detail(g,s,x,y,z,w,.051,d,graphite)
-  for(const t of [-1,1]) detail(g,s,x,y,z+t*d*.39,w+.004,.059,d*.209,silver)
-}
-function chip(g) {
-  // Lead frame, its underbody solder pads and recessed die access.
-  g.move([0,-.94,0])
-  plate(g,[0,-.261,0],2.513,2.513,.099,.13,.026,ceramic,steel)
-  plate(g,[0,-.317,0],1.41,1.41,.036,.12,.012,cavity,graphiteEdge)
-  for(let s=0;s<4;s++) {
-    for(let k=-5;k<=5;k++) {
-      for(let j=0;j<3;j++) {
-        if (Math.abs(k)===5 && j<2)continue
-        detail(g,s,k*.18,-.316,.821+j*.145,.110,.024,.094,gold)
-      }
-    }
-    for(let k=-2;k<=2;k++) smd(g,s,k*.202,-.327,.558,.105,.157)
-  }
-  // Lower substrate and exposed contacts.
-  g.move([0,-.49,0])
-  plate(g,[0,-.091,0],2.747,2.747,.243,.146,.025,black,graphiteEdge)
-  plate(g,[0,.038,0],2.663,2.663,.043,.141,.01,led,cherry)
-  plate(g,[0,.060,0],2.478,2.478,.013,.137,.003,ceramic,graphiteEdge)
-  plate(g,[0,.066,0],1.474,1.474,.014,.118,.004,black,steel)
-  plate(g,[0,.075,0],1.273,1.273,.009,.113,.003,graphite,graphiteEdge)
-  for(let s=0;s<4;s++) {
-    for(let i=-4;i<=4;i++) {
-      const x=i*.122
-      detail(g,s,x,.070,.882,.061,.009,.117,trace)
-      detail(g,s,x,.070,1.055,.061,.009,.117,gold)
-      detail(g,s,x*.75,.081,.453,.053,.004,.041,steel)
-    }
-    for(const x of [.747,.844,.941]) {
-      route(g,s,.07,[[x,.378],[x,.701],[x+.126,.827],[x+.126,1.087]],.013,graphiteEdge)
-      detail(g,s,x+.126,.072,1.087,.044,.008,.043,copper)
-    }
-    for(let i=-6;i<=6;i++) {
-      pin(g,s,i*.181)
-      detail(g,s,i*.181,-.115,1.371,.137,.126,.034,cavity)
-    }
-    detail(g,s,0,-.025,1.376,1.63,.012,.012,steel)
-  }
-  // Organic substrate, four banks of discrete components and copper traces.
-  g.move([0,-.11,0])
-  plate(g,[0,.104,0],2.805,2.805,.104,.152,.02,graphite,steel)
-  plate(g,[0,.159,0],2.658,2.658,.015,.149,.004,black)
-  for (let s=0;s<4;s++) {
-    for (let i=-7;i<=7;i++) {
-      const x=i*.145
-      const k=(i+8)%4
-      const points=[[x*.72,.672],[x*.72,.754+k*.032],[x*.89,.754+k*.032+Math.abs(x*.17)],[x*.89,1.032],[x,1.032+Math.abs(x*.11)],[x,1.267]]
-      route(g,s,.169,i?points:[[0,.699],[0,1.267]],.013,i%4?trace:gold)
-      g.cyl(turn(s,x,.17,1.265),.023,.012,copper,'y',8)
-      if (i%2) smd(g,s,x,.2,1.161,.066,.103)
-    }
-    g.cyl(turn(s,1.17,.177,1.169),.076,.017,steel,'y',16)
-    g.cyl(turn(s,1.17,.188,1.169),.045,.009,cavity,'y',8)
-  }
-  // Separate die and its beveled ceramic carrier.
-  g.move([0,.269,0])
-  plate(g,[0,.217,0],1.658,1.658,.095,.117,.015,steel,graphiteEdge)
-  plate(g,[0,.277,0],1.558,1.558,.054,.103,.01,copper,gold)
-  const glass = finish('#31080c',.69,.13)
-  for (const s of [0,1,2,3]) {
-    const pos=turn(s,.363,.322,.363)
-    plate(g,pos,.694,.694,.075,.042,.008,glass,cherry)
-    for(let i=0;i<6;i++) {
-      const x=.061+i*.046
-      route(g,s,.361,[[x,.059],[x,.338],[x+.17,.508],[x+.17,.641]],.013,i%3?cherry:vermilion)
-    }
-    for(let j=0;j<3;j++)detail(g,s,.533,.362,.116+j*.1,.228,.006,.069,cherry)
-  }
-  // Dark, milled, stepped heat spreader with shoulder engraving.
-  g.move([0,.934,0])
-  plate(g,[0,.334,0],2.323,2.323,.136,.219,.031,black,graphiteEdge)
-  plate(g,[0,.412,0],2.283,2.283,.038,.211,.008,cherry,ledEdge)
-  plate(g,[0,.492,0],2.332,2.332,.14,.202,.037,graphite,steel)
-  plate(g,[0,.553,0],2.068,2.068,.047,.16,.015,cavity)
-  plate(g,[0,.58,0],2.00,2.00,.04,.154,.011,ceramic,graphiteEdge)
-  for (let s=0;s<4;s++) {
-    // Long outer chamfer and a row of dark cooling ribs.
-    detail(g,s,0,.565,1.068,1.455,.008,.024,cavity)
-    detail(g,s,-.534,.574,1.068,.276,.01,.013,s===0?led:steel)
-    for(let i=0;i<6;i++) {
-      detail(g,s,.309+i*.082,.494,1.168,.045,.071,.009,cavity)
-    }
-    route(g,s,.603,[[.508,.865],[.74,.865],[.865,.74],[.865,.508]],.017,graphiteEdge)
-    for (let i=0;i<3;i++)
-      route(g,s,.602,[[.10+i*.094,.844],[.159+i*.094,.754]],.037,steel)
-  }
-  // Orientation pin on the lid, physically offset from the facing edge.
-  g.cyl([-.775,.606,.758],.045,.01,cavity,'y',20)
-  g.cyl([-.775,.613,.758],.024,.009,led,'y',16)
-  slashes(g,1.19,()=>.602,()=>[0,1,0],.001)
-  g.move([0,0,0])
-}
-
-return {keycap,chip};
+return {station};
 })();
 const {renderer}=(()=>{
 // Model coordinates are Y-up, in front of an orthographic camera looking along -Z.
@@ -1147,7 +1008,7 @@ const vertex = `
     vNormal = uOrientation * aNormal;
     vTint = aTint;
     vFinish = aFinish;
-    gl_Position = vec4(vPosition.xy * uScale + uShift, -vPosition.z * .18, 1.);
+    gl_Position = vec4(vPosition.xy * uScale + uShift, -vPosition.z * .128, 1.);
   }
 `;
 const fragment = `
@@ -1156,7 +1017,7 @@ const fragment = `
   #else
     precision mediump float;
   #endif
-  uniform int uKind;
+
   varying mediump vec2 vAssembly;
   varying vec3 vNormal, vPosition, vTint, vFinish, vLocal;
 
@@ -1167,52 +1028,15 @@ const fragment = `
     return smoothstep(.05,.65,dot(r,axis)) * exp2(-dot(d,d) / (blur*blur));
   }
 
-  // Distance to the three luminous slash inlays in their own plane.
-  float inlay(vec2 q, float dz, float pitch, float width, float height) {
-    float x = abs(q.x);
-    vec2 d = vec2(min(x,abs(x-pitch))-width,abs(q.y)-height);
-    return length(vec3(max(d,vec2(0.)),dz));
-  }
-
-  // Return light visibility and reflected red light. Work in the original
-  // part coordinates so reflections stay attached as the assembly opens.
-  vec2 controls(vec3 p) {
-    vec2 stick = p.x < 0. ? p.xy-vec2(-1.287,.724) : p.xy-vec2(.646,.075);
-    float radius = p.x < 0. ? .485 : .438;
-    vec2 rocker = p.xy - vec2(-.654,.072);
-    vec2 buttons = abs(p.xy - vec2(1.315,.744));
-    vec2 button = vec2(max(buttons.x,buttons.y)-.344,min(buttons.x,buttons.y));
-    float seat = min(length(stick)-radius,min(length(rocker)-.425,length(button)-.205));
-    float base = smoothstep(.15,.225,p.z) * (1.-smoothstep(.277,.336,p.z));
-    float contact = base * (1.-smoothstep(-.05,.085,seat));
-    vec2 offset = vec2(.096,-.128);
-    float shade = length(stick-offset) - radius;
-    float under = 1.-smoothstep(.31,.49,p.z);
-    float shadow = (1.-smoothstep(-.25,.19,shade)) * under;
-    shadow *= smoothstep(.15,.24,p.z) * (1.-smoothstep(.0,.62,vAssembly.y));
-    float visibility = (1.-.82*contact) * (1.-.8*shadow);
-
-    // Spill from the LED rings falls off with distance to the actual tubes.
-    float ring = length(vec2(length(stick)-.767*radius,p.z-.356));
-    float lift = abs(vAssembly.x-1.35)*vAssembly.y;
-    float spill = .36*exp2(-26.*(ring+lift));
-    vec2 badge = vec2(p.x-.574*(p.y-.864),p.y-.864);
-    spill += .102*exp2(-35.*inlay(badge,p.z-.33,.133,.043,.105));
-    return vec2(visibility,spill);
-  }
-
-  // The switch skirt and CPU lid shade the lower layers while assembled.
-  vec2 hardwareLight(vec3 p) {
-    bool cap = uKind == 2;
-    float extent = max(abs(p.x),abs(p.z));
-    float size = cap ? 1.027 : 1.19;
-    float height = cap ? 1.226+.084*p.x*p.x+.027*p.z*p.z-.037*p.z : .605;
-    vec2 q = vec2(p.x+.442*p.z,p.z);
-    float logo = inlay(q,p.y-height,.294*size,.096*size,.361*size);
-    vec2 seam = vec2(extent,p.y) - (cap ? vec2(1.112,.323) : vec2(1.14,.412));
-    float spill = .11*exp2(-17.*logo) + .21*exp2(-31.*length(seam));
-    float shade = (1.-smoothstep(.70,1.47,extent)) * (1.-smoothstep(.20,.43,p.y));
-    return vec2(1.-shade*.67*(1.-smoothstep(0.,.83,vAssembly.y)),spill);
+  // Reflection of the under-key lighting and the charging rails.
+  vec2 dockLight(vec3 p){
+    float lift=vAssembly.y;
+    float front=exp2(-15.*abs(p.y+1.14)-10.*abs(p.z-2.08))*step(abs(p.x),1.72);
+    float seat=exp2(-14.*abs(p.y+.92))*smoothstep(.0,.17,p.z);
+    float shadow=(1.-lift)*seat*.58;
+    float keys=exp2(-26.*abs(p.y+.694))*step(.09,p.z)*step(p.x,1.20);
+    float pole=exp2(-16.*abs(p.x-1.665)-12.*abs(p.z+.895));
+    return vec2(1.-shadow,(1.-lift)*(.24*front+.081*seat)+.092*keys+.22*pole);
   }
   void main() {
     vec3 n = normalize(vNormal);
@@ -1246,8 +1070,9 @@ const fragment = `
     reflection += grazing*(.035+.37*max(0.,n.y))*warm;
     vec3 color = base*ambient + glossTint*(f0+.44*grazing)*reflection;
     color += red*(.055*floorLight*floorLight+(strip+.68*back)*gloss*gloss*(.19+metal*.47+.59*grazing));
-    vec2 light = uKind == 1 ? controls(vLocal) : hardwareLight(vLocal);
+    vec2 light = dockLight(vLocal);
     color = color * light.x + red * light.y;
+    if(vLocal.z>2.06 && vLocal.y< -1. && abs(vLocal.x)<1.63){float powered=1.-smoothstep(.0,.18,vAssembly.y);emission*=powered;color*=.15+.85*powered;}
     color += emission*(2.75*base+.12*vTint);
     // Roll off highlights without lifting the black point.
     vec3 excess = max(vec3(0.),color-.56);
@@ -1294,7 +1119,7 @@ function webgl(canvas, gl) {
   const orientation = gl.getUniformLocation(program, 'uOrientation');
   const scaleXY = gl.getUniformLocation(program, 'uScale');
   const shift = gl.getUniformLocation(program, 'uShift');
-  const kind = gl.getUniformLocation(program, 'uKind');
+
   const open = gl.getUniformLocation(program, 'uOpen');
   gl.disable(gl.CULL_FACE);
   gl.enable(gl.DEPTH_TEST);
@@ -1304,7 +1129,7 @@ function webgl(canvas, gl) {
   return {
     isSoftware:false,
     setModel(data,id='pad') {
-      gl.uniform1i(kind,id==='pad'?1:id==='key'?2:3);
+
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       count = data.length/15;
     },
@@ -1344,7 +1169,8 @@ function software(canvas) {
     depth.fill(-Infinity);
     const [m0,m1,m2,m3,m4,m5,m6,m7,m8] = rotation;
     for (let t=0; t<data.length; t+=45) {
-      const red = data[t+9], green = data[t+10], blue = data[t+11];
+      const power=(data[t+2]>2.06&&data[t+1]<-1&&Math.abs(data[t])<1.63&&data[t+14]>.6)?Math.max(.14,1-explosion*7):1;
+      const red = data[t+9]*power, green = data[t+10]*power, blue = data[t+11]*power;
       const metal = data[t+12], rough = data[t+13], led = data[t+14];
       const shine = 1-rough*.86, reflectivity = .031 + .093*metal;
       for (let j=t,k=0; k<18; j+=15,k+=6) {
@@ -1459,16 +1285,10 @@ const {makeScene}=(()=>{
 
 
 
-
-
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const ease=t=>t*t*(3-2*t);
 const tau=2*Math.PI;
-const presets={
-  pad:{build:gamepad,closed:[-.32,.18,.095],open:[-.75,.23,.045],minWidth:4.73,minHeight:3.06},
-  key:{build:keycap,closed:[.63,-.53,-.125],open:[.35,-.55,-.1],minWidth:2.91,minHeight:3.0},
-  chip:{build:chip,closed:[.88,-.52,.075],open:[.56,-.52,.06],minWidth:4.24,minHeight:3.65}
-};
+const presets={dock:{build:station,closed:[.35,-.21,.028],open:[.47,-.208,.061],minWidth:6.7,minHeight:4.13}};
 function rotation(p,y,r){
  const a=Math.cos(p),b=Math.sin(p),c=Math.cos(y),d=Math.sin(y),e=Math.cos(r),f=Math.sin(r);
  return new Float32Array([e*c-f*b*d,f*c+e*b*d,-a*d,-f*a,e*a,b,e*d+f*b*c,f*d-e*b*c,a*c]);
@@ -1478,7 +1298,7 @@ function rotation(p,y,r){
 // frame so that objects viewed edge-on do not lurch towards the visitor.
 function samplePositions(vertices){
  const points=[];
- for(let i=0;i<vertices.length;i+=15*5){
+ for(let i=0;i<vertices.length;i+=15*7){
   for(const k of [0,1,2,6,7,8])points.push(vertices[i+k]);
  }
  return new Float32Array(points);
@@ -1543,7 +1363,7 @@ function makeScene(host,dialog,controls) {
    const target=Number(open);
    if(!motion){spread=target;zoom=zoomGoal;entrance=1}
    else{
-    spread+=clamp(target-spread,-dt*1.56,dt*1.37);
+    spread+=clamp(target-spread,-dt*1.32,dt*1.15);
     entrance=Math.min(1,entrance+dt*1.95);
     zoom+=(zoomGoal-zoom)*(1-Math.exp(-dt*15));
     if(Math.abs(zoomGoal-zoom)<.001)zoom=zoomGoal;
@@ -1555,7 +1375,7 @@ function makeScene(host,dialog,controls) {
    const bob=idle?Math.sin(phase*1.37):0, arrive=1-ease(entrance);
    const rot=rotation(mix(0)+pitch+y*.067+bob*.017,mix(1)+yaw+x*.105+arrive*.51+(idle?Math.sin(phase*.91)*.043:0),mix(2)+arrive*.06);
    const [dw,dh,cx,cy]=bounds(points,rot,t);
-   const room=dialog.open ? .918 : current==='key' ? .94 : .953;
+   const room=dialog.open ? .918 : .948;
    const scale=Math.min(width/Math.max(config.minWidth,dw),height/Math.max(config.minHeight,dh))*room*zoom*(1-arrive*.13);
    const before=performance.now();
    pass.draw(rot,scale,t,-scale*cx,scale*cy+height*(bob*.008+arrive*.038));
@@ -1577,7 +1397,7 @@ function makeScene(host,dialog,controls) {
    const previous=current;
    config=presets[id];
    if(!cache.has(id)){
-    const vertices=mesh(config.build);
+    const vertices=config.build();
     cache.set(id,{vertices,cloud:samplePositions(vertices)});
    }
    const {vertices,cloud}=cache.get(id);
@@ -1643,7 +1463,7 @@ function makeScene(host,dialog,controls) {
    e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(e.deltaY,-160,160)*.0016));
  },{passive:false});
  function keys(e){
-   if(e.target.closest('.choices')||e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.ctrlKey||e.altKey||e.metaKey)return;
    switch(e.key){
     case 'Enter':case ' ':if(e.target!==canvas)return;if(!e.repeat)toggle();break;
     case 'ArrowLeft':halt();yaw-=.18;break;case 'ArrowRight':halt();yaw+=.18;break;
