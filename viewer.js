@@ -1581,15 +1581,46 @@ function deck(g){
  const u=1.665,v=-1.047;
  shell(g,u,v,[[-.945,2.43,1.34,.14,ink],[-.89,2.38,1.29,.13,black],[-.714,2.19,1.16,.12,coal],[-.696,2.145,1.11,.11,brushed],[-.685,2.124,1.09,.11,rubber]]);
  box([u,-.834,v+.689],[.53,.052,.045],.017,hot);
- box([u,.475,v],[.282,2.333,.26],.055,brushed);box([u,.504,v+.134],[.148,2.17,.028],.013,black);
- for(const s of [-1,1]){
-   box([u+s*.105,.44,v+.116],[.031,2.262,.052],.012,alloy);
-   box([u+s*.093,.44,v-.13],[.031,2.262,.028],.008,black)
+ // The five nested sleeves each telescope by .356 scene units. The cap
+ // slides down the gap between the two ear cushions before any lateral lift.
+ for(let i=0;i<4;i++)box([u,-.666+i*.036,v],[.432-i*.032,.039,.408-i*.03],.012,i===2?cherry:i===0?ink:brushed)
+ for(let i=0;i<=5;i++){
+   g.move([0,-.356*i,0]);
+   const w=.305-.022*i,d=.275-.021*i,h=i===5?.432:.409;
+   const base=-.618+.356*i,top=base+h,z=v+.5*d;
+   box([u,base+h*.5,v],[w,h,d],.032,i%2?coal:brushed);
+   box([u,top-.021,v],[w+.014,.042,d+.016],.012,ink);
+   box([u,top-.006,v],[w+.012,.009,d+.014],.003,alloy);
+   for(const s of [-1,1])box([u+s*(w*.5-.042),base+.18,z],[.013,.335,.005],0,alloy);
+   box([u,base+.18,z],[.086,.355,.008],.003,ink);
+   box([u,base+.184,z+.006],[.029,.334,.006],0,red);
  }
- for(let i=0;i<4;i++)box([u,-.667+i*.047,v],[.445-i*.037,.052,.43-i*.033],.018,i===2?red:i===0?ink:brushed)
- box([u,.50,v+.156],[.038,2.04,.018],.009,red);
- box([u,1.651,v],[.56,.26,.42],.058,black);box([u,1.805,v],[.61,.08,.47],.037,rubber);
- for(const dx of [-.072,.072])g.cyl([u,1.855,v+dx],.033,.065,gold,'y',12,.01);
+ // Cradle runs along the same azimuth as the headset. The rubber pad
+ // follows its inner ellipse, with three flush contacts on the centreline.
+ const az=-.51,c=Math.cos(az),s=Math.sin(az);
+ const saddle=(x,y,z)=>[u+x*c+z*s,y,v-x*s+z*c];
+ box([u,1.647,v],[.341,.119,.259],.035,black,[0,az,0]);
+ box([u,1.71,v],[.381,.092,.284],.025,brushed,[0,az,0]);
+ const profile=[[-.208,-.069,brushed],[-.22,-.055,ink],[-.22,-.04,alloy],[-.207,-.035,ink],
+                [-.205,-.008,rubber],[-.186,0,rubber],[.186,0,rubber],[.205,-.008,rubber],
+                [.207,-.035,rubber],[.22,-.04,ink],[.22,-.055,alloy],[.208,-.069,brushed]];
+ const rib=(x,dy,z)=>saddle(x,.602+1.236*Math.sqrt(1-(x/.732)**2)+dy,z*.73);
+ let last;
+ for(let j=0;j<=20;j++){
+   const x=(j-10)*.022;
+   const loop=profile.map(([z,dy])=>rib(x,dy,z));
+   for(let k=0;k<loop.length;k++){
+     const n=(k+1)%loop.length,m=profile[n][2];
+     if(j){g.tri(last[k],last[n],loop[n],m);g.tri(last[k],loop[n],loop[k],m)}
+     if(j===0||j===20)g.tri(rib(x,-.035,0),loop[k],loop[n],ink)
+   }
+   last=loop
+ }
+ for(const z of [-.076,0,.076]){
+   g.cyl(saddle(0,1.838,z),.025,.003,ink,'y',14);
+   g.cyl(saddle(0,1.84,z),.018,.0078,gold,'y',14,.002)
+ }
+ g.move([0,0,0]);
  // Induction coils and two recessed charging areas.
  for(const [x,z,w,d] of [[-.867,.77,4.36,1.872],[2.23,.77,1.60,1.872]]){
    shell(g,x,z,[[-.953,w,d,.143,dark],[-.934,w,d,.143,black],[-.926,w-.033,d-.033,.137,rubber]]);
@@ -1678,6 +1709,7 @@ function station(){
      const [x,y,z]=[raw[i+6],raw[i+7],raw[i+8]];
      // Batch identical timing into single draw calls, keeping rigid screws and logos in sync.
      let layer=0;
+     if(id===0 && y<0)layer=6;
      if(id===2)layer=y>.57?4:y>.3?3:y>.21?2:y>0?1:0;
      if(id===3 && Math.abs(y-.695)<.0001 && Math.abs(z+.25)<.0001 && !x)layer=5;
      if(!bins.has(layer))bins.set(layer,[]);
@@ -1722,11 +1754,12 @@ const depthFS=`
 const vertex=space+`
   attribute vec3 aNormal,aTint,aFinish;
   uniform mat3 uOrientation;
+  uniform vec3 uPivot;
   uniform vec2 uScale,uShift;
   varying vec3 vNormal,vPosition,vTint,vFinish,vLocal,vLight;
   void main(){
     vec3 p=world();
-    vLocal=aPosition;vPosition=uOrientation*p;
+    vLocal=aPosition;vPosition=uOrientation*(p-uPivot);
     vNormal=uOrientation*uModel*aNormal;
     vTint=aTint;vFinish=aFinish;
     vLight=lightSpace(p)*.5+.5;
@@ -1741,7 +1774,7 @@ const fragment=`
  #endif
  varying vec3 vNormal,vPosition,vTint,vFinish,vLocal,vLight;
  uniform highp sampler2D uShadow;
- uniform float uTexel,uClock,uFlash,uLift,uDevice,uPart;
+ uniform float uTexel,uClock,uFlash,uLift,uDevice,uPart,uHighlight,uDim;
  float occlusion(){
    if(uTexel==0.)return 1.;
    float a=0.;
@@ -1839,6 +1872,8 @@ const fragment=`
     color*=shadow;
     color+=luminous(vLocal,emission);
     color+=emission*(2.14*base+.175*vTint);
+    color+=uHighlight*vec3(1.,.165,.082)*(.18+2.6*grazing);
+    color*=uDim;
     // Roll off highlights without lifting the black point.
     vec3 excess = max(vec3(0.),color-.56);
     color = min(color,vec3(.56))+.44*excess/(excess+.44);
@@ -1932,18 +1967,25 @@ function webgl(canvas,gl){
        gl.vertexAttribPointer(k,3,gl.FLOAT,false,60,k*12)
      }
      p.mat('Model',g.matrix);p.vec('Center',g.center);p.num('Apart',g.spread);
-     if(p===main){p.num('Device',g.id);p.num('Part',g.spread)}
+     if(p===main){
+       const {s,dx,dy}=g.projection;
+       p.mat('Orientation',g.camera);p.vec('Pivot',g.pivot);
+       p.pair('Scale',s*2/canvas.width,s*2/canvas.height);
+       p.pair('Shift',dx*2/canvas.width,-dy*2/canvas.height);
+       p.num('Device',g.id);p.num('Part',g.spread);p.num('Lift',g.lift);
+       p.num('Dim',g.dim);p.num('Highlight',g.highlight)
+     }
      gl.drawArrays(gl.TRIANGLES,0,g.data.length/15)
    }
  }
  return {
     setModel(groups){for(const g of groups)g.buffer=buffer(g.data)},
-    draw(groups,rot,scale,dx,dy,time,flash,t){
+    draw(groups,rot,scale,dx,dy,time,flash,t,key){
       const {width:w,height:h}=canvas;
       if(!w||!h)return;
       const id=groups[0].id;
-      if(ready&&(t!==previous||id!==previousID)){
-        previous=t;previousID=id;
+      if(ready&&(key!==previous||id!==previousID)){
+        previous=key;previousID=id;
         gl.bindTexture(gl.TEXTURE_2D,null);
         gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,n,n);
         gl.clearColor(1,1,1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -1958,7 +2000,7 @@ function webgl(canvas,gl){
       };
       camera(main);main.num('Texel',ready?1/n:0);
       render(main,groups);
-      if(!id&&t<.23){
+      if(!id&&t<.23&&groups[0].retract<.02&&groups[0].dim>.99){
         camera(spark);spark.num('Pixels',scale);spark.vec('Center',groups[0].center);
         gl.bindBuffer(gl.ARRAY_BUFFER,glow);
         for(let i=1;i<5;i++)gl.disableVertexAttribArray(i);
@@ -1990,10 +2032,12 @@ function software(canvas) {
       depth = new Float32Array(w*h);
     } else image.data.fill(0);
     const pixels = image.data, p = scratch;
-    const originX = w*.5-.5+shiftX, originY = h*.5-.5+shiftY;
+
     depth.fill(-Infinity);
     for(const group of groups){
-    const {data,origin:[ox,oy,oz],spread:explosion,view,layer,id}=group;
+    const {data,origin:[ox,oy,oz],spread:explosion,view,layer,id,projection,dim}=group;
+    const originX=w*.5-.5+projection.dx,originY=h*.5-.5+projection.dy;
+    const gain=255*Math.sqrt(dim);
     const [m0,m1,m2,m3,m4,m5,m6,m7,m8]=view;
     const unit=1/Math.hypot(m0,m1,m2);
     const charge=Math.max(.02,1-progress*5);
@@ -2006,7 +2050,7 @@ function software(canvas) {
       for (let j=t,k=0; k<18; j+=15,k+=6) {
         const x=data[j]+explosion*data[j+6], y=data[j+1]+explosion*data[j+7], z=data[j+2]+explosion*data[j+8];
         const depthZ=m2*x+m5*y+m8*z+oz;
-        const px=scale*16.5/(16.5-depthZ);
+        const px=projection.s*16.5/(16.5-depthZ);
         p[k]   = originX + px*(m0*x+m3*y+m6*z+ox);
         p[k+1] = originY - px*(m1*x+m4*y+m7*z+oy);
         p[k+2] = 1/(16.5-depthZ);
@@ -2031,12 +2075,12 @@ function software(canvas) {
         const highlight=(reflectivity+.44*rim)*
           (.008+.27*Math.max(0,v*l)+shine*shine*(5.5*white*white*white+3.4*cool*cool*cool+7.3*crown*crown));
         const edge=rim*Math.min(.19,Math.max(0,v*.27));
-        const warm=.048*bottom*bottom+ruby*shine*shine*(.24+.61*metal)+
+        const warm=group.highlight*(.18+2.6*rim)+.048*bottom*bottom+ruby*shine*shine*(.24+.61*metal)+
           (id===0 ? .035*flash+(y< -1.3 ? .016:0):0);
         const tint = 1-.65*metal;
-        p[k+3]=255*Math.sqrt(red*red*ambient+highlight*(tint+.78*metal*red)+warm+.2*edge);
-        p[k+4]=255*Math.sqrt(green*green*ambient+highlight*(tint+.78*metal*green)*.91+.014*warm+.69*edge);
-        p[k+5]=255*Math.sqrt(blue*blue*ambient+highlight*(tint+.78*metal*blue)*.89+.006*warm+.60*edge);
+        p[k+3]=gain*Math.sqrt(red*red*ambient+highlight*(tint+.78*metal*red)+warm+.2*edge);
+        p[k+4]=gain*Math.sqrt(green*green*ambient+highlight*(tint+.78*metal*green)*.91+.014*warm+.69*edge);
+        p[k+5]=gain*Math.sqrt(blue*blue*ambient+highlight*(tint+.78*metal*blue)*.89+.006*warm+.60*edge);
       }
       // Sort only the three scratch offsets, preserving all six vertex channels.
       let a=0,b=6,c=12,temp;
@@ -2117,9 +2161,83 @@ function renderer(canvas,forceCPU=false) {
 
 
 
+
 return {renderer};
 })();
+const {pick}=(()=>{
+// Immutable vertex buffers, 15 floats/vertex, three vertices/triangle.
+// Adjacent triangles tend to be on the same part. Cache conservative bounds
+// for small runs, not the whole projected mesh, so hover also works in motion.
+const runs=new WeakMap(), span=64*45, eye=16.5;
+function runBounds(data){
+  let out=runs.get(data);
+  if(out)return out;
+  // Centre and half extent of both positions and disassembly vectors. At any
+  // spread, their sum encloses all the moving vertices, even between poses.
+  out=new Float64Array(Math.ceil(data.length/span)*12);
+  for(let i=0,k=0;i<data.length;i+=span,k+=12){
+    const end=Math.min(i+span,data.length);
+    let xl=Infinity,yl=Infinity,zl=Infinity,dxl=Infinity,dyl=Infinity,dzl=Infinity;
+    let xh=-Infinity,yh=-Infinity,zh=-Infinity,dxh=-Infinity,dyh=-Infinity,dzh=-Infinity;
+    for(let j=i;j<end;j+=15){
+      const x=data[j],y=data[j+1],z=data[j+2],dx=data[j+6],dy=data[j+7],dz=data[j+8];
+      xl=Math.min(xl,x);yl=Math.min(yl,y);zl=Math.min(zl,z);
+      xh=Math.max(xh,x);yh=Math.max(yh,y);zh=Math.max(zh,z);
+      dxl=Math.min(dxl,dx);dyl=Math.min(dyl,dy);dzl=Math.min(dzl,dz);
+      dxh=Math.max(dxh,dx);dyh=Math.max(dyh,dy);dzh=Math.max(dzh,dz);
+    }
+    out[k]=(xl+xh)*.5;out[k+1]=(yl+yh)*.5;out[k+2]=(zl+zh)*.5;
+    out[k+3]=(xh-xl)*.5;out[k+4]=(yh-yl)*.5;out[k+5]=(zh-zl)*.5;
+    out[k+6]=(dxl+dxh)*.5;out[k+7]=(dyl+dyh)*.5;out[k+8]=(dzl+dzh)*.5;
+    out[k+9]=(dxh-dxl)*.5;out[k+10]=(dyh-dyl)*.5;out[k+11]=(dzh-dzl)*.5;
+  }
+  runs.set(data,out);
+  return out;
+}
+
+// u,v are in the camera's z=0 plane, +Y up, without screen shift or scale.
+// Shear the pick ray onto the Z axis. This is an affine transform so barycentric
+// interpolation of the depth below stays exact with a perspective camera.
+function pick(groups,u,v){
+  if(!Number.isFinite(u)||!Number.isFinite(v))return -1;
+  const sx=u/eye,sy=v/eye;
+  // Match the WebGL clip planes, depth comparison and two-sided rasterization.
+  let nearest=-1/(.095-1/eye),hit=-1;
+  for(const g of groups){
+    const {view:m,origin:o,data:d,spread:t}=g;
+    if(!m||!o||!d)continue;
+    const runs=runBounds(d),at=Math.abs(t);
+    const xx=m[0]+sx*m[2],xy=m[3]+sx*m[5],xz=m[6]+sx*m[8],xo=o[0]+sx*o[2]-u;
+    const yx=m[1]+sy*m[2],yy=m[4]+sy*m[5],yz=m[7]+sy*m[8],yo=o[1]+sy*o[2]-v;
+    for(let i=0,k=0;i<d.length;i+=span,k+=12){
+      const x=runs[k]+t*runs[k+6],y=runs[k+1]+t*runs[k+7],z=runs[k+2]+t*runs[k+8];
+      const rx=runs[k+3]+at*runs[k+9],ry=runs[k+4]+at*runs[k+10],rz=runs[k+5]+at*runs[k+11];
+      if(Math.abs(xx*x+xy*y+xz*z+xo)>Math.abs(xx)*rx+Math.abs(xy)*ry+Math.abs(xz)*rz+1e-9 ||
+         Math.abs(yx*x+yy*y+yz*z+yo)>Math.abs(yx)*rx+Math.abs(yy)*ry+Math.abs(yz)*rz+1e-9)continue;
+      const end=Math.min(i+span,d.length);
+      for(let j=i;j<end;j+=45){
+        const ax=d[j]+t*d[j+6],ay=d[j+1]+t*d[j+7],az=d[j+2]+t*d[j+8];
+        const bx=d[j+15]+t*d[j+21],by=d[j+16]+t*d[j+22],bz=d[j+17]+t*d[j+23];
+        const cx=d[j+30]+t*d[j+36],cy=d[j+31]+t*d[j+37],cz=d[j+32]+t*d[j+38];
+        const a=xx*ax+xy*ay+xz*az+xo,b=xx*bx+xy*by+xz*bz+xo,c=xx*cx+xy*cy+xz*cz+xo;
+        if((a>0&&b>0&&c>0)||(a<0&&b<0&&c<0))continue;
+        const h=yx*ax+yy*ay+yz*az+yo,l=yx*bx+yy*by+yz*bz+yo,r=yx*cx+yy*cy+yz*cz+yo;
+        const A=b*r-c*l,B=c*h-a*r,C=a*l-b*h;
+        if((A<0||B<0||C<0)&&(A>0||B>0||C>0))continue;
+        const area=A+B+C;
+        if(!area)continue;
+        const depth=o[2]+((A*ax+B*bx+C*cx)*m[2]+(A*ay+B*by+C*cy)*m[5]+(A*az+B*bz+C*cz)*m[8])/area;
+        if(depth>=nearest&&depth<=1/(.095+1/eye)){nearest=depth;hit=g.id}
+      }
+    }
+  }
+  return hit;
+}
+
+return {pick};
+})();
 const {makeScene}=(()=>{
+
 
 
 
@@ -2146,55 +2264,62 @@ function product3(a,b){
 const transform=(m,p)=>[0,1,2].map(k=>m[k]*p[0]+m[k+3]*p[1]+m[k+6]*p[2]);
 const between=(t,start,end)=>ease(clamp((t-start)/(end-start),0,1));
 const distance=16.5;
-function pose(group,t,spin,focus){
- const {id,layer}=group;
- const mode=focus===id&&id>0;
- const release=between(t,[0,.043,0,.021,.064][id],[.4,.374,.323,.347,.40][id]);
- const apart=between(t,.396+[0,.026,.012,.052,0][id],1);
- const arc=Math.sin(release*Math.PI),spread=id===2?between(t,.38+(4-layer)*.058,1-(layer-1)*.037):apart;
- let x=0,y=0,z=0,rx=0,ry=0,rz=0,scale=1;
- switch(id){
-  case 0:
-    y=-.39*release-.76*apart;
-    break;
-  case 1:
-    x=-1.34-.62*release-.32*apart;
-    y=.353+1.26*release+.87*apart+.15*arc;
-    z=-1.038-.04*release+.22*arc;
-    scale=.55;rx=-.18-.102*release-.12*apart;ry=.11-.12*release-.25*apart;rz=.042*release+.04*arc;
-    break;
-  case 2:
-    x=-.867-.21*release-.42*apart;
-    y=-.871+.96*release-.09*apart+.20*arc;
-    z=.77+.83*release+.34*apart;
-    rx=.069+.22*release-.205*apart;ry=.075*release+.085*arc;rz=-.021*release;
-    break;
-  case 3:
-    x=2.24+.39*release+1.15*apart;
-    y=-.902+1.15*release-.07*apart+.19*arc;
-    z=.78+.81*release+.38*apart;
-    rx=.23*release+.10*apart;ry=-.09+.49*release+.25*arc+.32*apart;rz=-.105*release;scale=1+.15*apart;
-    break;
-  case 4:
-    x=1.665+.57*release+.11*apart;
-    y=-.665+1.32*release+.88*apart+.12*arc;
-    z=-1.047+.26*release-.17*apart;
-    rx=-.09*release;ry=-.51-.056*release+.10*apart;rz=-.061*release;
-    break;
+// The rack and the selected object use the same rigid bodies. The headband
+// has to clear the saddle vertically before the headset can lean or turn.
+const blend=(a,b,k)=>a+(b-a)*k;
+function pose(group,dock,angle,id,flight,parts){
+ const k=group.id, layer=group.layer, own=k===id&&k!==0;
+ const r=between(dock,[0,.043,0,.021,.064][k],[.4,.374,.323,.347,.40][k]);
+ const rise=between(flight,0,.45),approach=between(flight,.45,1);
+ const lift=own?1-(1-r)*(1-rise):r;
+ const quick=Math.sin(lift*Math.PI);
+ const t=.4+.6*parts;
+ const split=!own?0:k===2?between(t,.4+(4-layer)*.058,1-(layer-1)*.037):between(parts,0,1);
+ const rail=between(dock,.064,.4), up=1-(1-between(rail,0,.64))*(1-(id===4?rise:0));
+ let x=0,y=0,z=0,rx=0,ry=0,rz=0,size=1;
+ switch(k){
+ case 0:
+   y=-.39*r;break;
+ case 1:
+   x=-1.34-.62*r;y=.353+1.26*lift+.15*quick;z=-1.038+.22*quick-.04*r;
+   size=.55;rx=-.18-.102*r;ry=.11-.12*r;rz=.042*r+.04*quick;
+   break;
+ case 2:
+   x=-.867-.21*r;y=-.871+.96*lift+.20*quick;z=.77+.83*r;
+   rx=.069+.22*r;ry=.075*r+.085*quick;rz=-.021*r;
+   break;
+ case 3:
+   x=2.24+.39*r;y=-.902+1.15*lift+.19*quick;z=.78+.81*r;
+   rx=.23*r;ry=-.09+.49*r+.25*quick;rz=-.105*r;
+   break;
+ case 4:{
+   const sweep=between(rail,.64,1);
+   x=1.665+.57*sweep;y=-.665+1.15*up;z=-1.047+.26*sweep;
+   rx=-.09*sweep;ry=-.51-.056*sweep;rz=-.061*sweep;
+   break;
  }
- if(mode){x=0;y=id===4?-1.33:0;z=0;scale=1;rx=[0,-.19,.13,.12,-.115][id];ry=[0,-.335,0,.62,-.53][id];rz=0}
+ }
+ if(own){
+   rx=blend(rx,[0,-.19,.13,.12,-.115][k],approach);
+   ry=blend(ry,[0,-.335,0,.62,-.53][k],approach);
+   rz*=1-approach;
+   y+=approach*(k===4?.70:1.05);
+   z+=approach*(k===4?1.52:k===1?1.46:.9);
+ }
  let matrix=xyz(rx,ry,rz),center=[x,y,z];
- if(layer===5){
-    const pivot=[0,.394,-.404],twist=xyz(spin,0);
-    const correction=transform(matrix,transform(twist,pivot).map((v,k)=>pivot[k]-v));
-    center=center.map((v,k)=>v+scale*correction[k]);
-    matrix=product3(matrix,twist);
-    // The displacement belongs to the axle, not to the rotating tire.
-    group.axle=transform(xyz(-spin,0),[0,.695,-.25]).map(v=>v*spread)
+ if(layer===5&&own){
+   const pivot=[0,.394,-.404],twist=xyz(angle,0);
+   const correction=transform(matrix,transform(twist,pivot).map((v,i)=>pivot[i]-v));
+   const axle=transform(matrix,[0,.695,-.25]);
+   center=center.map((v,i)=>v+size*(correction[i]+axle[i]*split));matrix=product3(matrix,twist)
  }
- group.matrix=matrix.map(v=>v*scale);group.center=center;
- group.spread=layer===5?0:spread*(id===2?(mode?1.70:1.31):mode&&id===1?1.19:1);group.lift=release;
- if(layer===5){const v=transform(group.matrix,group.axle);group.center=center.map((a,k)=>a+v[k])}
+ // Keep the stationary cradle clear while the lifted device enters its own
+ // inspection frame. All focus rotations now revolve about the part's centre.
+ group.center=center;
+ group.pivot=own?[x*approach,(y+(k===4?1.33:0))*approach,z*approach]:[0,0,0];
+ group.matrix=matrix.map(v=>v*size);
+ group.spread=layer===6?up:layer===5?0:split*(k===2?1.7:k===1?1.19:1);
+ group.lift=lift;group.retract=up;
 }
 function cloud(data){
  const p=[];
@@ -2204,7 +2329,8 @@ function cloud(data){
 function bounds(groups,r){
  let minU=Infinity,minV=Infinity,maxU=-Infinity,maxV=-Infinity;
  for(const group of groups){
-  const m=group.view=product3(r,group.matrix),a=group.origin=transform(r,group.center);
+  const orientation=group.camera||r;
+  const m=group.view=product3(orientation,group.matrix),a=group.origin=transform(orientation,group.center.map((v,i)=>v-group.pivot[i]));
   const t=group.spread,p=group.points;
   for(let i=0;i<p.length;i+=6){
    const x=p[i]+p[i+3]*t,y=p[i+1]+p[i+4]*t,z=p[i+2]+p[i+5]*t;
@@ -2227,13 +2353,15 @@ function makeScene(host,dialog,controls) {
  }
  const touches=new Map();
  const fast=!pass.isSoftware;
- let current,groups,focus=0,goal=0,angle=0,angleGoal=0,chargeTime=0,flash=0,zoom=1,zoomGoal=1,autoplay=false,open=false,spread=0;
+ let current,groups,focus=0,subject=0,flight=0,goal=0,parts=0,dock=0,dockGoal=0;
+ let chargeTime=0,flash=0,zoom=1,zoomGoal=1,autoplay=false,open=false;
+ let savedPitch=0,savedYaw=0,hover=0,views=[];
  let pitch=0,yaw=0,vx=0,vy=0,mouseX=0,mouseY=0,x=0,y=0;
  let raf=0,last=0,dirty=true,visible=true,paused=false,phase=0,still=false,held=false;
- let pinchDistance=0,pinchZoom=1,entrance=1,recent=0,slowFrames=0,settled=false;
+ let pinchDistance=0,pinchZoom=1,recent=0,slowFrames=0,settled=false;
  let width=0,height=0,pixelRatio=1,resize=true;
- const lit=()=>fast&&!reduced.matches&&!settled&&spread<.4&&!focus;
- const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!held;
+ const lit=()=>fast&&!reduced.matches&&!settled&&dock===0&&!subject;
+ const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
  const active=()=>!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
  function inFrame(){
@@ -2247,8 +2375,9 @@ function makeScene(host,dialog,controls) {
    schedule()
  }
  function sync(){
+   open=!!focus||dockGoal>0;
    controls.onChange({id:current,open,autoplay,zoom:zoomGoal,progress:goal,focus});
-   canvas.setAttribute('aria-pressed',String(focus ? goal>.4 : open));
+   canvas.setAttribute('aria-pressed',String(open));
    host.classList.toggle('disassembled',open);
    dialog.classList.toggle('disassembled',open);
  }
@@ -2264,7 +2393,7 @@ function makeScene(host,dialog,controls) {
    raf=0;
    if(!current||!active())return;
    const idle=allowIdle(),motion=!reduced.matches;
-   const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||Math.abs(spread-goal)>.0001||flash>0||Math.abs(angle-angleGoal)>.001||entrance<1||Math.abs(zoom-zoomGoal)>.001;
+   const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||inTransit()||flash>0||Math.abs(zoom-zoomGoal)>.001;
    const budget=fast?(moving?0:33):32;
    if(!dirty&&time-last<budget){schedule();return}
    if(resize&&!setSize())return;
@@ -2280,57 +2409,140 @@ function makeScene(host,dialog,controls) {
      vx*=drag;vy*=drag;
      if(Math.abs(vx)+Math.abs(vy)<.008)vx=vy=0;
    }
-   const target=goal, prev=spread;
-   if(!motion){spread=goal;zoom=zoomGoal;entrance=1;angle=angleGoal;flash=0}
-   else{
-    const error=goal-spread;
-    spread+=clamp(error*(1-Math.exp(-dt*11)), -dt*.83,dt*.715);
-    if(Math.abs(spread-goal)<.0012)spread=goal;
-    if(prev>.052&&spread<=.052&&goal===0)flash=1;
-    flash=Math.max(0,flash-dt*1.27);
-    angle+=(angleGoal-angle)*(1-Math.exp(-dt*10));
-    if(Math.abs(angle-angleGoal)<.002)angle=angleGoal;
-    entrance=Math.min(1,entrance+dt*1.95);
-    zoom+=(zoomGoal-zoom)*(1-Math.exp(-dt*15));
-    if(Math.abs(zoomGoal-zoom)<.001)zoom=zoomGoal;
+   const oldFlight=flight,oldDock=dock;
+   // Do not slide an exposed board through the housing on a quick change.
+   // Always collapse, seat, lift the next object, then allow its own teardown.
+   if(!motion){
+     flight=focus?1:0;subject=focus;parts=goal;dock=dockGoal;zoom=zoomGoal;flash=0
+   }else{
+     dock=approachTo(dock,dockGoal,dt* .79);
+     if(subject!==focus){
+       parts=approachTo(parts,0,dt*2.75);
+       if(!parts)flight=approachTo(flight,0,dt*(focus?2.24:1.72));
+       if(!flight){subject=focus;pitch=subject?0:savedPitch;yaw=subject?0:savedYaw;vx=vy=0}
+     }
+     if(subject&&subject===focus){
+       flight=approachTo(flight,1,dt*1.64);
+       if(flight===1)parts=approachTo(parts,goal,Math.min(dt*1.72,Math.max(.0015,Math.abs(goal-parts)*(1-Math.exp(-dt*14)))))
+     }
+     if(!subject&&!focus){parts=flight=0}
+     if((oldFlight>0&&flight===0||oldDock>0&&dock===0)&&!subject)flash=1;
+     flash=Math.max(0,flash-dt*1.47);
+     zoom+=(zoomGoal-zoom)*(1-Math.exp(-dt*15));
+     if(Math.abs(zoomGoal-zoom)<.001)zoom=zoomGoal
    }
-   const approach=motion?1-Math.exp(-dt*8):1;
-   x+=((idle?mouseX:0)-x)*approach;
-   y+=((idle?mouseY:0)-y)*approach;
-   const lift=between(spread,0,.4), apart=between(spread,.4,1), sway=Math.sin(Math.PI*lift);
-   const bob=idle?Math.sin(phase*1.22):0, arrive=1-ease(entrance);
-   const pitch0=focus?[0,.34,.44,.62,.315][focus]:.442+.039*lift-.024*apart+.065*sway;
-   const yaw0=focus?[0,-.23,-.28,-.135,-.25][focus]:-.262+.074*lift-.118*apart-.14*sway;
-   const rot=rotation(pitch0+pitch+y*.088+bob*.012,yaw0+yaw+x*.144+arrive*.51+(idle?Math.sin(phase*.83)*.038:0),.023+.02*lift+.03*sway+arrive*.06);
-   const visibleGroups=focus?groups.filter(g=>g.id===focus):groups;
-   for(const g of visibleGroups)pose(g,spread,angle,focus);
-   const [dw,dh,cx,cy]=bounds(visibleGroups,rot);
-   const room=dialog.open ? .887 : .953;
-   const scale=Math.min(width/Math.max(focus ? .8:6.52,dw),height/Math.max(focus ? .8:4.19,dh))*room*zoom*(1-arrive*.13);
-   const before=performance.now();
-   pass.draw(visibleGroups,rot,scale,-scale*cx,scale*cy+height*(bob*.006+arrive*.038),chargeTime,flash,spread);
+   const smoothing=motion?1-Math.exp(-dt*10):1;
+   x+=((idle?mouseX:0)-x)*smoothing;y+=((idle?mouseY:0)-y)*smoothing;
+   const lift=between(dock,0,.4),stage=between(flight,.17,.93),turn=between(flight,.38,1);
+   const bob=idle?Math.sin(phase*1.22):0,sway=Math.sin(Math.PI*lift);
+   const p0=.442+.039*lift+.065*sway+(subject?savedPitch*(1-stage):pitch)+y*.088+bob*.012;
+   const y0=-.262+.074*lift-.14*sway+(subject?savedYaw*(1-stage):yaw)+x*.144+(idle?Math.sin(phase*.83)*.038:0);
+   const r0=.023+.02*lift+.03*sway;
+   const rot=rotation(p0,y0,r0);
+   const orbit=subject?rotation(blend(p0,[0,.34,.44,.62,.315][subject]+pitch,turn),
+      blend(y0,[0,-.23,-.28,-.135,-.25][subject]+yaw,turn),blend(r0,.035,turn)):rot;
+   const front=[],rack=[];
+   for(const g of groups){
+      const own=subject&&g.id===subject;
+      pose(g,dock,parts*Math.PI*4,subject,flight,parts);
+      g.camera=own?orbit:rot;
+      g.highlight=hover>0&&g.id===hover&&!held ? .075:0;
+      g.dim=own?1:1-.26*stage;
+      g.selected=own?stage:0;
+      (own?front:rack).push(g)
+   }
+   const frame=(bounds,w,h,cy=0,min=0,margin=.934)=>{
+      const [sw,sh,a,b]=bounds,s=Math.min(w/Math.max(min,sw),h/Math.max(min*.62,sh))*margin;
+      return {s,dx:-s*a,dy:s*b+cy}
+   };
+   const room=dialog.open ? .89:.948;
+   const whole=frame(bounds(groups,rot),width,height,height*bob*.006,6.52,room);
+   const mixFrame=(f,t,m)=>({s:blend(f.s,t.s,m),dx:blend(f.dx,t.dx,m),dy:blend(f.dy,t.dy,m)});
+   function assign(list,fr,mag){
+     const cam={s:fr.s*mag,dx:fr.dx*mag,dy:fr.dy*mag};
+     for(const g of list)g.projection=cam;
+     views.push({list,...cam})
+   }
+   views=[];
+   let visibleGroups=groups;
+   if(subject){
+     // Interpolate the on-screen edges of both fitted views, not just the
+     // zoom factor. The remaining gear stays selectable on the small dock.
+     const shelf=dialog.open?0:Math.min(height*.242,width*.24);
+     const small=frame(bounds(rack,rot),width*.48,shelf,height*.481-shelf*.5,0,.97);
+     const large=frame(bounds(front,orbit),width,height-shelf,-shelf*.5,0,dialog.open ? .90:.929);
+     const detail=mixFrame(whole,large,stage),tray=mixFrame(whole,small,stage);
+     if(!dialog.open||stage<1)assign(rack,tray,1);else visibleGroups=front;
+     assign(front,detail,zoom);
+   }else assign(groups,whole,zoom);
+   const before=performance.now(),primary=visibleGroups[0].projection;
+   const key=dock+'|'+subject+'|'+flight+'|'+parts;
+   pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime,flash,dock,key);
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
-   if(lit()||allowIdle()||autoplay||spread!==target||entrance<1||zoomGoal!==zoom||vx||vy||flash||angle!==angleGoal||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
+   if(lit()||allowIdle()||autoplay||inTransit()||zoomGoal!==zoom||vx||vy||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
  }
+ function approachTo(value,target,step){return Math.abs(target-value)<=step?target:value+Math.sign(target-value)*step}
+ function inTransit(){return dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
  function halt(){vx=vy=0;autoplay=false;still=true}
  function clearTouches(){touches.clear();held=false;canvas.classList.remove('dragging')}
  function reset(){
-   clearTouches();pitch=yaw=vx=vy=0;autoplay=false;open=false;goal=angleGoal=focus=0;
-   zoomGoal=1;still=false;phase=0;sync();wake();
+   clearTouches();pitch=yaw=vx=vy=savedPitch=savedYaw=0;autoplay=false;
+   goal=focus=dockGoal=0;zoomGoal=1;still=false;phase=0;highlight(0);sync();wake()
  }
  function seek(value){
-   halt();goal=clamp(value,focus ? .4:0,1);
-   open=goal>0;angleGoal=goal*Math.PI*4;
+   if(!focus||!Number.isFinite(value))return;
+   halt();goal=clamp(value,0,1);
    sync();wake()
  }
- function toggle(){seek(focus?(goal>.4 ? .4:1):(open?0:.4))}
+ function toggle(){
+   if(focus)return seek(goal>.001?0:1);
+   halt();dockGoal=dockGoal===0 ? .4:0;sync();wake()
+ }
  function inspect(id){
-   if(!dialog.open||!Number.isInteger(id)||id<0||id>4||id===focus)return;
-   clearTouches();halt();focus=id;
-   pitch=yaw=0;zoom=zoomGoal=1;
-   if(focus&&goal<.4){spread=.4;seek(.4)}
-   if(!reduced.matches)canvas.animate?.([{opacity:.22,transform:'scale(.92)'},{opacity:1,transform:'scale(1)'}],{duration:330,easing:'cubic-bezier(.2,.85,.2,1)'});
+   if(!Number.isInteger(id)||id<0||id>4||id===focus)return;
+   clearTouches();halt();highlight(0);
+   if(!subject&&id){savedPitch=pitch%tau;savedYaw=yaw%tau;
+     if(savedPitch>Math.PI)savedPitch-=tau;if(savedPitch< -Math.PI)savedPitch+=tau;
+     if(savedYaw>Math.PI)savedYaw-=tau;if(savedYaw< -Math.PI)savedYaw+=tau;
+     subject=id;pitch=yaw=0
+   }
+   focus=id;goal=0;zoomGoal=1;dockGoal=0;
+   if(!id){still=false}
    sync();wake()
+ }
+ function highlight(id){
+   id=Math.max(0,id);
+   if(hover===id)return;
+   hover=id;canvas.classList.toggle('pickable',!!id);
+   controls.onHover?.(id);wake()
+ }
+ function hitAt(px,py,touch=false){
+   const rect=canvas.getBoundingClientRect?.()||{left:0,top:0,width:canvas.clientWidth,height:canvas.clientHeight};
+   if(!rect.width||!rect.height||!views.length)return -1;
+   const x=(px-rect.left)/rect.width*width-width*.5;
+   const y=height*.5-(py-rect.top)/rect.height*height;
+   const trace=(x,y)=>{
+     for(let i=views.length-1;i>=0;i--){
+       const {list,s,dx,dy}=views[i];
+       if(s<=0)continue;
+       const id=pick(list,(x-dx)/s,(y+dy)/s);
+       if(id!==-1)return id
+     }
+     return -1
+   };
+   const id=trace(x,y);
+   if(id>0||!touch)return id;
+   // A narrow, transparent gap between keycaps or the seam of an ear pad
+   // should not make touch selection depend on subpixel precision.
+   for(const d of [3,7])for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const next=trace(x+d*u*pixelRatio,y+d*v*pixelRatio);if(next>0)return next
+   }
+   return id
+ }
+ function choose(id){
+   if(id>0)inspect(id===focus?0:id);
+   else if(focus)inspect(0);
+   else if(id===0)toggle()
  }
  function setZoom(v){if(!dialog.open)return;zoomGoal=clamp(v,.58,2.6);sync();wake()}
  function select(id){
@@ -2339,12 +2551,13 @@ function makeScene(host,dialog,controls) {
    for(const g of groups)g.points=cloud(g.data);
    pass.setModel(groups);
    current=id;host.dataset.active=id;
-   zoom=1;spread=0;entrance=1;
+   zoom=1;flight=parts=dock=0;
    x=y=0;reset()
  }
  function expand(full){
    clearTouches();autoplay=false;vx=vy=0;
-   if(!full){zoomGoal=zoom=1;if(focus){focus=0;pitch=yaw=0}}
+   if(!full)zoomGoal=zoom=1;
+   highlight(0);
    (full?theater:host).append(canvas);
    // Reparenting a canvas can drop a queued animation frame or deliver an
    // intersection for its old parent. Measure and paint the new viewport now.
@@ -2361,17 +2574,23 @@ function makeScene(host,dialog,controls) {
  }
  canvas.addEventListener('pointerdown',e=>{
    if(e.button!==0||touches.size>=(dialog.open?2:1))return;
-   halt();sync();held=true;
+   const hit=hitAt(e.clientX,e.clientY,e.pointerType==='touch');
+   halt();highlight(0);sync();held=true;
    canvas.setPointerCapture(e.pointerId);
-   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,drag:false});
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,drag:false,hit});
    if(touches.size>=2){
      for(const p of touches.values())p.drag=true;
      pinchDistance=gap();pinchZoom=zoomGoal;
    }
    wake();
  });
+ canvas.addEventListener('pointerleave',()=>highlight(0));
  canvas.addEventListener('pointermove',e=>{
-   const p=touches.get(e.pointerId);if(!p)return;
+   const p=touches.get(e.pointerId);
+   if(!p){
+      if(!held&&e.pointerType==='mouse'&&focus===subject)highlight(hitAt(e.clientX,e.clientY));
+      return
+   }
    const a=e.clientX,b=e.clientY;
    if(!p.drag&&Math.hypot(a-p.x0,b-p.y0)<(e.pointerType==='touch'?8:5))return;
    p.drag=true;canvas.classList.add('dragging');
@@ -2390,14 +2609,18 @@ function makeScene(host,dialog,controls) {
    if(held)return;
    canvas.classList.remove('dragging');
    if(e.type==='pointerup'&&!p.drag&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)<9){
-     recent=performance.now();toggle();
+     recent=performance.now();choose(p.hit);
    }else{
      if(e.timeStamp-p.time>80||e.type!=='pointerup')vx=vy=0;
      wake();
    }
  }
  for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,drop);
- canvas.addEventListener('click',e=>{if(e.detail===0&&performance.now()-recent>260)toggle()});
+ canvas.addEventListener('click',e=>{
+   if(e.detail===0&&performance.now()-recent>260){
+     if(e.clientX||e.clientY)choose(hitAt(e.clientX,e.clientY));else if(focus)inspect(0);else toggle()
+   }
+ });
  // Only the model consumes vertical wheel input. At either travel limit the
  // next scroll goes back to the document. Never intercept browser pinch zoom.
  canvas.addEventListener('wheel',e=>{
@@ -2407,11 +2630,11 @@ function makeScene(host,dialog,controls) {
    if(dialog.open&&e.shiftKey){
       e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(delta,-160,160)*.0016));return
    }
-   const min=focus ? .4:0;
-   if(delta>0&&goal===1||delta<0&&goal===min)return;
+   // Free page scroll until a device is explicitly selected.
+   if(!focus||delta>0&&goal===1||delta<0&&goal===0)return;
    e.preventDefault();
-   let dest=goal+clamp(delta,-160,160)/785;
-   if(dest<min+.005)dest=min;
+   let dest=goal+clamp(delta,-160,160)/630;
+   if(dest<.005)dest=0;
    if(dest>.995)dest=1;
    seek(dest)
  },{passive:false});
@@ -2419,9 +2642,11 @@ function makeScene(host,dialog,controls) {
    if(e.ctrlKey||e.altKey||e.metaKey)return;
    if(e.target?.tagName==='INPUT')return;
    switch(e.key){
-    case '[':seek(Math.max(focus ? .4:0,goal-.1));break;
+    case '1':case '2':case '3':case '4':inspect(Number(e.key));break;
+    case 'Escape':if(!focus)return;inspect(0);break;
+    case '[':seek(goal-.1);break;
     case ']':seek(goal+.1);break;
-    case 'Enter':case ' ':if(e.target!==canvas)return;if(!e.repeat)toggle();break;
+    case 'Enter':case ' ':if(e.target!==canvas)return;if(!e.repeat){if(focus)inspect(0);else toggle()}break;
     case 'ArrowLeft':halt();yaw-=.18;break;case 'ArrowRight':halt();yaw+=.18;break;
     case 'ArrowUp':halt();pitch-=.18;break;case 'ArrowDown':halt();pitch+=.18;break;
     case '+':case '=':if(!dialog.open)return;setZoom(zoomGoal*1.12);break;
@@ -2452,10 +2677,6 @@ function makeScene(host,dialog,controls) {
  canvas.addEventListener('webglcontextrestored',onResize);
  return {select,reset,toggle,spin,expand,aim,seek,inspect,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
-
-
-
-
 
 return {makeScene};
 })();

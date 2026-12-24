@@ -259,3 +259,32 @@ header{display:flex;justify-content:space-between;align-items:center;padding-top
 @media(max-width:380px){.subjects button{font-size:.69rem;padding-inline:.24em}.subjects{gap:0}.inline-tools .scrub{font-size:.8rem}}
 @media(prefers-reduced-motion:reduce){.subjects button{transition:none}}
 
+
+/* Focus the picked device, retaining live targets on the reduced charging dock. */
+#artifact.pickable:not(.dragging){cursor:pointer}
+.pick-prompt,.device-title{display:flex;align-items:center;justify-content:center;white-space:nowrap;gap:.6em}
+.pick-prompt{font-weight:520;min-height:38px;letter-spacing:-.025em}
+.pick-prompt svg{width:1.45em;height:1.45em;color:#ff4536}
+#pick-name.previewing{color:#ffb9ab}
+.hero:not(.solo) .scrub :is(input,label),#viewer:not(.solo) .scrub :is(input,label),.solo .pick-prompt,
+.hero:not(.solo) .device-title,.hero.solo .charge,.hero:not(.solo) .return-symbol,.hero.solo .stack-symbol{display:none}
+.hero:not(.solo) .scrub{top:auto;min-width:11.5em}
+.hero.solo .device-title{font-size:clamp(.78rem,.97vw,1.04rem);font-weight:560;letter-spacing:-.02em;color:#fff1e8}
+.device-title:before{content:"";background:#ff3626;box-shadow:0 0 11px #f92214;border-radius:50%;width:6px;height:6px}
+.hero.solo #separate{border-color:#ffffff5c;background:#140f0fb5}
+.hero.solo #separate:hover{background:#45221fd9}
+.hero.solo .product:after{width:50%;left:25%;height:10%;bottom:0}
+.hero.solo .product:before{bottom:17%;opacity:1}
+#viewer.solo #scene:after{opacity:.28}
+@media(max-width:740px),(max-aspect-ratio:4/5) and (max-width:1050px){
+ .hero:not(.solo) .inline-tools .scrub{top:auto;bottom:calc(100% + 5px);min-width:0}
+ .hero.solo .device-title{min-width:5em}
+ .hero.solo .inline-tools{margin-right:12px}
+ .hero.solo .scrub{bottom:calc(100% + 6px)}
+}
+@media(max-height:560px) and (orientation:landscape){
+ .hero:not(.solo) .inline-tools .scrub{top:0;bottom:auto;min-width:0}
+ .hero.solo .inline-tools .scrub{top:3px;bottom:auto}
+ .hero.solo .device-title{margin-left:12px}
+}
+@media(max-width:355px){.hero.solo .inline-tools{margin-right:6px}.hero.solo .device-title{font-size:.74rem}.hero.solo #separate{min-width:7.3em}}

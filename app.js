@@ -67,36 +67,53 @@ function track(a,b){
 hero.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')track(e.clientX/hero.clientWidth*2-1,(e.clientY-hero.getBoundingClientRect().top)/hero.clientHeight*2-1)});
 hero.addEventListener('pointerleave',()=>track(0,0));
 
-function updateStage({id,open,autoplay,zoom,progress=0,focus=0}){
- const label=focus?(progress>.4?tr('Birleştir','Assemble'):tr('Parçaları ayır','Disassemble')):open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
- const name=[tr('Şarj istasyonu','Charging station'),tr('Oyun kumandası','Gamepad'),tr('Mekanik klavye','Mechanical keyboard'),tr('Oyuncu faresi','Gaming mouse'),tr('Oyuncu kulaklığı','Gaming headset')][focus];
+function gearName(n){
+ return [tr('Şarj istasyonu','Charging station'),tr('Oyun kumandası','Gamepad'),tr('Mekanik klavye','Mechanical keyboard'),tr('Oyuncu faresi','Gaming mouse'),tr('Oyuncu kulaklığı','Gaming headset')][n]
+}
+function previewName(n){
+ const tag=$('#pick-name');
+ tag.textContent=n?gearName(n):tr('Bir ekipman seç','Select a device');
+ tag.classList.toggle('previewing',n>0)
+}
+function updateStage({open,autoplay,zoom,progress=0,focus=0}){
+ const name=gearName(focus);
+ const action=focus?(progress>0?tr('Birleştir','Assemble'):tr('Parçaları ayır','Disassemble')):open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
+ const back=tr('İstasyona dön','Back to dock');
+ const label=focus?back:action;
  for(const el of [$('#travel'),$('#view-travel')]){
-   const low=el.id==='view-travel'&&focus?40:0;
-   el.min=low;el.value=Math.round(progress*100);
-   el.style.setProperty('--pct',100*(el.value-low)/(100-low)+'%');
-   el.setAttribute('aria-valuetext',progress===0?tr('Şarjda','Docked'):progress<.4?tr('İstasyondan ayrılıyor','Releasing'):progress===.4?tr('Ekipmanlar ayrıldı','Undocked'):tr('Parçalar ayrıldı ','Disassembly ')+Math.round((progress-.4)/.6*100)+'%')
+   el.min=0;el.value=Math.round(progress*100);
+   el.style.setProperty('--pct',el.value+'%');
+   el.setAttribute('aria-valuetext',name+' · '+el.value+'%');
+   el.disabled=!focus
  }
  for(const b of document.querySelectorAll('[data-subject]'))b.setAttribute('aria-pressed',String(Number(b.dataset.subject)===focus));
- viewer.classList.toggle('solo',!!focus);
- for(const s of document.querySelectorAll('.charge')){s.classList.toggle('released',open);s.title=$('.status',s).textContent=open?tr('Bağlantı kesildi','Undocked'):tr('Şarj oluyor','Charging')}
- $('#separate').dataset.short=open?tr('Şarja tak','Dock'):tr('Ayır','Release');
+ viewer.classList.toggle('solo',!!focus);hero.classList.toggle('solo',!!focus);
+ for(const s of document.querySelectorAll('.charge')){
+   s.classList.toggle('released',open);
+   const status=focus?name:open?tr('Bağlantı kesildi','Undocked'):tr('Şarj oluyor','Charging');
+   if($('.status',s).textContent!==status)s.title=$('.status',s).textContent=status
+ }
+ $('#separate').dataset.short=focus?tr('Geri dön','Return'):open?tr('Şarja tak','Dock'):tr('Ayır','Release');
  $('#object-name').textContent=name;
+ $('#focus-name').textContent=focus?tr(['','Kumanda','Klavye','Fare','Kulaklık'][focus],['','Gamepad','Keyboard','Mouse','Headset'][focus]):'';
+ previewName(0);
  $('#artifact').setAttribute('aria-label',name+' · '+label);
  $('#spin').setAttribute('aria-pressed',String(autoplay));
  $('#in').disabled=zoom>=2.6;
  $('#out').disabled=zoom<=.58;
- for(const b of [$('#explode'),$('#separate')]){
-    b.setAttribute('aria-pressed',String(focus?progress>.4:open));
-    b.setAttribute('aria-label',label);
-    $('span',b).textContent=label;
+ for(const [b,text,pressed] of [[$('#explode'),action,focus?progress>0:open],[$('#separate'),label,open]]){
+    b.setAttribute('aria-pressed',String(pressed));
+    b.setAttribute('aria-label',text);
+    $('span',b).textContent=text
  }
 }
 try{
- scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage});
+ scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName});
  scene.select('dock');
  for(const el of [$('#travel'),$('#view-travel')])el.oninput=()=>scene.seek(Number(el.value)/100);
  for(const b of document.querySelectorAll('[data-subject]'))b.onclick=()=>scene.inspect(Number(b.dataset.subject));
- for(const b of [$('#separate'),$('#explode')])b.onclick=()=>scene.toggle();
+ $('#separate').onclick=()=>{if(hero.classList.contains('solo'))scene.inspect(0);else scene.toggle()};
+ $('#explode').onclick=()=>scene.toggle();
  for(const b of [$('#home-reset'),$('#reset')])b.onclick=()=>scene.reset();
  $('#spin').onclick=()=>scene.spin();
  $('#in').onclick=()=>scene.adjust(1.2);
@@ -117,6 +134,9 @@ for(const d of [brief,detail]){
 }
 $('.inspect').onclick=()=>{if(!scene)return;viewer.showModal();scene.expand(true);};
 viewer.addEventListener('close',()=>scene?.expand(false));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!viewer.open&&!detail.open&&!brief.open&&hero.classList.contains('solo'))scene?.inspect(0)
+});
 for(const panel of [detail,brief])panel.addEventListener('close',()=>scene?.pause(false));
 for(const btn of $$('[data-filter]'))btn.onclick=()=>{
  for(const b of $$('[data-filter]'))b.setAttribute('aria-pressed',String(b===btn));
@@ -153,3 +173,4 @@ $('#copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(email);$('#feedback').textContent=tr('E-posta adresi kopyalandı.','Email address copied.')}
  catch{const r=document.createRange();r.selectNodeContents($('.copyline a'));getSelection().removeAllRanges();getSelection().addRange(r);$('#feedback').textContent=tr('Adresi seçtim. Şimdi kopyalayabilirsin.','Address selected. You can now copy it.')}
 };
+
