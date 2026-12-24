@@ -393,8 +393,8 @@ void main(){
  p.z+=.14;
  vec3 view=orbit(p);
  float w=5.7-view.z;
- float mag=min(3.87*aspect,4.68);
- gl_Position=vec4(view.xy*mag/vec2(aspect,1.)+vec2(0.,.035*w),.36-view.z*.86,w);
+ float mag=min(3.18*aspect,4.17-1.69*sin(tilt)*sin(tilt)+min(tilt,0.)*.32);
+ gl_Position=vec4(view.xy*mag/vec2(aspect,1.)+vec2(0.,.06*w),.36-view.z*.86,w);
  N=orbit(norm);C=albedo;P=p;M=material;
 }`;
 const faceFS=`#version 300 es
@@ -440,7 +440,7 @@ export function mountPond(canvas,choices,reduce,lost){
   [0,12,36,48].forEach((offset,id)=>{gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,3,gl.FLOAT,false,60,offset)});
   return {vao,b,count:a.length/15,s:i===0||choices.has(i)?1:0};
  });
- let rotation=.68,elevation=.29,alive=true,moving=null,frame=0,last=-1,clock=0;
+ let rotation=-.71,elevation=.29,alive=true,moving=null,frame=0,last=-1,clock=0;
  function draw(ms){
   frame=0;
   if(!alive||document.hidden)return;
@@ -469,7 +469,7 @@ export function mountPond(canvas,choices,reduce,lost){
  }
  function queue(){if(!frame&&alive)frame=requestAnimationFrame(draw)}
  const clamp=n=>Math.max(-.38,Math.min(1.25,n));
- const reset=()=>{rotation=.68;elevation=.29;queue()};
+ const reset=()=>{rotation=-.71;elevation=.29;queue()};
  const handlers={
   pointerdown(e){if(!e.isPrimary||e.button!==0)return;canvas.setPointerCapture(e.pointerId);moving=[e.clientX,e.clientY,rotation,elevation]},
   pointermove(e){if(e.isPrimary&&moving){rotation=moving[2]-(e.clientX-moving[0])*.012;elevation=clamp(moving[3]+(e.clientY-moving[1])*.009);queue()}},

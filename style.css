@@ -546,3 +546,39 @@ html{scrollbar-gutter:stable}
  #detail.pond-active .build-side{max-height:calc(92dvh - 101px);overflow-y:auto}
 }
 @media(prefers-reduced-motion:reduce){.rates i:after{transition:none}}
+
+/* Keep workshop actions within view on compact phones. */
+#work-jam{position:relative}
+.pond-link{display:flex;align-items:center;justify-content:center;gap:6px;position:absolute;top:12px;left:12px;padding:8px 12px;border-radius:24px;background:#0e1113cf;color:#fff7ec;backdrop-filter:blur(14px);border:1px solid #fff5;box-shadow:0 3px 12px #1113;font-size:.8rem;letter-spacing:-.02em;font-weight:620;transition:background .22s,border-color .22s}
+.pond-link svg{width:17px;height:17px;fill:none;stroke:#ffc3a7;stroke-width:1.65;stroke-linejoin:round}
+.pond-link:hover,.pond-link:focus-visible{background:#412220;border-color:#ffab8d}
+.pond-link:focus-visible{outline-offset:2px}
+#detail.pond-active .pool-label{bottom:10px}
+.parts button:before{content:'+' / ''}
+.parts button[aria-pressed=true]:before{content:''}
+@media(max-width:680px) and (max-height:705px) and (orientation:portrait){
+ #detail.pond-active .build-side p{display:none}
+ #detail.pond-active .build-side{padding-block:9px}
+ #detail.pond-active .part-head h3{font-size:1.12rem}
+ #detail.pond-active .pool{height:clamp(132px,25dvh,178px)}
+ #detail.pond-active .detail-text{padding-block:7px}
+ #detail.pond-active .close{top:7px}
+ #detail.pond-active .rates>div{min-height:28px}
+ #detail.pond-active .pool-actions{margin-top:6px}
+ #detail.pond-active .pool-label{display:none}
+ #detail.pond-active .parts{margin:8px 0 4px}
+}
+@media(min-width:560px) and (max-height:595px) and (orientation:landscape),(min-aspect-ratio:2/1) and (max-height:720px){
+ #detail.pond-active .pool{height:calc(92dvh - 104px)}
+ #detail.pond-active .build-side{max-height:calc(92dvh - 104px)}
+ #detail.pond-active .pool-label{display:none}
+}
+@media(min-width:560px) and (max-height:370px) and (orientation:landscape){
+ #detail.pond-active .build-side{padding:6px 10px}
+ #detail.pond-active .part-head{display:none}
+ #detail.pond-active .parts{margin:0 0 4px;gap:4px}
+ #detail.pond-active .rates>div{min-height:23px}
+ #detail.pond-active .pool-actions{margin-top:5px}
+ #detail.pond-active .pool-actions button{min-height:30px}
+ #detail.pond-active .parts button{min-height:31px}
+}

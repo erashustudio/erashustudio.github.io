@@ -269,13 +269,13 @@ function buildPond(panel){
   canvas.hidden=true;$('.pool-label',panel).hidden=true;
   panel.classList.add('unavailable')
  }
- import('./pond.js?v=life8').then(({mountPond})=>{
+ import('./pond.js?v=life10').then(({mountPond})=>{
    if(dead)return;
    view=mountPond(canvas,on,motion,still);wait.hidden=true;
  }).catch(still);
  return {dispose(){dead=true;view?.dispose()}};
 }
-function initFilmTools(id,v,fromUrl){
+function initFilmTools(id,v,fromUrl,direct){
  const copy=$('.copy-film',detail);
  if(!copy?.querySelector)return;
  let copiedTimer;
@@ -316,14 +316,14 @@ function initFilmTools(id,v,fromUrl){
   if(link)try{history.replaceState(history.state,'',open?'#work-jam-3d':'#work-jam')}catch{}
  };
  btn.onclick=()=>toggle(!pondWidget,true);
- if(fromUrl&&location.hash==='#work-jam-3d')toggle(true,false)
+ if(direct||(fromUrl&&location.hash==='#work-jam-3d'))toggle(true,false)
 }
 
 function neighbor(steps){
  const i=films.indexOf(showing);
  return films[(i+steps+films.length)%films.length]
 }
-function openWork(id,fromUrl=false){
+function openWork(id,fromUrl=false,direct=false){
  const tpl=$('#template-'+id);if(!tpl)return;
  endPond();
  if(showing&&detail.open)$('video',detail)?.pause();
@@ -343,7 +343,7 @@ function openWork(id,fromUrl=false){
  detail.scrollTop=0;
  syncClips();
  if(v){
-   initFilmTools(id,v,fromUrl);
+   initFilmTools(id,v,fromUrl,direct);
    v.addEventListener('error',()=>{
      if(!detail.open||showing!==id)return;
      const msg=document.createElement('p');
@@ -356,7 +356,7 @@ function openWork(id,fromUrl=false){
  // Fragment links let a copied project URL open the same film on another
  // device. Advance within this single history entry when switching films.
  if(!fromUrl&&window.history?.pushState){
-   const state=window.history.state||{},url='#work-'+id;
+   const state=window.history.state||{},url='#work-'+id+(direct?'-3d':'');
      const existing=location.hash?.startsWith('#work-');
    try{
      if(state.movie||existing)window.history.replaceState(state,'',url);
@@ -365,6 +365,7 @@ function openWork(id,fromUrl=false){
  }
 }
 for(const b of $$('.project-open'))b.onclick=()=>openWork(b.dataset.project);
+$('.pond-link').onclick=()=>openWork('jam',false,true);
 $('#film-prev').onclick=()=>openWork(neighbor(-1));
 $('#film-next').onclick=()=>openWork(neighbor(1));
 detail.addEventListener('keydown',ev=>{
