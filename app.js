@@ -144,6 +144,7 @@ for(const btn of $$('[data-filter]'))btn.onclick=()=>{
   article.hidden=btn.dataset.filter!=='all'&&btn.dataset.filter!==article.dataset.category;
   if(!article.hidden&&!motion.matches)article.animate([{opacity:.2,translate:'0 10px'},{opacity:1,translate:'0 0'}],{duration:350});
  }
+ $('.gallery').classList.toggle('single',['web','mobile'].includes(btn.dataset.filter));
  previewVisibility();scrollState();queueLayout();
 };
 
@@ -245,7 +246,16 @@ function openWork(id,fromUrl=false){
  if(!detail.open)detail.showModal();
  detail.scrollTop=0;
  syncClips();
- if(v)v.play().catch(()=>{});
+ if(v){
+   v.addEventListener('error',()=>{
+     if(!detail.open||showing!==id)return;
+     const msg=document.createElement('p');
+     msg.setAttribute('role','status');
+     msg.textContent=tr('Film yüklenemedi. Bağlantını kontrol edip yeniden dene.','The film could not load. Check your connection and try again.');
+     $('.detail-text',detail).append(msg)
+   },{once:true});
+   v.play().catch(()=>{})
+ }
  // Fragment links let a copied project URL open the same film on another
  // device. Advance within this single history entry when switching films.
  if(!fromUrl&&window.history?.pushState){
