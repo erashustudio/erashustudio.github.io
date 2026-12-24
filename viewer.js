@@ -1826,6 +1826,13 @@ const fragment=`
      glow+=.068*dock*exp2(-36.*abs(p.y+.923));
      float ring=abs(length(p.xz)-4.7*(1.-uFlash));
      glow+=uFlash*.43*exp2(-10.*ring);
+     // The two induction fields follow the coils in deck space, so even a
+     // grazing camera angle or manual rotation leaves the light anchored.
+     float field=length(vec2(min(abs(p.x+.867),abs(p.x-2.23)),p.z-.77));
+     float mask=step(abs(p.y+.92),.04)*uFlash;
+     float current=exp2(-34.*abs(field-.426))+.35*exp2(-14.*abs(field-.34));
+     glow+=mask*(current*1.55+.35*exp2(-6.*field));
+     power*=1.+mask*.69*step(field,.44);
    }else{
      power*=.88+dock*(.12+.38*scan)+.58*uFlash;
      if(abs(uDevice-2.)<.5){
@@ -2159,9 +2166,6 @@ function renderer(canvas,forceCPU=false) {
   };
 }
 
-
-
-
 return {renderer};
 })();
 const {pick}=(()=>{
@@ -2236,7 +2240,235 @@ function pick(groups,u,v){
 
 return {pick};
 })();
-const {makeScene}=(()=>{
+const {keycap}=(()=>{
+// Geometry for the two technology studies. Both mounts use a vertical
+// assembly axis. Y is up, +Z is the front edge of the workpiece.
+const TAU = Math.PI * 2, HALF = Math.PI * .5
+const finish = (color, metal, rough, glow = 0) => ({ color, metal, rough, glow })
+const black = finish('#101014', .47, .41)
+const cavity = finish('#07070a', .18, .52)
+const graphite = finish('#24252a', .65, .38)
+const graphiteEdge = finish('#46464e', .76, .26)
+const ceramic = finish('#191a1f', .18, .5)
+const silver = finish('#858895', .91, .23)
+const steel = finish('#50515a', .87, .32)
+const springMetal = finish('#b9aba2', .94, .19)
+const copper = finish('#ba6a41', .91, .31)
+const gold = finish('#eca069', .91, .25)
+const trace = finish('#8b624e', .9, .36)
+const cherry = finish('#87080a', .45, .23)
+const vermilion = finish('#de1814', .33, .23)
+const led = finish('#ff2116', .18, .23, .91)
+const ledEdge = finish('#ff4120', .28, .18, .7)
+const unit = v => {
+  const l = Math.hypot(...v) || 1
+  return v.map(x => x / l)
+}
+
+// A thin extruded outline in the XZ plane. Contours run clockwise as seen
+// from above. The ledges between successive profiles can use different metals.
+function bridge(g, lower, upper, mat) {
+  for (let i = 0; i < lower.length; ++i) {
+    const j = (i + 1) % lower.length
+    g.tri(lower[i], upper[i], upper[j], mat)
+    g.tri(lower[i], upper[j], lower[j], mat)
+  }
+}
+function disk(g, p, mat, up = true) {
+  for (let i = 1; i < p.length - 1; ++i) {
+    if (up) g.tri(p[0], p[i+1], p[i], mat)
+    else g.tri(p[0], p[i], p[i+1], mat)
+  }
+}
+function rectProfile(x, y, z, w, d, c) {
+  const a = w / 2, b = d / 2
+  return [[c-a,-b], [a-c,-b], [a,c-b], [a,b-c], [a-c,b], [c-a,b], [-a,b-c], [-a,c-b]]
+    .map(([u,v]) => [x+u,y,z+v])
+}
+function plate(g, pos, w, d, h, cut, bevel, material, edge = material) {
+  const [x,y,z] = pos, b = Math.min(h * .48, bevel)
+  const profiles = [[b,-h/2],[0,-h/2+b],[0,h/2-b],[b,h/2]]
+    .map(([s,j]) => rectProfile(x,y+j,z,w-2*s,d-2*s,cut-s*.55))
+  disk(g, profiles[0], material, false)
+  bridge(g, profiles[0], profiles[1], edge)
+  bridge(g, profiles[1], profiles[2], material)
+  bridge(g, profiles[2], profiles[3], edge)
+  disk(g, profiles[3], material)
+}
+function turn(side, x, y, z) {
+  switch (side & 3) {
+    case 1: return [z,y,-x]
+    case 2: return [-x,y,-z]
+    case 3: return [-z,y,x]
+    default: return [x,y,z]
+  }
+}
+function detail(g, s, x, y, z, w, h, d, mat, bevel = 0) {
+  g.box(turn(s,x,y,z), s&1 ? [d,h,w] : [w,h,d], bevel, mat)
+}
+function slashes(g, size, yAt, normAt, pad = 0, inset = cavity, inlay=led) {
+  for (let k=-1; k<=1; ++k) {
+    const x0 = size * .294 * k
+    for (const [add, height, mat] of [[.024,.003,inset],[.007,.007,cherry],[0,.012,inlay]]) {
+      const extent = (.361 + add) * size, halfWidth = (.096 + add) * size
+      const point = (x,z) => [x, yAt(x,z) + height * size + pad, z]
+      let prevL, prevR, prevNL, prevNR
+      for (let i=0; i<=12; ++i) {
+        const z = (i/6 - 1) * extent, x = x0 - .442*z
+        const l=point(x-halfWidth,z), r=point(x+halfWidth,z)
+        const nl=normAt(l[0],z), nr=normAt(r[0],z)
+        if (i) {
+          g.tri(prevL,l,r,mat,prevNL,nl,nr)
+          g.tri(prevL,r,prevR,mat,prevNL,nr,prevNR)
+        }
+        prevL=l; prevR=r; prevNL=nl; prevNR=nr
+      }
+    }
+  }
+}
+
+// Topography sampled analytically. This keeps the gloss rolling smoothly
+// along the bowl while the slash inlays stay flush with the concave surface.
+const bowl = (x,z) => 1.226 + .084*x*x + .027*z*z - .037*z
+const slope = (x,z) => unit([-.168*x,1,.037-.054*z])
+function capShell(g,variant) {
+  const contour = []
+  for (let k=0; k<4; ++k) {
+    const [a,b] = [[1,-1],[1,1],[-1,1],[-1,-1]][k]
+    const [c,d] = [[1,1],[-1,1],[-1,-1],[1,-1]][k]
+    for (let i=0; i<=8; ++i) {
+      const t = (k-1+i/8)*HALF
+      contour.push([a,b,Math.cos(t),Math.sin(t)])
+    }
+    for (let i=1; i<15; ++i) {
+      const t = k*HALF
+      contour.push([a+(c-a)*i/15,b+(d-b)*i/15,Math.cos(t),Math.sin(t)])
+    }
+  }
+  let old
+  const surface = [finish('#363740',.42,.31),finish('#ffebd5',.28,.32),finish('#cb151b',.49,.23)][variant]
+  const side = [finish('#212127',.36,.33),finish('#cdb6a2',.3,.39),finish('#8d080d',.46,.26)][variant]
+  function ring(w, r, y, arc, mat, dished = false) {
+    const points = contour.map(([a,b,nx,nz]) => {
+      const x=(w-r)*a+r*nx, z=(w-r)*b+r*nz
+      const h=dished?bowl(x,z)+y:y
+      const c=Math.cos(arc), s=Math.sin(arc)
+      return [[x,h,z],unit([nx*c-(dished ? .168*x*s : 0),s,nz*c+(dished ? (.037-.054*z)*s : 0)])]
+    })
+    if (old) for(let i=0; i<old.length; ++i) {
+      const j=(i+1)%old.length
+      const [a,na]=old[i], [b,nb]=points[i], [c,nc]=points[j], [d,nd]=old[j]
+      g.tri(a,b,c,mat,na,nb,nc); g.tri(a,c,d,mat,na,nc,nd)
+    }
+    old=points
+  }
+  // Hollow underside, integral socket, red gasket and double-step skirt.
+  ring(.822,.15,.999,Math.PI,cavity)
+  for (let i=0;i<old.length;i++)
+    g.tri([0,.999,0],old[i][0],old[(i+1)%old.length][0],cavity)
+  ring(1.041,.207,.29,Math.PI+.22,black)
+  ring(1.054,.212,.264,Math.PI+.96,black)
+  ring(1.075,.214,.259,-HALF,graphiteEdge)
+  ring(1.111,.222,.259,-HALF,black)
+  ring(1.13,.23,.277,-.58,graphiteEdge)
+  ring(1.13,.23,.302,0,black)
+  ring(1.116,.224,.307,.32,cavity)
+  ring(1.112,.221,.339,0,led)
+  ring(1.132,.236,.348,-.58,cherry)
+  ring(1.142,.239,.362,-.28,graphiteEdge)
+  ring(1.144,.241,.386,.1,side)
+  ring(1.122,.238,.486,.25,side)
+  ring(.948,.196,-.147,.204,side,true)
+  ring(.932,.188,-.073,.271,side,true)
+  ring(.921,.186,-.043,.51,side,true)
+  ring(.904,.182,-.019,.837,surface,true)
+  ring(.879,.179,-.005,1.213,surface,true)
+  ring(.85,.169,0,HALF,surface,true)
+  for (let i=8;i>=1;i--) ring(.85*i/9,.169*i/9,0,HALF,surface,true)
+  for (let i=0;i<old.length;++i) {
+    const [a,na] = old[i], [b,nb] = old[(i+1)%old.length]
+    g.tri([0,bowl(0,0),0],b,a,surface,slope(0,0),nb,na)
+  }
+  slashes(g,.96,bowl,slope,0,cavity,variant===2 ? finish('#ffecd2',.12,.32,.43) : led)
+  g.cyl([0,.75,0],.335,.52,graphite,'y',40,.03)
+  g.cyl([0,.49,0],.243,.026,cavity,'y',32,.006)
+  for (const w of [-1,1]) {
+    g.box([0,.765,w*.591],[.046,.433,.54],.006,black)
+    g.box([w*.591,.765,0],[.54,.433,.046],.006,black)
+  }
+}
+
+function keycap(g,variant=0) {
+  g.move([0,.99,0])
+  capShell(g,variant)
+  // Stem and sliding carriage.
+  g.move([0,.32,0])
+  g.box([0,.317,0],[.445,.477,.152],.023,vermilion)
+  g.box([0,.317,0],[.152,.477,.445],.023,vermilion)
+  plate(g,[0,.101,0],.78,.67,.166,.087,.026,vermilion,ledEdge)
+  plate(g,[0,.012,0],.855,.736,.06,.11,.02,cherry)
+  g.cyl([0,-.089,0],.219,.241,vermilion,'y',36,.024)
+  for (const x of [-1,1]) {
+    g.box([x*.441,-.129,0],[.094,.46,.52],.023,vermilion)
+    g.box([x*.441,-.184,0],[.101,.25,.164],.018,cherry)
+  }
+  // Guide rails are separate from the sliding core.
+  g.move([0,-.135,0])
+  const path=[]
+  for (let i=0;i<=150;i++) {
+    const t=i/150, a=8.5*TAU*t
+    path.push([.268*Math.cos(a),-.873+.823*t,.268*Math.sin(a)])
+  }
+  g.tube(path,.036,springMetal,8)
+  for(const x of [-1,1]) for (const z of [-1,1]) {
+    const v=.592*x, w=.566*z
+    g.box([v,-.547,w],[.143,.753,.18],.03,black)
+    g.box([v,-.536,w*1.125],[.094,.576,.037],.009,steel)
+    g.box([v,-.503,w*1.174],[.031,.362,.024],.007,led)
+    g.box([v,-.175,w],[.183,.116,.207],.024,graphiteEdge)
+    g.box([v,-.115,w],[.112,.036,.102],.009,cherry)
+  }
+  for (const x of [-1,1]) {
+    g.box([x*.584,-.182,0],[.158,.095,1.05],.025,graphite)
+    g.box([x*.673,-.553,0],[.116,.654,.843],.018,cherry)
+    for(let n=-2;n<=2;n++) {
+      g.box([x*.739,-.58,n*.124],[.015,.466,.046],0,vermilion)
+    }
+    g.box([x*.744,-.500,0],[.074,.152,.692],.013,graphite)
+    g.box([x*.787,-.5,0],[.014,.055,.36],0,led)
+  }
+  // A warm copper wiper visible through the cutaway.
+  for (const s of [0,2]) for (const x of [-1,1]) {
+    const leaf = [[.454,-.9],[.454,-.67],[.381,-.539],[.381,-.394],[.411,-.338]]
+    for(let n=0;n<3;n++) g.tube(leaf.map(([a,y])=>turn(s,a*x,y,.407+.022*n)),.015,gold,6)
+  }
+  g.move([0,-.58,0])
+  plate(g,[0,-.888,0],1.5,1.5,.132,.146,.025,graphite,steel)
+  plate(g,[0,-.991,0],1.558,1.558,.09,.137,.013,cherry,vermilion)
+  plate(g,[0,-1.025,0],1.569,1.569,.034,.145,.008,led)
+  plate(g,[0,-1.125,0],1.668,1.668,.185,.18,.029,black,graphiteEdge)
+  g.cyl([0,-.797,0],.153,.31,black,'y',32,.019)
+  g.ring([0,-.814,0],.351,.021,steel,'y',44,6)
+  for (let s=0;s<4;s++) {
+    detail(g,s,0,-.776,.654,.724,.191,.129,cherry,.018)
+    detail(g,s,0,-.755,.723,.574,.071,.014,vermilion)
+    detail(g,s,0,-.735,.733,.387,.013,.012,ledEdge)
+    for(const x of [-.497,-.355,.355,.497]) detail(g,s,x,-1.131,.838,.069,.074,.017,steel)
+  }
+  g.move([0,-.818,0])
+  g.cyl([0,-1.31,0],.173,.204,black,'y',28,.015)
+  for (const x of [-1,1]) {
+    g.box([x*.449,-1.326,x*.311],[.124,.284,.053],.011,gold)
+    g.cyl([x*.491,-1.29,-x*.347],.084,.181,graphite,'y',16,.012)
+  }
+  g.move([0,0,0])
+}
+
+return {keycap};
+})();
+const {makeScene,makeSwitches}=(()=>{
+
+
 
 
 
@@ -2354,6 +2586,9 @@ function makeScene(host,dialog,controls) {
  const touches=new Map();
  const fast=!pass.isSoftware;
  let current,groups,focus=0,subject=0,flight=0,goal=0,parts=0,dock=0,dockGoal=0;
+ // Scroll changes the camera and the four *intact* devices. A selection
+ // or a manual action owns the scene until the next page movement.
+ let rail=0, path=0, lockAt=null;
  let chargeTime=0,flash=0,zoom=1,zoomGoal=1,autoplay=false,open=false;
  let savedPitch=0,savedYaw=0,hover=0,views=[];
  let pitch=0,yaw=0,vx=0,vy=0,mouseX=0,mouseY=0,x=0,y=0;
@@ -2389,6 +2624,15 @@ function makeScene(host,dialog,controls) {
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    resize=false;return true;
  }
+ function travel(value){
+   if(!Number.isFinite(value))return;
+   const next=clamp(value,0,1);
+   if(next===rail)return;
+   rail=next;
+   if(lockAt!==null&&Math.abs(rail-lockAt)>.035)lockAt=null;
+   if(!subject&&!dialog.open)wake();
+ }
+ function arcGoal(){return reduced.matches||dialog.open||subject||focus||dockGoal||held||autoplay||lockAt!==null ? 0:rail}
  function renderFrame(time){
    raf=0;
    if(!current||!active())return;
@@ -2410,6 +2654,13 @@ function makeScene(host,dialog,controls) {
      if(Math.abs(vx)+Math.abs(vy)<.008)vx=vy=0;
    }
    const oldFlight=flight,oldDock=dock;
+   const to=arcGoal();
+   // Light damping equalizes discrete wheel steps and continuous trackpads.
+   if(!motion)path=0;
+   else if(!held){
+     path+=(to-path)*(1-Math.exp(-dt*(subject?13:18)));
+     if(Math.abs(to-path)<.0007)path=to
+   }
    // Do not slide an exposed board through the housing on a quick change.
    // Always collapse, seat, lift the next object, then allow its own teardown.
    if(!motion){
@@ -2433,18 +2684,22 @@ function makeScene(host,dialog,controls) {
    }
    const smoothing=motion?1-Math.exp(-dt*10):1;
    x+=((idle?mouseX:0)-x)*smoothing;y+=((idle?mouseY:0)-y)*smoothing;
-   const lift=between(dock,0,.4),stage=between(flight,.17,.93),turn=between(flight,.38,1);
+   const arc=between(path,0,.92);
+   const crest=Math.sin(Math.PI*arc);
+   const wakeLevel=between(crest,.04,.995);
+   const railDock=Math.max(dock,.29*wakeLevel);
+   const lift=between(railDock,0,.4),stage=between(flight,.17,.93),turn=between(flight,.38,1);
    const bob=idle?Math.sin(phase*1.22):0,sway=Math.sin(Math.PI*lift);
-   const p0=.442+.039*lift+.065*sway+(subject?savedPitch*(1-stage):pitch)+y*.088+bob*.012;
-   const y0=-.262+.074*lift-.14*sway+(subject?savedYaw*(1-stage):yaw)+x*.144+(idle?Math.sin(phase*.83)*.038:0);
-   const r0=.023+.02*lift+.03*sway;
+   const p0=.442+.228*crest-.10*arc+.039*lift+.065*sway+(subject?savedPitch*(1-stage):pitch)+y*.088+bob*.012;
+   const y0=-.262+.97*arc+.10*crest+.074*lift-.14*sway+(subject?savedYaw*(1-stage):yaw)+x*.144+(idle?Math.sin(phase*.83)*.038:0);
+   const r0=.023-.14*crest+.02*lift+.03*sway;
    const rot=rotation(p0,y0,r0);
    const orbit=subject?rotation(blend(p0,[0,.34,.44,.62,.315][subject]+pitch,turn),
       blend(y0,[0,-.23,-.28,-.135,-.25][subject]+yaw,turn),blend(r0,.035,turn)):rot;
    const front=[],rack=[];
    for(const g of groups){
       const own=subject&&g.id===subject;
-      pose(g,dock,parts*Math.PI*4,subject,flight,parts);
+      pose(g,railDock,parts*Math.PI*4,subject,flight,parts);
       g.camera=own?orbit:rot;
       g.highlight=hover>0&&g.id===hover&&!held ? .075:0;
       g.dim=own?1:1-.26*stage;
@@ -2476,16 +2731,17 @@ function makeScene(host,dialog,controls) {
      assign(front,detail,zoom);
    }else assign(groups,whole,zoom);
    const before=performance.now(),primary=visibleGroups[0].projection;
-   const key=dock+'|'+subject+'|'+flight+'|'+parts;
-   pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime,flash,dock,key);
+   const key=railDock+'|'+subject+'|'+flight+'|'+parts;
+   pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime+arc*1.3,Math.max(flash,wakeLevel*.67),railDock,key);
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
    if(lit()||allowIdle()||autoplay||inTransit()||zoomGoal!==zoom||vx||vy||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
  }
  function approachTo(value,target,step){return Math.abs(target-value)<=step?target:value+Math.sign(target-value)*step}
- function inTransit(){return dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
+ function inTransit(){return (!held&&path!==arcGoal())||dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
  function halt(){vx=vy=0;autoplay=false;still=true}
  function clearTouches(){touches.clear();held=false;canvas.classList.remove('dragging')}
  function reset(){
+   lockAt=rail||null;
    clearTouches();pitch=yaw=vx=vy=savedPitch=savedYaw=0;autoplay=false;
    goal=focus=dockGoal=0;zoomGoal=1;still=false;phase=0;highlight(0);sync();wake()
  }
@@ -2496,11 +2752,11 @@ function makeScene(host,dialog,controls) {
  }
  function toggle(){
    if(focus)return seek(goal>.001?0:1);
-   halt();dockGoal=dockGoal===0 ? .4:0;sync();wake()
+   lockAt=rail;halt();dockGoal=dockGoal===0 ? .4:0;sync();wake()
  }
  function inspect(id){
    if(!Number.isInteger(id)||id<0||id>4||id===focus)return;
-   clearTouches();halt();highlight(0);
+   clearTouches();halt();highlight(0);lockAt=rail;
    if(!subject&&id){savedPitch=pitch%tau;savedYaw=yaw%tau;
      if(savedPitch>Math.PI)savedPitch-=tau;if(savedPitch< -Math.PI)savedPitch+=tau;
      if(savedYaw>Math.PI)savedYaw-=tau;if(savedYaw< -Math.PI)savedYaw+=tau;
@@ -2593,7 +2849,7 @@ function makeScene(host,dialog,controls) {
    }
    const a=e.clientX,b=e.clientY;
    if(!p.drag&&Math.hypot(a-p.x0,b-p.y0)<(e.pointerType==='touch'?8:5))return;
-   p.drag=true;canvas.classList.add('dragging');
+   lockAt=rail;p.drag=true;canvas.classList.add('dragging');
    const dx=a-p.x,dy=b-p.y,dt=Math.max(.01,(e.timeStamp-p.time)/1000);
    p.x=a;p.y=b;p.time=e.timeStamp;
    if(touches.size>1){setZoom(pinchZoom*gap()/pinchDistance);return}
@@ -2675,10 +2931,52 @@ function makeScene(host,dialog,controls) {
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
  canvas.addEventListener('webglcontextrestored',onResize);
- return {select,reset,toggle,spin,expand,aim,seek,inspect,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
+ return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
 
-return {makeScene};
+// The studio triptych has no independent clock. One page position always
+// yields one pose, even on a fast reverse scroll. Construct only near view.
+function makeSwitches(canvas){
+ const pass=renderer(canvas);
+ if(pass.isSoftware)return null;
+ const groups=Array.from({length:3},(_,i)=>{
+    const data=mesh(g=>keycap(g,i));
+    return {data,points:cloud(data),id:5+i,pivot:[0,0,0],highlight:0,dim:1,lift:1}
+ });
+ pass.setModel(groups);
+ let last='',w=0,h=0;
+ return (t,force=false)=>{
+   const cw=canvas.clientWidth,ch=canvas.clientHeight;
+   if(!cw||!ch)return;
+   const ratio=Math.min(devicePixelRatio||1,1.8,1100/cw,1080/ch);
+   t=Math.round(clamp(t,0,1)*360)/360;
+   const key=[cw,ch,t,ratio].join('/');
+   if(!force&&key===last)return;
+   last=key;
+   w=Math.round(cw*ratio);h=Math.round(ch*ratio);
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   // All dimensions are in switch units, so the top housing and electrical
+   // pins separate along the same local axis even when the cap is tilted.
+   const s=between(t,.035,.96),a=(s-.5)*2,expose=between(s,.08,.56)*(1-between(s,.58,.97));
+   const wide=w>h*1.16;
+   const rot=rotation(.354-.082*expose,.17*a,.014);
+   for(const [i,g] of groups.entries()){
+     const side=i===2?0:i?1:-1;
+     const back=side!==0;
+     const p=back?.77:1.035;
+     g.center=back?[side*(wide?2.52:2.06),.97+.19*a*side,-.86]:[.06*a,wide?-.70:-1.27,1.46];
+     g.matrix=xyz(back?.146:.09+.093*s,side*.247+(back?.45:.84)*a,-side*.143+.08*a).map(k=>k*p);
+     g.camera=rot;g.spread=(back?.46:.98)*expose;
+     g.dim=back?.82:1;g.highlight=back?0:.026*expose
+   }
+   const [sw,sh,x,y]=bounds(groups,rot);
+   const sc=.918*Math.min(w/sw,h/sh),fr={s:sc,dx:-x*sc,dy:y*sc};
+   for(const g of groups)g.projection=fr;
+   pass.draw(groups,rot,sc,fr.dx,fr.dy,t*2.8,0,0,key)
+ }
+}
+
+return {makeScene,makeSwitches};
 })();
-return {makeScene};
+return {makeScene,makeSwitches};
 })();
