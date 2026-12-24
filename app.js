@@ -74,7 +74,7 @@ function updateStage({id,open,autoplay,zoom,progress=0,focus=0}){
    const low=el.id==='view-travel'&&focus?40:0;
    el.min=low;el.value=Math.round(progress*100);
    el.style.setProperty('--pct',100*(el.value-low)/(100-low)+'%');
-   el.setAttribute('aria-valuetext',progress===0?tr('Şarjda','Docked'):progress<=.4?tr('İstasyondan ayrılıyor','Releasing'):tr('Parçalar ayrıldı ','Disassembly ')+Math.round((progress-.4)/.6*100)+'%')
+   el.setAttribute('aria-valuetext',progress===0?tr('Şarjda','Docked'):progress<.4?tr('İstasyondan ayrılıyor','Releasing'):progress===.4?tr('Ekipmanlar ayrıldı','Undocked'):tr('Parçalar ayrıldı ','Disassembly ')+Math.round((progress-.4)/.6*100)+'%')
  }
  for(const b of document.querySelectorAll('[data-subject]'))b.setAttribute('aria-pressed',String(Number(b.dataset.subject)===focus));
  viewer.classList.toggle('solo',!!focus);

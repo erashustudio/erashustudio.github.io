@@ -2164,16 +2164,16 @@ function pose(group,t,spin,focus){
     scale=.55;rx=-.18-.102*release-.12*apart;ry=.11-.12*release-.25*apart;rz=.042*release+.04*arc;
     break;
   case 2:
-    x=-.867-.21*release-.24*apart;
+    x=-.867-.21*release-.42*apart;
     y=-.871+.96*release-.09*apart+.20*arc;
     z=.77+.83*release+.34*apart;
     rx=.069+.22*release-.205*apart;ry=.075*release+.085*arc;rz=-.021*release;
     break;
   case 3:
-    x=2.24+.27*release+.48*apart;
+    x=2.24+.39*release+1.15*apart;
     y=-.902+1.15*release-.07*apart+.19*arc;
     z=.78+.81*release+.38*apart;
-    rx=.23*release+.10*apart;ry=-.09+.49*release+.25*arc+.19*apart;rz=-.105*release;scale=1+.15*apart;
+    rx=.23*release+.10*apart;ry=-.09+.49*release+.25*arc+.32*apart;rz=-.105*release;scale=1+.15*apart;
     break;
   case 4:
     x=1.665+.57*release+.11*apart;
@@ -2236,7 +2236,16 @@ function makeScene(host,dialog,controls) {
  const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!held;
  const active=()=>!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
- function wake(){dirty=true;schedule()}
+ function inFrame(){
+   if(dialog.open)return true;
+   const r=host.getBoundingClientRect?.();
+   return r ? r.bottom>=-30&&r.top<=window.innerHeight+30 : visible;
+ }
+ function wake(){
+   dirty=true;
+   if(!visible&&!dialog.open)visible=inFrame();
+   schedule()
+ }
  function sync(){
    controls.onChange({id:current,open,autoplay,zoom:zoomGoal,progress:goal,focus});
    canvas.setAttribute('aria-pressed',String(focus ? goal>.4 : open));
@@ -2310,7 +2319,7 @@ function makeScene(host,dialog,controls) {
    zoomGoal=1;still=false;phase=0;sync();wake();
  }
  function seek(value){
-   halt();goal=clamp(value,0,1);
+   halt();goal=clamp(value,focus ? .4:0,1);
    open=goal>0;angleGoal=goal*Math.PI*4;
    sync();wake()
  }
@@ -2337,7 +2346,12 @@ function makeScene(host,dialog,controls) {
    clearTouches();autoplay=false;vx=vy=0;
    if(!full){zoomGoal=zoom=1;if(focus){focus=0;pitch=yaw=0}}
    (full?theater:host).append(canvas);
-   resize=true;sync();wake();
+   // Reparenting a canvas can drop a queued animation frame or deliver an
+   // intersection for its old parent. Measure and paint the new viewport now.
+   cancelAnimationFrame(raf);raf=last=0;
+   resize=true;visible=inFrame();sync();dirty=true;
+   renderFrame(performance.now());
+   if(resize)wake();
  }
  function spin(){haltMotion();autoplay=!autoplay;still=true;sync();wake()}
  function haltMotion(){vx=vy=0}
@@ -2417,18 +2431,28 @@ function makeScene(host,dialog,controls) {
    e.preventDefault();sync();wake();
  }
  host.addEventListener('keydown',keys);dialog.addEventListener('keydown',keys);
- const onResize=()=>{resize=true;wake()};
+ const onResize=()=>{resize=true;visible=inFrame();wake()};
  new ResizeObserver(onResize).observe(canvas);
  const visibility=()=>{
    if(!active()){cancelAnimationFrame(raf);raf=last=0;return}
    wake();
  };
- if('IntersectionObserver' in window)new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;visibility()},{rootMargin:'30px'}).observe(host);
+ if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
+   visible=host.getBoundingClientRect ? inFrame() : entries[entries.length-1].isIntersecting;
+   visibility()
+ },{rootMargin:'30px'}).observe(host);
+ window.addEventListener?.('resize',onResize,{passive:true});
+ window.addEventListener?.('pageshow',onResize);
+ window.addEventListener?.('scroll',()=>{
+   const now=inFrame();
+   if(now!==visible){visible=now;visibility()}
+ },{passive:true});
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
  canvas.addEventListener('webglcontextrestored',onResize);
  return {select,reset,toggle,spin,expand,aim,seek,inspect,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
+
 
 
 
