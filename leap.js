@@ -315,7 +315,7 @@ function renderer(gl){
 }
 
 
-export function mountLeap(canvas,emit,reduce,lost){
+export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'});
  if(!gl)throw new Error('WebGL2 unavailable');
  const view=renderer(gl);
@@ -331,11 +331,14 @@ export function mountLeap(canvas,emit,reduce,lost){
   emit({phase,rings,total,attempts,power,target,tolerance,good:good()});
  }
  function queue(){if(!frame&&active&&!paused&&!document.hidden)frame=requestAnimationFrame(tick)}
- function reset(){
+ function start(completed,count){
   if(!active)return;
-  rings=attempts=power=elapsed=rollBase=0;range=1;success=false;
-  last=-1;impact=pressedAt=burst=source=null;phase='ready';report();queue();
+  rings=completed;attempts=count;power=elapsed=rollBase=0;range=1;success=false;
+  // Reconstruct the ball's resting orientation without replaying a jump.
+  for(let i=0;i<rings;i++)rollBase+=routes[i].length/R;
+  last=-1;impact=pressedAt=burst=source=null;phase=rings===total?'won':'ready';report();queue();
  }
+ function reset(){start(0,0)}
  function arm(id,stamp){
   if(!active||paused||document.hidden)return;
   if(phase==='won'){reset();return}
@@ -496,21 +499,30 @@ export function mountLeap(canvas,emit,reduce,lost){
   if(document.hidden){cancelAnimationFrame(frame);frame=0;cancel()}
   else queue()
  }
+ const space=e=>e.code==='Space'||e.key===' ';
+ const shortcut=e=>e.metaKey||e.ctrlKey||e.altKey;
  const on={
    pointerdown(e){
      if(!active||paused||document.hidden||!e.isPrimary||e.button!==0||!['won','ready'].includes(phase))return;
      e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId,e.timeStamp)
    },
    pointerup:e=>fire(e.pointerId,e.timeStamp),pointercancel:e=>cancel(e.pointerId),lostpointercapture:e=>cancel(e.pointerId),
-   keydown(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key',e.timeStamp)}},
-   keyup(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();fire('key',e.timeStamp)}},
+   keydown(e){if(space(e)&&!shortcut(e)){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key',e.timeStamp)}},
+   keyup(e){
+     if(!space(e))return;
+     if(shortcut(e)){cancel('key');return}
+     e.preventDefault();e.stopPropagation();fire('key',e.timeStamp)
+   },
    blur:()=>cancel(),webglcontextlost(){if(active){active=false;cancelAnimationFrame(frame);lost()}}
  };
  for(const [k,fn] of Object.entries(on))canvas.addEventListener(k,fn);
  const resize=new ResizeObserver(queue);resize.observe(canvas);
  document.addEventListener('visibilitychange',visibility);
  reduce.addEventListener?.('change',queue);
- reset();
+ const completed=checkpoint?.rings,count=checkpoint?.attempts;
+ if(Number.isSafeInteger(completed)&&completed>=0&&completed<=total&&
+    Number.isSafeInteger(count)&&count>=completed&&count<Number.MAX_SAFE_INTEGER)start(completed,count);
+ else reset();
  return {reset,jump,pause(stop){
   if(!active||paused===!!stop)return;
   paused=!!stop;last=-1;

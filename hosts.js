@@ -446,7 +446,7 @@ function gladeFraming(host,aspect,tilt){
  const v=host===0?4.43-.51*high-.57*low:host===1?5.65-2.74*Math.max(0,tilt-.252):4.65-1.36*high-2.25*low;
  return Math.min(v,[5.28,4.61,3.91][host]*aspect);
 }
-export function mountHosts(canvas,emit,reduce,lost){
+export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'});
  if(!gl)throw Error('WebGL unavailable');
  const programs=[];
@@ -504,8 +504,12 @@ export function mountHosts(canvas,emit,reduce,lost){
  const forest=texture(gl.LINEAR);
  gl.texImage2D(tex,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([12,27,19,255]));
  let ready=false,alive=true,fade=0,frame=0,clock=0,previous=-1,drag=null;
- let angle=.53,tilt=.17,yaw=angle,elevation=tilt;
- let index=0,source=0,visits=[0],phase=1;
+ const validHost=i=>Number.isInteger(i)&&i>=0&&i<3;
+ const restore=validHost(saved?.index)&&Array.isArray(saved.visited)&&saved.visited.length<=3
+   &&saved.visited.includes(saved.index)&&[...saved.visited].every(validHost);
+ let index=restore?saved.index:0,source=index,visits=restore?[...new Set(saved.visited)]:[0],phase=1;
+ const facing=i=>i===2?.83:.53;
+ let angle=facing(index),tilt=.17,yaw=angle,elevation=tilt;
  const picture=new Image();
  picture.onload=()=>{
   if(!alive)return;
@@ -549,10 +553,10 @@ export function mountHosts(canvas,emit,reduce,lost){
   if(!reduce.matches)queue()
  }
  function queue(){if(!frame&&alive)frame=requestAnimationFrame(render)}
- function orient(){yaw=index===2?.83:.53;elevation=.17;queue()}
+ function orient(){yaw=facing(index);elevation=.17;queue()}
  function notify(){emit({index,visited:visits.slice()})}
  function select(i){
-  if(!alive||![0,1,2].includes(i)||i===index)return;
+  if(!alive||!validHost(i)||i===index)return;
   if(phase>=.5)source=index;
   index=i;phase=source===index?1:0;
   if(!visits.includes(i))visits.push(i);
@@ -583,6 +587,7 @@ export function mountHosts(canvas,emit,reduce,lost){
   },
   lostpointercapture(){drag=null},pointercancel(){drag=null},
   keydown(e){
+   if(e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home',' ','Enter'].includes(e.key))return;
    e.preventDefault();e.stopPropagation();
    if(e.key==='Home')orient();

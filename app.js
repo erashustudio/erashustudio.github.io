@@ -217,7 +217,7 @@ function visibleByRect(){
 for(const v of clips){
  v.addEventListener('playing',()=>{v.classList.add('running');v.closest('.cover').classList.add('playing')});
  v.addEventListener('pause',()=>v.closest('.cover').classList.remove('playing'));
- v.addEventListener('error',()=>{v.classList.remove('running');v.closest('.cover').classList.remove('playing')});
+ v.addEventListener('error',()=>{loaded.delete(v);requests.delete(v);v.classList.remove('running');v.closest('.cover').classList.remove('playing')});
  v.addEventListener('timeupdate',()=>{
     if(!v.paused&&v.duration>0)v.closest('.cover').style.setProperty('--played',String(v.currentTime/v.duration))
  });
@@ -226,7 +226,8 @@ for(const v of clips){
 previews.onclick=()=>{allow=!allow;previewLabel();syncClips()};
 document.addEventListener('visibilitychange',syncClips);
 addEventListener('pageshow',syncClips);
-addEventListener('pagehide',()=>{for(const v of clips)v.pause();$('video',detail)?.pause()});
+addEventListener('online',syncClips);
+addEventListener('pagehide',()=>{for(const v of clips)v.pause()});
 for(const panel of [brief,viewer])panel.addEventListener('close',syncClips);
 previewVisibility();
 const filmNames=new Map($$('.project.game .project-open').map(b=>[b.dataset.project,$('strong',b).textContent]));
@@ -234,11 +235,35 @@ const films=[...filmNames.keys()], rail=$('.film-rail',detail);
 // One controller per open game. Hold on to the simulation while watching the
 // film, but cancel animation, requests for old views and listeners on close.
 let showing='',experience=null,in3d=false,swapMode=null;
+// Keep only plain data until the dialog closes. No WebGL resources or
+// credentials persist between visits, and a jump never resumes mid-flight.
+const progressByGame=new Map(),failedModules=new Map();
+let suspendedVideo=null;
 function releaseGame(){
  const previous=experience;experience=swapMode=null;in3d=false;
+ suspendedVideo=null;
  previous?.dispose();
+ const old=showing&&$('video',detail);
+ if(old){
+   old.pause();
+   // Stop a pending large download as soon as its game leaves the dialog.
+   if(old.currentSrc){old.removeAttribute('src');old.load()}
+ }
  detail.classList.remove('game-screen','is-3d');
 }
+function suspendMovie(){
+ if(!detail.open||in3d)return;
+ const v=$('video',detail);
+ if(v&&!v.paused&&!v.ended){suspendedVideo=v;v.pause()}
+}
+function resumeMovie(){
+ if(document.hidden||!suspendedVideo)return;
+ const v=suspendedVideo;suspendedVideo=null;
+ if(detail.open&&!in3d&&v===$('video',detail)&&!v.ended&&v.paused)v.play().catch(()=>{})
+}
+document.addEventListener('visibilitychange',()=>document.hidden?suspendMovie():resumeMovie());
+addEventListener('pagehide',suspendMovie);
+addEventListener('pageshow',resumeMovie);
 function bindHosts(panel){
  const buttons=$$('[data-host]',panel),heading=$('.identity h3',panel),copy=$('.identity p',panel);
  const lines=[
@@ -247,6 +272,7 @@ function bindHosts(panel){
    tr('Yükselen hava akımlarında kanat çırpmadan süzülür.','It rides rising air currents without beating its wings.')
  ];
  const display=({index,visited})=>{
+   progressByGame.set('parazit',{index,visited:visited.slice()});
    heading.textContent=$('span',buttons[index]).textContent;
    copy.textContent=lines[index];
    $('.host-count',panel).textContent='0'+(index+1)+' / 03';
@@ -254,14 +280,15 @@ function bindHosts(panel){
    $('.visited',panel).textContent=visited.length===3?tr('Üç konak keşfedildi','All hosts discovered'):'';
  };
  for(const b of buttons)b.disabled=true;
- display({index:0,visited:[0]});
+ display(progressByGame.get('parazit')||{index:0,visited:[0]});
  return {display,connect(view){buttons.forEach((btn,i)=>{btn.disabled=false;btn.onclick=()=>view.select(i)})}}
 }
 function bindLeap(panel){
  const power=$('.power',panel),num=$('.bar-label b',panel),assist=$('.assist',panel);
  const phase=$('.run-status',panel),attempts=$('.attempts',panel),count=$('.ring-count',panel);
  const tip=$('.aim-tip',panel),initial=tip.textContent,overlay=$('.pool-label span',panel);
- let last='',tried=0,cleared=0,helped=0;
+ const saved=progressByGame.get('aether');
+ let last='',tried=saved?.attempts||0,cleared=saved?.rings||0,helped=saved?.helped||0;
  const display=s=>{
    const {rings,total,phase:mode,good,target,tolerance}=s;
    const won=mode==='won';
@@ -288,6 +315,7 @@ function bindLeap(panel){
    else if(s.attempts>tried&&rings===cleared)status=tr('Tekrar dene','Try again');
    else status=rings?tr('İsabet','On target'):tr('Hazır','Ready');
    if(mode==='ready'||won){tried=s.attempts;cleared=rings;if(!tried)helped=0}
+   progressByGame.set('aether',{rings,attempts:s.attempts,helped});
    if(phase.textContent!==status)phase.textContent=status;
    const instruction=won?(helped?tr('Altı halkayı da geçtin. Şimdi yardımsız deneyebilirsin.','All six rings cleared. Try again without assistance.'):tr('Altı halkanın hepsinden geçtin.','You cleared all six rings.')):initial;
    if(tip.textContent!==instruction)tip.textContent=instruction;
@@ -299,12 +327,13 @@ function bindLeap(panel){
  }}
 }
 function bindLimbs(panel){
- const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]},on=new Set([1,2,3,4,5]),items=$$('[data-limb]',panel);
+ const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]},on=new Set(progressByGame.get('jam')||[1,2,3,4,5]),items=$$('[data-limb]',panel);
  const bars=$$('.rates>div',panel),clear=$('.remove-parts',panel);
  const active=i=>on.has(i)?data.parts[i-1]:0;
  const fmt=new Intl.NumberFormat(english?'en-US':'tr-TR',{maximumFractionDigits:1});
  let view;
  const refresh=()=>{
+   progressByGame.set('jam',[...on]);
    const delta=[active(1)+active(2),(active(3)+active(4))*data.scale,active(5)];
    const base=[data.atk,data.walk,data.health],max=[data.parts[0]+data.parts[1],(data.parts[2]+data.parts[3])*data.scale,data.parts[4]];
    bars.forEach((bar,i)=>{
@@ -329,13 +358,20 @@ function bindLimbs(panel){
 function buildGame(panel,id){
  const canvas=$('canvas',panel),wait=$('.pond-wait',panel),reset=$('.renew',panel);
  const ui=({jam:bindLimbs,parazit:bindHosts,aether:bindLeap})[id](panel);
- let dead=false,view=null;
+ let dead=false,view=null,failed=false;
  const fail=()=>{
-   if(dead)return;
+   if(dead||failed)return;
+   failed=true;
    wait.hidden=false;canvas.hidden=true;$('.pool-label',panel).hidden=true;
    panel.classList.add('unavailable');
    wait.textContent=id==='jam'?tr('3D görüntülenemiyor. Uzuvların etkisini karşılaştırabilirsin.','3D unavailable. You can still compare limb bonuses.'):tr('3D sahne açılamadı. Filmi izleyebilir veya yeniden deneyebilirsin.','Unable to load 3D. Try again or watch the film.');
-   if(id!=='jam'){
+   if(id==='jam'){
+     const retry=document.createElement('button');
+     retry.type='button';retry.className='retry-gl';
+     retry.textContent=tr('3D’yi dene','Retry 3D');
+     retry.onclick=()=>openWork(id,true,true);
+     $('.pool-actions',panel).append(retry);
+   }else{
      for(const b of $$('button',panel))b.disabled=b!==reset;
      $('span',reset).textContent=tr('Yeniden dene','Retry');
      reset.onclick=()=>openWork(id,true,true)
@@ -344,13 +380,18 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio12').then(m=>m.mountPond),
-   aether:()=>import('./leap.js?v=studio12').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio12').then(m=>m.mountHosts)
+   jam:()=>import('./pond.js?v=studio13').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio13').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio13').then(m=>m.mountHosts)
  };
- load[id]().then(mount=>{
+ const attempt=failedModules.get(id)||0;
+ const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];
+ const module=attempt?import('./'+file+'.js?v=studio13&retry='+attempt).then(m=>m[entry]):load[id]();
+ module.catch(()=>failedModules.set(id,attempt+1));
+ module.then(mount=>{
    if(dead)return;
-   view=mount(canvas,ui.display,motion,fail,ui.onLimb);
+   view=mount(canvas,ui.display,motion,fail,ui.onLimb,progressByGame.get(id));
+   if(failed)return;
    ui.connect(view);wait.hidden=true;
    if(panel.hidden)view.pause?.(true);
  }).catch(e=>{if(!dead){console.warn('3D',e);fail()}});
@@ -359,6 +400,19 @@ function buildGame(panel,id){
 function filmTools(id,v){
  const panel=$('.pond',detail),film=$('.cinema',detail),btn=$('.swap',detail);
  const copy=$('.copy-film',detail),note=$('.film-toast',detail);
+ const recovery=$('.video-recovery',film),retry=$('.retry-video',film);
+ function playFilm(){
+   if(v.error){recovery.hidden=true;v.load()}
+   if(document.hidden){suspendedVideo=v;return}
+   v.play().catch(()=>{})
+ }
+ v.addEventListener('error',()=>{
+   if(!detail.open||!v.isConnected||!v.error)return;
+   recovery.hidden=false;
+   if(document.activeElement===v)retry.focus({preventScroll:true})
+ });
+ v.addEventListener('playing',()=>{recovery.hidden=true});
+ retry.onclick=()=>{playFilm();v.focus({preventScroll:true})};
  let timer;
  copy.title=copy.getAttribute('aria-label');
  copy.onclick=async()=>{
@@ -372,6 +426,7 @@ function filmTools(id,v){
    timer=setTimeout(()=>{note.hidden=true},done?2100:9000)
  };
  swapMode=(open,link)=>{
+   suspendedVideo=null;
    in3d=open;
    document.title=filmNames.get(id)+(open?' · 3D':tr(' · Tanıtım filmi',' · Trailer'))+' — Erashu Studio';
    panel.hidden=!open;film.hidden=open;
@@ -387,7 +442,7 @@ function filmTools(id,v){
    }else{
      experience?.pause(true);
      if(v.ended)v.currentTime=0;
-     v.play().catch(()=>{})
+     playFilm()
    }
    if(link)try{history.replaceState(history.state,'','#work-'+id+(open?'-3d':''))}catch{}
  };
@@ -398,7 +453,6 @@ function neighbor(step){return films[(films.indexOf(showing)+step+films.length)%
 function openWork(id,fromUrl=false,direct=false){
  const tpl=$('#template-'+id);if(!tpl)return;
  releaseGame();
- if(showing&&detail.open)$('video',detail)?.pause();
  showing=id;
  $('#detail-body').replaceChildren(tpl.content.cloneNode(true));
  $('h2',detail).id='detail-name';
@@ -411,13 +465,6 @@ function openWork(id,fromUrl=false,direct=false){
    $('#film-next b').textContent=filmNames.get(neighbor(1));
    v.defaultMuted=v.muted=true;
    filmTools(id,v);
-   v.addEventListener('error',()=>{
-     if(!detail.open||!v.isConnected)return;
-     const msg=document.createElement('p');
-     msg.setAttribute('role','status');
-     msg.textContent=tr('Film yüklenemedi. Bağlantını kontrol edip yeniden dene.','The film could not load. Check your connection and try again.');
-     $('.detail-text',detail).append(msg)
-   },{once:true})
  }
  scene?.pause(true);
  if(!detail.open)detail.showModal();
@@ -453,15 +500,22 @@ function followWork(){
 detail.addEventListener('close',()=>{
  if(detail.open)return;
  releaseGame();
+ progressByGame.clear();
  document.title=tr('Erashu Studio — Oyun ve Yazılım Stüdyosu','Erashu Studio — Game & Software Studio');
- $('video',detail)?.pause();$('#detail-body').replaceChildren();showing='';
+ $('#detail-body').replaceChildren();showing='';
  if(window.history&&location.hash.startsWith('#work-')){
    if(history.state?.movie)history.back();
    else {history.replaceState(null,'','#projeler');$('#projeler')?.scrollIntoView?.({behavior:'instant'})}
  }
  scene?.pause(false);syncClips()
 });
-addEventListener('hashchange',followWork);
+addEventListener('popstate',()=>{
+   const next=new URLSearchParams(location.search).get('lang')==='en';
+   if(english===next)return;
+   english=next;language();previewLabel();
+   if(detail.open&&location.hash==='#work-'+showing+(in3d?'-3d':''))openWork(showing,true,in3d)
+ });
+ addEventListener('hashchange',followWork);
 if(location.hash.startsWith('#work-'))followWork();
 
 for(const button of $$('.start'))button.onclick=()=>{

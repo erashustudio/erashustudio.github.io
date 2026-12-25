@@ -734,6 +734,7 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   pointercancel(e){if(moving?.id===e.pointerId)moving=null},
   lostpointercapture(e){if(moving?.id===e.pointerId)moving=null},
   keydown(e){
+   if(e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home'].includes(e.key))return;
    e.preventDefault();e.stopPropagation();
    if(e.key==='Home')reset();
