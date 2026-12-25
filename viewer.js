@@ -2823,6 +2823,17 @@ function makeScene(host,dialog,controls) {
      assign(front,detail,zoom);
    }else assign(groups,whole,zoom);
    const before=performance.now(),primary=visibleGroups[0].projection;
+   // Share the keyboard's camera transform with the transparent character.
+   // Fold SHU away when the rack opens or the visitor looks behind it.
+   if(controls.onHost && !dialog.open){
+     const hide=held||open||subject||railDock>.035||Math.cos(y0)<.66||p0<.06||p0>.92;
+     if(hide)controls.onHost(null);
+     else{
+       const [u,v,z]=transform(rot,[.22,-.58,.65]);
+       const k=primary.s*distance/(distance-z);
+       controls.onHost([.5+(primary.dx+u*k)/width,.5+(primary.dy-v*k)/height,3.06*k/width]);
+     }
+   }
    const key=railDock+'|'+subject+'|'+flight+'|'+parts;
    pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime+arc*1.3,Math.max(flash,wakeLevel*.67),railDock,key);
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;

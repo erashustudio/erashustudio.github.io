@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
 <title>QR Menü — Web · Restaurant management | Erashu Studio</title>
-<meta name="description" content="Scan the code at your table at Üniversite Fast Food to browse the menu and send a note to your server.">
+<meta name="description" content="Explore the menu we built for Üniversite Fast Food. Try the interactive demo to see how a guest’s note becomes a line on the bill.">
 <meta name="theme-color" content="#070608">
 <meta name="robots" content="max-image-preview:large, max-video-preview:-1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
@@ -20,25 +20,91 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Erashu Studio">
 <meta property="og:title" content="QR Menü — Web · Restaurant management | Erashu Studio">
-<meta property="og:description" content="Scan the code at your table at Üniversite Fast Food to browse the menu and send a note to your server.">
+<meta property="og:description" content="Explore the menu we built for Üniversite Fast Food. Try the interactive demo to see how a guest’s note becomes a line on the bill.">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="tr_TR">
-<meta property="og:image" content="https://erashustudio.github.io/media-menu.webp">
-<meta property="og:image:alt" content="Burger and an illustrative QR code on a phone">
+<meta property="og:image" content="https://erashustudio.github.io/menu-card.webp">
+<meta property="og:image:alt" content="Kumru sandwich, an illustrated phone menu and a QR code for the demo">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="QR Menü — Web · Restaurant management | Erashu Studio">
-<meta name="twitter:description" content="Scan the code at your table at Üniversite Fast Food to browse the menu and send a note to your server.">
-<meta name="twitter:image" content="https://erashustudio.github.io/media-menu.webp">
-<meta name="twitter:image:alt" content="Burger and an illustrative QR code on a phone">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@context":"https://schema.org","@type":"Organization","name":"Erashu Studio","url":"https://erashustudio.github.io/","logo":"https://erashustudio.github.io/favicon.svg","email":"erashustudio@gmail.com","sameAs":["https://www.instagram.com/erashustudio/","https://www.tiktok.com/@erashu.studio","https://www.youtube.com/@erashustudio","https://github.com/erashustudio"],"@id":"https://erashustudio.github.io/#studio"},{"@type":"WebPage","@id":"https://erashustudio.github.io/qr-menu-en.html#page","url":"https://erashustudio.github.io/qr-menu-en.html","inLanguage":"en","publisher":{"@id":"https://erashustudio.github.io/#studio"},"name":"QR Menü — Web · Restaurant management","description":"Scan the code at your table at Üniversite Fast Food to browse the menu and send a note to your server."}]}</script>
+<meta name="twitter:description" content="Explore the menu we built for Üniversite Fast Food. Try the interactive demo to see how a guest’s note becomes a line on the bill.">
+<meta name="twitter:image" content="https://erashustudio.github.io/menu-card.webp">
+<meta name="twitter:image:alt" content="Kumru sandwich, an illustrated phone menu and a QR code for the demo">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@context":"https://schema.org","@type":"Organization","name":"Erashu Studio","url":"https://erashustudio.github.io/","logo":"https://erashustudio.github.io/favicon.svg","email":"erashustudio@gmail.com","sameAs":["https://www.instagram.com/erashustudio/","https://www.tiktok.com/@erashu.studio","https://www.youtube.com/@erashustudio","https://github.com/erashustudio"],"@id":"https://erashustudio.github.io/#studio"},{"@type":"WebPage","@id":"https://erashustudio.github.io/qr-menu-en.html#page","url":"https://erashustudio.github.io/qr-menu-en.html","inLanguage":"en","publisher":{"@id":"https://erashustudio.github.io/#studio"},"name":"QR Menü — Web · Restaurant management","description":"Explore the menu we built for Üniversite Fast Food. Try the interactive demo to see how a guest’s note becomes a line on the bill."}]}</script>
 
+<link rel="stylesheet" href="menu-demo.css">
+<script src="menu-demo.js" defer></script>
 </head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><a class="brand" href="/en.html"><img width="48" height="35" src="media-logo.svg" alt="">Erashu Studio</a>
 <nav aria-label="Main menu"><a href="/en.html#projeler">Projects</a>
 <a id="lang" lang="tr" hreflang="tr" href="/qr-menu.html">Türkçe</a></nav></header>
-<main id="main"><p class="label">Web · Restaurant management</p><h1>QR Menü</h1>
-<figure><img width="1672" height="941" src="media-menu.webp" alt="Burger and an illustrative QR code on a phone"><figcaption>Illustrative image</figcaption></figure>
-<h2>Üniversite Fast Food</h2><div class="intro"><p>Guests scan the code at their table, browse the menu on their phone and leave a note for their waiter. Staff can update the menu, keep track of tables and manage open bills in the same system.</p><a class="pill" href="https://universitefastfood.com/" rel="noreferrer noopener">Visit menu ↗</a></div></main>
+<main id="main">
+<section class="pitch" aria-labelledby="title">
+  <div class="copy">
+    <p class="label">Web · Restaurant management</p>
+    <h1 id="title">QR Menü<span aria-hidden="true">.</span></h1>
+    <p class="lead">At Üniversite Fast Food, guests scan the code on their table to browse the menu and send a note. Staff review the request and add the items to the bill.</p>
+    <div class="links">
+      <a class="try" href="#demo" hidden>Try the demo<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+      <a class="live" href="https://universitefastfood.com/" rel="noreferrer noopener" target="_blank">Live menu<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg><span class="sr"> (opens in a new tab)</span></a>
+    </div>
+    <a class="teaser" href="menu-demo.mp4" aria-describedby="teaser-meta">
+      <img width="1280" height="720" alt="" src="menu-card.webp" fetchpriority="high">
+      <span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.4c0-.7.8-1.1 1.4-.8l12.7 7.6a.94.94 0 0 1 0 1.6L7.4 20.4c-.6.3-1.4-.1-1.4-.8z" fill="currentColor" stroke="none"/></svg><strong>Watch demo</strong><small>0:09</small></span>
+    </a>
+    <p id="teaser-meta" class="sr">Silent film. SHU points to the QR code. A guest sends a note saying “Two teas, please.” It appears on the restaurant’s service screen.</p>
+    <dialog aria-labelledby="film-name" aria-describedby="film-desc">
+      <div class="film-head"><h2 id="film-name">QR Menü · Short film</h2>
+      <button type="button" autofocus aria-label="Close film"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+      <video controls playsinline muted preload="none" poster="menu-reel.webp" src="menu-demo.mp4" aria-label="Nine-second silent film" aria-describedby="film-desc"></video>
+      <p id="film-desc">Illustrated demonstration. SHU points to the QR code. A guest sends a note saying “Two teas, please.” It appears on the restaurant’s service screen.</p>
+    </dialog>
+  </div>
+  <section id="demo" aria-labelledby="demo-title" hidden>
+    <div class="demo-head">
+      <h2 id="demo-title">Interactive demo</h2>
+      <button type="button" id="restart"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.65 6.37M3 5v7h7"/></svg>Reset</button>
+    </div>
+    <div class="device" data-stage="guest">
+      <ol class="journey" aria-label="Demo steps">
+        <li aria-current="step">Guest</li>
+        <li>Service</li>
+        <li>Bill</li>
+      </ol>
+      <div class="screen">
+        <div class="screen-head">
+          <h3 tabindex="-1" data-guest="Menu" data-team="Staff view" data-bill="Bill" data-done="Service complete">Menu</h3>
+          <span>Table 07</span>
+        </div>
+        <div class="summary" id="summary" hidden>
+          <span>Note from the guest</span>
+          <p id="request"></p>
+        </div>
+        <p id="hint-guest">Choose quantities and send a note to the server.</p>
+        <p id="hint-team" hidden>Check the items and adjust any quantities.</p>
+        <ul class="dishes"><li data-price="150" data-quantity="0"><img height="58" width="64" src="menu-kumru.webp" alt=""><div><strong>Kumru sandwich</strong><span>₺150</span></div><div class="counter"><button type="button" aria-label="Kumru sandwich decrease quantity" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Kumru sandwich increase quantity" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="150" data-quantity="0"><img height="58" width="64" src="menu-burger.webp" alt=""><div><strong>Burger</strong><span>₺150</span></div><div class="counter"><button type="button" aria-label="Burger decrease quantity" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Burger increase quantity" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="20" data-quantity="2"><img height="58" width="64" src="menu-tea.webp" alt=""><div><strong>Turkish tea</strong><span>₺20</span></div><div class="counter"><button type="button" aria-label="Turkish tea decrease quantity" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">2</span><button type="button" aria-label="Turkish tea increase quantity" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="60" data-quantity="0"><img height="58" width="64" src="menu-coffee.webp" alt=""><div><strong>Turkish coffee</strong><span>₺60</span></div><div class="counter"><button type="button" aria-label="Turkish coffee decrease quantity" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Turkish coffee increase quantity" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li></ul>
+        <div id="check" hidden>
+          <div class="paid" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>Bill closed</div>
+          <p>Üniversite Fast Food</p>
+          <ul id="receipt"></ul>
+        </div>
+        <div class="tally"><span>Total</span><strong id="total"></strong></div>
+        <button type="button" class="primary" data-guest="Send note to server" data-team="Add to bill" data-bill="Close bill" data-done="Try again"><span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <button type="button" class="back" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7 7-7-7 7-7"/></svg><span>Back to menu</span></button>
+        <span class="sr" role="status" id="announcement"></span>
+      </div>
+    </div>
+    <p class="note">This demo uses sample prices. No orders or location data go to the restaurant.</p>
+  </section>
+</section>
+<section class="talk" aria-labelledby="project">
+  <h2 id="project">Let’s build together<span>.</span></h2>
+  <a class="pill" href="/en.html#teklif-web">Start a project<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+</section>
+</main>
 <footer><a href="/en.html">© 2026 Erashu Studio</a><a href="/privacy.html">Privacy and licences</a><a href="/en.html#iletisim">Contact</a></footer>
 </body></html>

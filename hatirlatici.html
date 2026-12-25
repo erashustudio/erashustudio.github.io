@@ -16,6 +16,8 @@
 <link rel="alternate" hreflang="x-default" href="https://erashustudio.github.io/hatirlatici.html">
 <link rel="preload" href="media-Inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="pages.css?v=studio16">
+<link rel="stylesheet" href="rem-showcase.css">
+<script defer src="rem-showcase.js"></script>
 <meta property="og:url" content="https://erashustudio.github.io/hatirlatici.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Erashu Studio">
@@ -23,13 +25,13 @@
 <meta property="og:description" content="Derslerini ve buluşmalarını tek bir zaman çizelgesinde planla. Hatırlatma saatini seç, konumunu haritada işaretle.">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:image" content="https://erashustudio.github.io/media-reminder.webp">
-<meta property="og:image:alt" content="Takvim, bildirim zili ve telefon">
+<meta property="og:image" content="https://erashustudio.github.io/rem-card.webp">
+<meta property="og:image:alt" content="SHU ve Hatırlatıcı’nın günlük plan ekranı">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Hatırlatıcı — Mobil · Android | Erashu Studio">
 <meta name="twitter:description" content="Derslerini ve buluşmalarını tek bir zaman çizelgesinde planla. Hatırlatma saatini seç, konumunu haritada işaretle.">
-<meta name="twitter:image" content="https://erashustudio.github.io/media-reminder.webp">
-<meta name="twitter:image:alt" content="Takvim, bildirim zili ve telefon">
+<meta name="twitter:image" content="https://erashustudio.github.io/rem-card.webp">
+<meta name="twitter:image:alt" content="SHU ve Hatırlatıcı’nın günlük plan ekranı">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@context":"https://schema.org","@type":"Organization","name":"Erashu Studio","url":"https://erashustudio.github.io/","logo":"https://erashustudio.github.io/favicon.svg","email":"erashustudio@gmail.com","sameAs":["https://www.instagram.com/erashustudio/","https://www.tiktok.com/@erashu.studio","https://www.youtube.com/@erashustudio","https://github.com/erashustudio"],"@id":"https://erashustudio.github.io/#studio"},{"@type":"WebPage","@id":"https://erashustudio.github.io/hatirlatici.html#page","url":"https://erashustudio.github.io/hatirlatici.html","inLanguage":"tr","publisher":{"@id":"https://erashustudio.github.io/#studio"},"name":"Hatırlatıcı — Mobil · Android","description":"Derslerini ve buluşmalarını tek bir zaman çizelgesinde planla. Hatırlatma saatini seç, konumunu haritada işaretle."}]}</script>
 
 </head>
@@ -37,8 +39,56 @@
 <header><a class="brand" href="/"><img width="48" height="35" src="media-logo.svg" alt="">Erashu Studio</a>
 <nav aria-label="Ana menü"><a href="/#projeler">Projeler</a>
 <a id="lang" lang="en" hreflang="en" href="/hatirlatici-en.html">English</a></nav></header>
-<main id="main"><p class="label">Mobil · Android</p><h1>Hatırlatıcı</h1>
-<figure><img width="1672" height="941" src="media-reminder.webp" alt="Takvim, bildirim zili ve telefon"><figcaption>Temsili görsel</figcaption></figure>
-<h2>Günün tek ekranda</h2><div class="intro"><p>Derslerini, buluşmalarını ve tekrar eden görevlerini günlük zaman çizelgesinde bir araya getir. Haritada konumunu işaretle, bildirim saatini seç ve tamamladığın işleri takip et. İlk girişten sonra planlarına çevrimdışıyken de ulaşabilirsin.</p></div></main>
+<main id="main">
+  <div class="showcase">
+    <section class="lead" aria-labelledby="title">
+      <p class="label">Mobil · Android</p>
+      <h1 id="title">Hatırlatıcı<span aria-hidden="true">.</span></h1>
+      <p class="summary">Derslerin, buluşmaların ve günlük alışkanlıkların tek bir zaman çizelgesinde. Yeri haritada seç, ne zaman hatırlatacağını ayarla ve bitirdiklerini işaretle.</p>
+      <div class="links">
+        <a class="jump" href="#demo" hidden>Demoyu dene<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+        <a class="release" href="https://github.com/Eurus32/hatirlatici-downloads/releases/tag/android-0.45.0-pilot" target="_blank" rel="noopener noreferrer">Android pilot sürümü · 0.45.0<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg><span class="sr"> GitHub sürüm notları, yeni sekme</span></a>
+      </div>
+      <a class="teaser" href="rem-demo.mp4" id="watch" aria-describedby="film-caption">
+        <img width="1280" height="720" src="rem-card.webp" alt="" fetchpriority="high">
+        <span class="play"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3 17 10 6 17Z" fill="currentColor"/></svg></span>
+        <strong>Tanıtımı izle</strong><span class="duration">0:11</span>
+      </a>
+    </section>
+    <section class="stage" id="demo" aria-labelledby="demo-title" hidden>
+      <div class="demo-bar">
+        <h2 id="demo-title">Etkileşimli demo</h2>
+        <button id="reset" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>Sıfırla</button>
+      </div>
+      <div class="phone" id="phone">
+        <div class="phone-top"><b>Hatırlatıcı</b><button id="mode" type="button" aria-label="Koyu tema" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M21 13.4A9.4 9.4 0 0 1 10.6 3 9.3 9.3 0 1 0 21 13.4Z"/></svg></button></div>
+        <div id="day">
+          <div class="date"><div><small id="date"></small><h3>Bugün</h3><span id="summary" role="status"></span></div><span class="ring" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></span></div>
+          <button class="action" id="add" type="button">Plan ekle</button>
+          <div class="track">
+            <b>Günlük planlar</b><div class="meter" aria-hidden="true"><i></i></div>
+            <div id="tasks"></div>
+          </div>
+          <div class="next"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 4.5 2.5 6.5 2.5 6.5H3S5.5 14.5 5.5 10ZM10 19a2 2 0 0 0 4 0M12 1v2"/></svg><div><small id="next-label"></small><b id="alert"></b></div></div>
+        </div>
+        <div id="editor" hidden>
+          <h3 id="editor-title" tabindex="-1">Plan ekle</h3>
+          <label>Şablondan başla<select id="preset"><option value="book">Kitap okuma</option><option value="study">Ders çalışma</option><option value="meet">Ekip buluşması</option></select></label>
+          <label>Saat<select id="hour"></select></label>
+          <label>Bildirim<select id="advance"><option value="5">5 dk önce</option><option value="10">10 dk önce</option><option value="15">15 dk önce</option><option value="30">30 dk önce</option></select></label>
+          <button class="action" id="save" type="button">Kaydet</button>
+          <button id="cancel" type="button">Vazgeç</button>
+        </div>
+      </div>
+      <p class="notice">Örnek bir plan ekle ve tamamlamak için üzerine dokun. Bu web demosu cihazına bildirim göndermez.</p>
+    </section>
+  </div>
+  <div class="cta"><h2>Birlikte geliştirelim<span>.</span></h2><a class="pill" href="/#teklif-mobil">Proje başlat <span aria-hidden="true">↗</span></a></div>
+</main>
+<dialog id="film" aria-label="Hatırlatıcı tanıtımı">
+  <div class="film-bar"><b>Hatırlatıcı</b><button type="button" id="close" autofocus>Kapat <span aria-hidden="true">×</span></button></div>
+  <video src="rem-demo.mp4" controls playsinline preload="none" aria-describedby="film-caption"></video>
+  <p id="film-caption">Sessiz canlandırma. SHU zili çalıyor. Kitap okuma planı saat 20.00’ye ekleniyor ve tamamlandı olarak işaretleniyor.</p>
+</dialog>
 <footer><a href="/">© 2026 Erashu Studio</a><a href="/gizlilik.html">Gizlilik ve lisanslar</a><a href="/#iletisim">İletişim</a></footer>
 </body></html>

@@ -8,6 +8,7 @@ const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.fr
 const header=$('header'), hero=$('.hero'), product=$('.product'), viewer=$('#viewer'), detail=$('#detail'), brief=$('#brief');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 const english=document.documentElement.lang==='en';
+const cinema=$('#cinema'), shu=$('.shu');
 let scene;
 const tr=(a,b)=>english?b:a;
 function translate(root){
@@ -128,7 +129,7 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
 let loadingDock,sceneLibrary;
 function loadSceneLibrary(){
  return window.ErashuScene?Promise.resolve(window.ErashuScene):
-  sceneLibrary||=(import('./viewer.js?v=studio17').then(()=>window.ErashuScene))
+  sceneLibrary||=(import('./viewer.js?v=studio20').then(()=>window.ErashuScene))
 }
 function startDock(){
  if(!loadingDock)loadingDock=loadDock();
@@ -139,7 +140,7 @@ async function loadDock(){
  try{
   await loadSceneLibrary();
   mountDock();
-  if(detail.open||brief.open)scene?.pause(true)
+  if(detail.open||brief.open||cinema.open)scene?.pause(true)
  }catch(e){
   console.warn('Equipment viewer',e);
   $('.inline-tools').hidden=$('.inspect').hidden=$('#artifact').hidden=$('.charge').hidden=true;
@@ -152,7 +153,7 @@ async function loadDock(){
 
 function mountDock(){
 try{
- scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName});
+ scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName,onHost:positionHost});
  scene.select('dock');
  for(const el of [$('#travel'),$('#view-travel')])el.oninput=()=>scene.seek(Number(el.value)/100);
  for(const b of document.querySelectorAll('[data-subject]'))b.onclick=()=>scene.inspect(Number(b.dataset.subject));
@@ -174,7 +175,7 @@ try{
 
 }
 for(const btn of $$('[data-close]'))btn.onclick=()=>btn.closest('dialog').close();
-for(const d of [brief,detail]){
+for(const d of [brief,detail,cinema]){
  d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
 }
 $('.inspect').onclick=async()=>{
@@ -182,7 +183,7 @@ $('.inspect').onclick=async()=>{
  if(!scene||detail.open||brief.open||viewer.open)return;viewer.showModal();syncClips();scene.expand(true);};
 viewer.addEventListener('close',()=>{scene?.expand(false);queueLayout()});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&!viewer.open&&!detail.open&&!brief.open&&hero.classList.contains('solo'))scene?.inspect(0)
+ if(e.key==='Escape'&&!viewer.open&&!detail.open&&!brief.open&&!cinema.open&&hero.classList.contains('solo'))scene?.inspect(0)
 });
 brief.addEventListener('close',()=>{scene?.pause(false);queueLayout()});
 for(const btn of $$('[data-filter]'))btn.onclick=()=>{
@@ -229,7 +230,7 @@ function playClip(v){
  })
 }
 function syncClips(){
- const active=allow&&!document.hidden&&!detail.open&&!brief.open&&!viewer.open;
+ const active=allow&&!document.hidden&&!detail.open&&!brief.open&&!viewer.open&&!cinema.open;
  for(const v of clips){
    const show=active&&visible.has(v)&&!v.closest('.project').hidden;
    if(show)playClip(v);
@@ -550,7 +551,7 @@ function openWork(id,fromUrl=false,direct=false){
    }catch{}
  }
 }
-for(const b of $$('.project-open'))b.onclick=e=>{
+for(const b of $$('.project.game .project-open'))b.onclick=e=>{
  if(e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;
  e.preventDefault();
  openWork(b.dataset.project)
@@ -571,6 +572,10 @@ detail.addEventListener('keydown',ev=>{
 function followWork(){
  const parts=location.hash.match(/^#work-([a-z-]+?)(-3d)?$/);
  const id=parts?.[1],direct=!!parts?.[2];
+ if(id==='menu'||id==='reminder'){
+   location.replace($('.project-open[data-project="'+id+'"]').href);
+   return;
+ }
  if(id&&$$('.project-open').some(b=>b.dataset.project===id)&&(!direct||filmNames.has(id))){
    if(!detail.open||id!==showing)openWork(id,true,direct);
    else if(direct!==in3d)swapMode?.(direct,false)
@@ -591,23 +596,166 @@ detail.addEventListener('close',()=>{
 addEventListener('hashchange',followWork);
 if(location.hash.startsWith('#work-'))followWork();
 
-for(const button of $$('.start'))button.onclick=()=>{
- $('#feedback').textContent='';scene?.pause(true);brief.showModal();syncClips();brief.scrollTop=0;
+// The welcome uses a single playthrough of the studio's rig animation.
+function positionHost(point){
+ const hide=!point;
+ if(shu.classList.contains('offstage')!==hide){
+   shu.classList.toggle('offstage',hide);shu.inert=hide;
+ }
+ if(hide)return;
+ const [x,y,w]=point;
+ shu.style.left=(100*x).toFixed(3)+'%';shu.style.top=(100*y).toFixed(3)+'%';
+ shu.style.width=(100*w).toFixed(3)+'%';
+}
+const portrait=$('img',shu);
+const hitArea=document.createElement('span');
+hitArea.className='tap';hitArea.setAttribute('aria-hidden','true');shu.append(hitArea);
+let waveBlob, greetingTimer, waving=false;
+async function greet(reply=false){
+ if(shu.inert||cinema.open||document.hidden)return;
+ if(reply){
+   clearTimeout(greetingTimer);shu.classList.add('speak');
+   greetingTimer=setTimeout(()=>shu.classList.remove('speak'),2350)
+ }
+ if(waving||motion.matches||(!reply&&saving()))return;
+ waving=true;
+ let url;
+ try{
+   if(!waveBlob){
+     const res=await fetch('hello.webp');
+     if(!res.ok)throw Error();
+     waveBlob=await res.blob()
+   }
+   if(shu.inert||motion.matches)return;
+   url=URL.createObjectURL(waveBlob);
+   portrait.src=url;
+   await new Promise(resolve=>setTimeout(resolve,2650));
+ }catch{}finally{
+   portrait.src='shu.webp';if(url)URL.revokeObjectURL(url);waving=false
+ }
+}
+shu.onclick=()=>greet(true);
+shu.onpointerenter=e=>{if(e.pointerType==='mouse')greet(true)};
+shu.onfocus=()=>{if(shu.matches(':focus-visible'))greet(true)};
+if(!location.hash||location.hash==='#ana-sayfa')setTimeout(()=>{
+ if(scrollY<60&&!brief.open&&!detail.open&&!viewer.open)greet()
+},1000);
+
+// Download the full film only on explicit playback. Shut down media on exit.
+const reelPlayer=$('#cinema video'), chapters=$$('[data-cue]'), backup=$('.film-backup');
+function chapter(){
+ const current=chapters.filter(b=>+b.dataset.cue<=reelPlayer.currentTime).at(-1);
+ if(!current||current.getAttribute('aria-current')==='true')return;
+ for(const b of chapters)b.setAttribute('aria-current',String(b===current))
+ const row=current.parentElement;
+ if(row.scrollWidth>row.clientWidth)row.scrollTo({left:current.offsetLeft-(row.clientWidth-current.offsetWidth)/2,behavior:motion.matches?'instant':'smooth'})
+}
+reelPlayer.addEventListener('timeupdate',chapter);
+reelPlayer.addEventListener('error',()=>{if(cinema.open&&reelPlayer.hasAttribute('src'))backup.hidden=false});
+function playStudio(){
+ reelPlayer.play()?.catch(e=>{if(e.name==='NotSupportedError'&&cinema.open)backup.hidden=false})
+}
+function showFilm(start){
+ if(cinema.open||brief.open||viewer.open||detail.open||!cinema.showModal)return;
+ backup.hidden=true;cinema.showModal();
+ scene?.pause(true);syncClips();reelPlayer.src=$('.play-reel').href;
+ chapter();if(start)playStudio()
+}
+$('.play-reel').onclick=e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!cinema.showModal)return;
+ e.preventDefault();showFilm(true)
 };
-const email='erashustudio@gmail.com';
-$('#idea').oninput=()=>$('#idea').setCustomValidity('');
-$('#brief-form').onsubmit=e=>{
+function visitFilm(){
+ if(location.hash==='#film')showFilm(false);
+ else if(cinema.open)cinema.close()
+}
+addEventListener('hashchange',visitFilm);
+for(const button of chapters)button.onclick=()=>{
+ reelPlayer.currentTime=+button.dataset.cue;chapter();playStudio()
+};
+cinema.addEventListener('close',()=>{
+ reelPlayer.pause();reelPlayer.removeAttribute('src');reelPlayer.load();
+ if(location.hash==='#film'){history.replaceState(null,'',location.pathname);keepSection()}
+ if(!brief.open&&!detail.open)scene?.pause(false);
+ syncClips();queueLayout()
+});
+addEventListener('pagehide',()=>reelPlayer.pause());
+
+const email='erashustudio@gmail.com',form=$('#brief-form'),idea=$('#idea'),reply=$('#reply'),
+ feedback=$('#feedback'),send=$('#send'),fallback=$('.fallback');
+function showBrief(category){
+ if(cinema.open)cinema.close();
+ if(!send.disabled&&!idea.value){
+   const key=category||$('[data-filter][aria-pressed=true]')?.dataset.filter;
+   const i={game:0,web:1,mobile:2,mobil:2}[key];
+   if(i!==undefined)form.elements.type[i].checked=true;
+ }
+ scene?.pause(true);brief.showModal();syncClips();brief.scrollTop=0
+}
+for(const button of $$('.start'))button.onclick=()=>showBrief();
+function offerLink(){
+ const category=location.hash.match(/^#teklif-(web|mobil)$/)?.[1];
+ if(!category)return;
+ history.replaceState(null,'',location.pathname+'#iletisim');
+ $('#iletisim').scrollIntoView({behavior:'instant'});keepSection();showBrief(category)
+}
+addEventListener('hashchange',offerLink);
+const projectName=()=>$('fieldset input:checked + span',form).textContent;
+function draftLink(){
+ $('#draft').href='mailto:'+email+'?subject='+encodeURIComponent('Erashu Studio • '+projectName())+'&body='+encodeURIComponent(idea.value.trim())
+}
+form.addEventListener('input',()=>{
+ idea.setCustomValidity('');
+ if(!fallback.hidden)draftLink();
+ if(feedback.dataset.kind==='ok'){feedback.textContent='';feedback.dataset.kind=''}
+});
+function signal(message,kind=''){
+ feedback.dataset.kind=kind;feedback.textContent=message;
+ if(brief.open)feedback.scrollIntoView({block:'nearest',behavior:'instant'})
+}
+form.onsubmit=async e=>{
  e.preventDefault();
- const text=$('#idea').value.trim();
- if(!text){$('#idea').setCustomValidity(tr('Proje fikrini yaz.','Enter a short project description.'));$('#idea').reportValidity();return}
- const subject='Erashu Studio • '+$('fieldset input:checked + span').textContent+tr(' projesi',' project');
- $('#feedback').textContent=tr('E-posta uygulaması açılmadıysa adresi kopyalayıp bize yazabilirsin.','If your email app did not open, copy our address to contact us.');
- location.href='mailto:'+email+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(text);
+ if(send.disabled||form.elements._honey.value)return;
+ const text=idea.value.trim();
+ if(!text){
+   idea.setCustomValidity(tr('Proje fikrini yaz.','Enter a short project description.'));
+   idea.reportValidity();return
+ }
+ const project=projectName(), control=new AbortController();
+ const body=new URLSearchParams({email:reply.value.trim(),project,message:text,
+   _subject:'Erashu Studio • '+project+' • '+tr('Teklif talebi','Project enquiry'),_template:'table',_honey:''});
+ const timeout=setTimeout(()=>control.abort(),18000);
+ const fields=[send,reply,idea,...form.elements.type];
+ fields.forEach(el=>el.disabled=true);
+ form.setAttribute('aria-busy','true');fallback.hidden=true;
+ signal(tr('Gönderiliyor…','Sending…'));
+ try{
+   const response=await fetch('https://formsubmit.co/ajax/'+email,{
+     method:'POST',credentials:'omit',referrerPolicy:'origin',redirect:'error',
+     headers:{Accept:'application/json'},body,signal:control.signal
+   });
+   const result=await response.json();
+   if(!response.ok||!(result.success===true||result.success==='true'))throw Error();
+   form.reset();
+   signal(tr('Talebin gönderildi. Yanıtımızı e-postana ileteceğiz.','Request sent. We’ll reply by email.'),'ok')
+ }catch{
+   draftLink();fallback.hidden=false;
+   signal(tr('Gönderimi doğrulayamadık. Mesajını kopyalayıp e-posta veya Instagram ile iletebilirsin.','We couldn’t confirm delivery. Copy your message and send it by email or Instagram.'),'error')
+ }finally{
+   clearTimeout(timeout);form.removeAttribute('aria-busy');
+   fields.forEach(el=>el.disabled=false)
+ }
 };
-$('#copy').onclick=async()=>{
- try{await navigator.clipboard.writeText(email);$('#feedback').textContent=tr('E-posta adresi kopyalandı.','Email address copied.')}
- catch{const r=document.createRange();r.selectNodeContents($('.copyline a'));getSelection().removeAllRanges();getSelection().addRange(r);$('#feedback').textContent=tr('Adresi seçtim. Şimdi kopyalayabilirsin.','Address selected. You can now copy it.')}
-};
+async function copyText(msg,node){
+ try{await navigator.clipboard.writeText(msg);signal(tr('Kopyalandı.','Copied.'))}
+ catch{
+   if(node===idea)idea.select();
+   else{const r=document.createRange();r.selectNodeContents(node);getSelection().removeAllRanges();getSelection().addRange(r)}
+   signal(tr('Metni seçtim. Şimdi kopyalayabilirsin.','Text selected. You can now copy it.'))
+ }
+}
+$('#copy').onclick=()=>copyText(email,$('.copyline a'));
+$('#copy-idea').onclick=()=>copyText(idea.value,idea);
 
 
 // A short sticky camera pass. Native document scrolling drives the pose;
@@ -617,10 +765,10 @@ const clip01=n=>Math.min(1,Math.max(0,n));
 let switches,failed=false,switchesLoading=false,layout=0,before=-1;
 // Keep deep section links and game dialogs lightweight. Return to the hero
 // to create the equipment context; the studio illustration loads separately.
-let dockDeferred=detail.open||['#projeler','#studyo','#iletisim'].includes(location.hash);
+let dockDeferred=detail.open||['#projeler','#studyo','#iletisim','#film','#teklif-web','#teklif-mobil'].includes(location.hash);
 let dockCanStart=!dockDeferred||document.readyState==='complete';
 function tryDeferredDock(){
- if(!dockDeferred||!dockCanStart||detail.open||brief.open||viewer.open)return;
+ if(!dockDeferred||!dockCanStart||detail.open||brief.open||viewer.open||cinema.open)return;
  const r=product.getBoundingClientRect();
  if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight)return;
  dockDeferred=false;startDock()
@@ -688,7 +836,7 @@ else{
  // Wait for native fragment scrolling before checking the viewport.
  const permitDock=()=>{dockCanStart=true;queueLayout()};
  if(document.readyState!=='complete')addEventListener('load',permitDock,{once:true});
- for(const panel of [detail,brief,viewer])panel.addEventListener('close',permitDock);
+ for(const panel of [detail,brief,viewer,cinema])panel.addEventListener('close',permitDock);
  addEventListener('hashchange',()=>{
    if(!location.hash||location.hash==='#ana-sayfa')dockCanStart=true;
    queueLayout()
@@ -700,6 +848,8 @@ else{
    })
  }
 }
-resizePage()
+resizePage();
+offerLink();
+visitFilm()
 
 }

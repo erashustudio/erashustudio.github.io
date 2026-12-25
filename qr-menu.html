@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
 <title>QR Menü — Web · Restoran yönetimi | Erashu Studio</title>
-<meta name="description" content="Üniversite Fast Food’da masadaki kodu okut, menüye göz at ve garsona masandan not gönder.">
+<meta name="description" content="Üniversite Fast Food için geliştirdiğimiz menüyü keşfet. Misafirin masadan yazdığı notun nasıl adisyona dönüştüğünü interaktif demoda dene.">
 <meta name="theme-color" content="#070608">
 <meta name="robots" content="max-image-preview:large, max-video-preview:-1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
@@ -20,25 +20,91 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Erashu Studio">
 <meta property="og:title" content="QR Menü — Web · Restoran yönetimi | Erashu Studio">
-<meta property="og:description" content="Üniversite Fast Food’da masadaki kodu okut, menüye göz at ve garsona masandan not gönder.">
+<meta property="og:description" content="Üniversite Fast Food için geliştirdiğimiz menüyü keşfet. Misafirin masadan yazdığı notun nasıl adisyona dönüştüğünü interaktif demoda dene.">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:image" content="https://erashustudio.github.io/media-menu.webp">
-<meta property="og:image:alt" content="Hamburger ve telefon ekranında temsili QR kodu">
+<meta property="og:image" content="https://erashustudio.github.io/menu-card.webp">
+<meta property="og:image:alt" content="Kumru, menünün telefondaki temsili görünümü ve denemeye açılan QR kodu">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="QR Menü — Web · Restoran yönetimi | Erashu Studio">
-<meta name="twitter:description" content="Üniversite Fast Food’da masadaki kodu okut, menüye göz at ve garsona masandan not gönder.">
-<meta name="twitter:image" content="https://erashustudio.github.io/media-menu.webp">
-<meta name="twitter:image:alt" content="Hamburger ve telefon ekranında temsili QR kodu">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@context":"https://schema.org","@type":"Organization","name":"Erashu Studio","url":"https://erashustudio.github.io/","logo":"https://erashustudio.github.io/favicon.svg","email":"erashustudio@gmail.com","sameAs":["https://www.instagram.com/erashustudio/","https://www.tiktok.com/@erashu.studio","https://www.youtube.com/@erashustudio","https://github.com/erashustudio"],"@id":"https://erashustudio.github.io/#studio"},{"@type":"WebPage","@id":"https://erashustudio.github.io/qr-menu.html#page","url":"https://erashustudio.github.io/qr-menu.html","inLanguage":"tr","publisher":{"@id":"https://erashustudio.github.io/#studio"},"name":"QR Menü — Web · Restoran yönetimi","description":"Üniversite Fast Food’da masadaki kodu okut, menüye göz at ve garsona masandan not gönder."}]}</script>
+<meta name="twitter:description" content="Üniversite Fast Food için geliştirdiğimiz menüyü keşfet. Misafirin masadan yazdığı notun nasıl adisyona dönüştüğünü interaktif demoda dene.">
+<meta name="twitter:image" content="https://erashustudio.github.io/menu-card.webp">
+<meta name="twitter:image:alt" content="Kumru, menünün telefondaki temsili görünümü ve denemeye açılan QR kodu">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@context":"https://schema.org","@type":"Organization","name":"Erashu Studio","url":"https://erashustudio.github.io/","logo":"https://erashustudio.github.io/favicon.svg","email":"erashustudio@gmail.com","sameAs":["https://www.instagram.com/erashustudio/","https://www.tiktok.com/@erashu.studio","https://www.youtube.com/@erashustudio","https://github.com/erashustudio"],"@id":"https://erashustudio.github.io/#studio"},{"@type":"WebPage","@id":"https://erashustudio.github.io/qr-menu.html#page","url":"https://erashustudio.github.io/qr-menu.html","inLanguage":"tr","publisher":{"@id":"https://erashustudio.github.io/#studio"},"name":"QR Menü — Web · Restoran yönetimi","description":"Üniversite Fast Food için geliştirdiğimiz menüyü keşfet. Misafirin masadan yazdığı notun nasıl adisyona dönüştüğünü interaktif demoda dene."}]}</script>
 
+<link rel="stylesheet" href="menu-demo.css">
+<script src="menu-demo.js" defer></script>
 </head>
 <body><a class="skip" href="#main">İçeriğe geç</a>
 <header><a class="brand" href="/"><img width="48" height="35" src="media-logo.svg" alt="">Erashu Studio</a>
 <nav aria-label="Ana menü"><a href="/#projeler">Projeler</a>
 <a id="lang" lang="en" hreflang="en" href="/qr-menu-en.html">English</a></nav></header>
-<main id="main"><p class="label">Web · Restoran yönetimi</p><h1>QR Menü</h1>
-<figure><img width="1672" height="941" src="media-menu.webp" alt="Hamburger ve telefon ekranında temsili QR kodu"><figcaption>Temsili görsel</figcaption></figure>
-<h2>Üniversite Fast Food</h2><div class="intro"><p>Masadaki QR kodu okutan misafirler menüyü telefonlarında açıp ürünlere göz atabilir ve garsona not bırakabilir. Restoran ekibi aynı sistemden menüyü güncelleyebilir, masaları takip edebilir ve açık adisyonları yönetebilir.</p><a class="pill" href="https://universitefastfood.com/" rel="noreferrer noopener">Menüyü aç ↗</a></div></main>
+<main id="main">
+<section class="pitch" aria-labelledby="title">
+  <div class="copy">
+    <p class="label">Web · Restoran yönetimi</p>
+    <h1 id="title">QR Menü<span aria-hidden="true">.</span></h1>
+    <p class="lead">Üniversite Fast Food için geliştirdiğimiz sistemde misafir, masadaki kodu okutup garsona not bırakıyor. Servis ekibi notu kontrol edip ürünleri adisyona ekliyor.</p>
+    <div class="links">
+      <a class="try" href="#demo" hidden>Demoyu dene<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+      <a class="live" href="https://universitefastfood.com/" rel="noreferrer noopener" target="_blank">Canlı menü<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg><span class="sr"> (yeni sekmede açılır)</span></a>
+    </div>
+    <a class="teaser" href="menu-demo.mp4" aria-describedby="teaser-meta">
+      <img width="1280" height="720" alt="" src="menu-card.webp" fetchpriority="high">
+      <span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.4c0-.7.8-1.1 1.4-.8l12.7 7.6a.94.94 0 0 1 0 1.6L7.4 20.4c-.6.3-1.4-.1-1.4-.8z" fill="currentColor" stroke="none"/></svg><strong>Tanıtımı izle</strong><small>0:09</small></span>
+    </a>
+    <p id="teaser-meta" class="sr">Sessiz tanıtım filmi. SHU masadaki QR kodu gösterir. Misafir telefondan “İki çay, lütfen” notunu yollar. Not servis ekranında belirir.</p>
+    <dialog aria-labelledby="film-name" aria-describedby="film-desc">
+      <div class="film-head"><h2 id="film-name">QR Menü · Tanıtım</h2>
+      <button type="button" autofocus aria-label="Filmi kapat"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+      <video controls playsinline muted preload="none" poster="menu-reel.webp" src="menu-demo.mp4" aria-label="Dokuz saniyelik sessiz tanıtım" aria-describedby="film-desc"></video>
+      <p id="film-desc">Temsili gösterim. SHU masadaki QR kodu gösterir. Misafir telefondan “İki çay, lütfen” notunu yollar. Not servis ekranında belirir.</p>
+    </dialog>
+  </div>
+  <section id="demo" aria-labelledby="demo-title" hidden>
+    <div class="demo-head">
+      <h2 id="demo-title">Etkileşimli demo</h2>
+      <button type="button" id="restart"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 2.65 6.37M3 5v7h7"/></svg>Sıfırla</button>
+    </div>
+    <div class="device" data-stage="guest">
+      <ol class="journey" aria-label="Demo adımları">
+        <li aria-current="step">Misafir</li>
+        <li>Servis</li>
+        <li>Adisyon</li>
+      </ol>
+      <div class="screen">
+        <div class="screen-head">
+          <h3 tabindex="-1" data-guest="Menü" data-team="Garson ekranı" data-bill="Adisyon" data-done="Servis tamamlandı">Menü</h3>
+          <span>Masa 07</span>
+        </div>
+        <div class="summary" id="summary" hidden>
+          <span>Masadan gelen not</span>
+          <p id="request"></p>
+        </div>
+        <p id="hint-guest">Adetleri seç ve garsona bir not gönder.</p>
+        <p id="hint-team" hidden>Ürünleri kontrol et, gerekirse adetleri düzelt.</p>
+        <ul class="dishes"><li data-price="150" data-quantity="0"><img height="58" width="64" src="menu-kumru.webp" alt=""><div><strong>Kumru</strong><span>150 ₺</span></div><div class="counter"><button type="button" aria-label="Kumru azalt" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Kumru artır" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="150" data-quantity="0"><img height="58" width="64" src="menu-burger.webp" alt=""><div><strong>Hamburger</strong><span>150 ₺</span></div><div class="counter"><button type="button" aria-label="Hamburger azalt" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Hamburger artır" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="20" data-quantity="2"><img height="58" width="64" src="menu-tea.webp" alt=""><div><strong>Çay</strong><span>20 ₺</span></div><div class="counter"><button type="button" aria-label="Çay azalt" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">2</span><button type="button" aria-label="Çay artır" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li>
+<li data-price="60" data-quantity="0"><img height="58" width="64" src="menu-coffee.webp" alt=""><div><strong>Türk kahvesi</strong><span>60 ₺</span></div><div class="counter"><button type="button" aria-label="Türk kahvesi azalt" data-change="-1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span class="qty">0</span><button type="button" aria-label="Türk kahvesi artır" data-change="1"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button></div></li></ul>
+        <div id="check" hidden>
+          <div class="paid" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 5 5L20 6"/></svg>Adisyon kapandı</div>
+          <p>Üniversite Fast Food</p>
+          <ul id="receipt"></ul>
+        </div>
+        <div class="tally"><span>Toplam</span><strong id="total"></strong></div>
+        <button type="button" class="primary" data-guest="Garsona not gönder" data-team="Adisyona ekle" data-bill="Adisyonu kapat" data-done="Yeniden dene"><span></span><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <button type="button" class="back" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7 7-7-7 7-7"/></svg><span>Menüye dön</span></button>
+        <span class="sr" role="status" id="announcement"></span>
+      </div>
+    </div>
+    <p class="note">Örnek fiyatlarla deneme yapıyorsun. Restorana sipariş veya konum bilgisi gönderilmez.</p>
+  </section>
+</section>
+<section class="talk" aria-labelledby="project">
+  <h2 id="project">Birlikte geliştirelim<span>.</span></h2>
+  <a class="pill" href="/#teklif-web">Proje başlat<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
+</section>
+</main>
 <footer><a href="/">© 2026 Erashu Studio</a><a href="/gizlilik.html">Gizlilik ve lisanslar</a><a href="/#iletisim">İletişim</a></footer>
 </body></html>
