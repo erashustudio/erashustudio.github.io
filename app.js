@@ -2,7 +2,7 @@
 const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.from(root.querySelectorAll(s));
 const header=$('header'), hero=$('.hero'), product=$('.product'), viewer=$('#viewer'), detail=$('#detail'), brief=$('#brief');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let english=false, scene;
+let english=new URLSearchParams(location.search).get('lang')==='en', scene;
 const tr=(a,b)=>english?b:a;
 function translate(root){
   for(const el of $$('[data-en]',root)){
@@ -17,6 +17,9 @@ function translate(root){
   }
 }
 function language(){
+  const description=$('meta[name=description]');
+  if(!description.dataset.tr)description.dataset.tr=description.content;
+  description.content=tr(description.dataset.tr,'Erashu Studio is an independent game and software studio based in Türkiye. Explore the interactive 3D scenes and watch gameplay from Parazit Yeni, Aether Leap and Aks a Lot.');
   document.documentElement.lang=tr('tr','en');
   document.title=tr('Erashu Studio — Oyun ve Yazılım Stüdyosu','Erashu Studio — Game & Software Studio');
   $('#lang span').textContent=tr('TR','EN');
@@ -26,7 +29,12 @@ function language(){
   $('#feedback').textContent='';
   scene?.sync();
 }
-$('#lang').onclick=()=>{english=!english;language();previewLabel()};
+$('#lang').onclick=()=>{english=!english;language();previewLabel();
+  try{
+    const url=new URL(location.href);
+    if(english)url.searchParams.set('lang','en');else url.searchParams.delete('lang');
+    history.replaceState(history.state,'',url)
+  }catch{}};
 language();
 function menu(open){
   header.classList.toggle('menu-open',open);
@@ -316,7 +324,7 @@ function bindLimbs(panel){
  });
  clear.onclick=()=>{on.clear();refresh()};
  refresh();
- return {display:on,connect(v){view=v},reset(){for(let i=1;i<=5;i++)on.add(i);refresh()}}
+ return {display:on,connect(v){view=v},onLimb(i){if(on.delete(i))refresh()},reset(){for(let i=1;i<=5;i++)on.add(i);refresh()}}
 }
 function buildGame(panel,id){
  const canvas=$('canvas',panel),wait=$('.pond-wait',panel),reset=$('.renew',panel);
@@ -336,13 +344,13 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio11').then(m=>m.mountPond),
-   aether:()=>import('./leap.js?v=studio11').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio11').then(m=>m.mountHosts)
+   jam:()=>import('./pond.js?v=studio12').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio12').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio12').then(m=>m.mountHosts)
  };
  load[id]().then(mount=>{
    if(dead)return;
-   view=mount(canvas,ui.display,motion,fail);
+   view=mount(canvas,ui.display,motion,fail,ui.onLimb);
    ui.connect(view);wait.hidden=true;
    if(panel.hidden)view.pause?.(true);
  }).catch(e=>{if(!dead){console.warn('3D',e);fail()}});
@@ -354,7 +362,7 @@ function filmTools(id,v){
  let timer;
  copy.title=copy.getAttribute('aria-label');
  copy.onclick=async()=>{
-   const url=location.href.split('#')[0]+'#work-'+id+(in3d?'-3d':'');
+   const url=location.href.split(/[?#]/)[0]+tr('','?lang=en')+'#work-'+id+(in3d?'-3d':'');
    let done=false;
    try{await navigator.clipboard.writeText(url);done=true}catch{}
    if(!copy.isConnected)return;
@@ -365,6 +373,7 @@ function filmTools(id,v){
  };
  swapMode=(open,link)=>{
    in3d=open;
+   document.title=filmNames.get(id)+(open?' · 3D':tr(' · Tanıtım filmi',' · Trailer'))+' — Erashu Studio';
    panel.hidden=!open;film.hidden=open;
    detail.classList.toggle('is-3d',open);
    note.hidden=true;
@@ -444,6 +453,7 @@ function followWork(){
 detail.addEventListener('close',()=>{
  if(detail.open)return;
  releaseGame();
+ document.title=tr('Erashu Studio — Oyun ve Yazılım Stüdyosu','Erashu Studio — Game & Software Studio');
  $('video',detail)?.pause();$('#detail-body').replaceChildren();showing='';
  if(window.history&&location.hash.startsWith('#work-')){
    if(history.state?.movie)history.back();

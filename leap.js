@@ -319,11 +319,13 @@ export function mountLeap(canvas,emit,reduce,lost){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'});
  if(!gl)throw new Error('WebGL2 unavailable');
  const view=renderer(gl);
- let rings,attempts,phase,power,elapsed,range,success,rollBase,source,burst;
+ let rings,attempts,phase,power,elapsed,range,success,rollBase,source,burst,impact;
  let frame=0,last=-1,tm=0,active=true,disposed=false,paused=false;
+ let pressedAt=null;
  const duration=.94;
  const cfg=()=>routes[min(rings,total-1)];
  const good=()=>abs(power-cfg().target)<=cfg().tolerance;
+ const chargeAt=seconds=>Math.round(100-abs(100-(seconds*67)%200));
  function report(){
   const {target,tolerance}=cfg();
   emit({phase,rings,total,attempts,power,target,tolerance,good:good()});
@@ -331,44 +333,59 @@ export function mountLeap(canvas,emit,reduce,lost){
  function queue(){if(!frame&&active&&!paused&&!document.hidden)frame=requestAnimationFrame(tick)}
  function reset(){
   if(!active)return;
-  rings=attempts=power=elapsed=rollBase=0;range=1;success=false;burst=source=null;phase='ready';report();queue();
+  rings=attempts=power=elapsed=rollBase=0;range=1;success=false;
+  last=-1;impact=pressedAt=burst=source=null;phase='ready';report();queue();
  }
- function arm(id){
-  if(!active||paused)return;
+ function arm(id,stamp){
+  if(!active||paused||document.hidden)return;
   if(phase==='won'){reset();return}
   if(phase!=='ready')return;
+  // DOM events and rAF share the document clock, except on older browsers
+  // reporting epoch milliseconds. Ignore any idle time before the press.
+  pressedAt=Number.isFinite(stamp)&&stamp>=0&&stamp<1e11?stamp:null;
+  last=-1;
   source=id;phase='charging';power=elapsed=0;report();queue();
  }
  function cancel(id=source){
   if(!active||phase!=='charging'||id!==source)return;
-  phase='ready';source=null;power=elapsed=0;report();queue()
+  phase='ready';pressedAt=source=null;power=elapsed=0;report();queue()
  }
  function aim(){
   const error=power-cfg().target;
   return good()?1:1+Math.sign(error)*(.37+.22*clamp((abs(error)-cfg().tolerance)/50))
  }
- function fire(id){
-  if(!active||id!==source||phase!=='charging')return;
+ function fire(id,stamp){
+  if(!active||paused||document.hidden||id!==source||phase!=='charging')return;
+  if(pressedAt!==null&&Number.isFinite(stamp)&&stamp>=pressedAt){
+   // Use the actual release instant, even when the GPU missed a frame.
+   // Honour the last displayed gold marker for up to 80 ms at its edge.
+   const held=(stamp-pressedAt)/1000;
+   if(!good()||held-elapsed>.08)power=chargeAt(held);
+  }
+  pressedAt=null;last=-1;
   phase='flying';attempts++;source=null;elapsed=0;success=good();
   range=aim();
   report();queue();
  }
  function jump(){
+  if(!active||paused||document.hidden)return;
   if(phase==='won'){reset();return}
-  if(phase!=='ready'||!active||paused)return;
+  if(phase!=='ready')return;
   power=cfg().target;phase='charging';fire(source)
  }
- function next(dt){
+ function next(dt,ms){
   elapsed+=dt;
   if(phase==='charging'){
-   const p=Math.round(100-abs(100-(elapsed*67)%200));
+   if(pressedAt!==null)elapsed=max(0,(ms-pressedAt)/1000);
+   const p=chargeAt(elapsed);
    if(power!==p){power=p;report()}
   }
   if(phase==='flying'){
-   if(success&&elapsed>=duration*.5&&burst?.id!==rings)burst={id:rings,time:tm};
+   if(!reduce.matches&&success&&elapsed>=duration*.5&&burst?.id!==rings)burst={id:rings,time:tm};
    if(elapsed>=duration){
     if(success){
       rollBase+=cfg().length/R;rings++;
+      if(!reduce.matches)impact={pad:pads[rings],time:tm};
       phase=rings===total?'won':'ready';elapsed=0;power=0;report()
     }else{
       phase='miss';elapsed=0;report()
@@ -378,6 +395,7 @@ export function mountLeap(canvas,emit,reduce,lost){
     phase='ready';elapsed=power=0;report();
   }
   if(burst&&tm-burst.time>1.23)burst=null;
+  if(impact&&(reduce.matches||tm-impact.time>.42))impact=null;
  }
  function draw(w,h){
   const flight=phase==='flying',failed=phase==='miss',won=phase==='won';
@@ -397,7 +415,9 @@ export function mountLeap(canvas,emit,reduce,lost){
     for(let a=0;a<3;a++)ball[a]=mix(ball[a],center[a],recover);
     ball[1]-=sin(recover*PI)*.69
   }
-  const lift=success?sin(PI*t)*.69:sin(PI*t)*.49;
+  const touch=impact?clamp((tm-impact.time)/.42):1;
+  const settle=.04*sin(TAU*touch)*(1-touch)*(1-touch);
+  const lift=(success?sin(PI*t)*.69:sin(PI*t)*.49)-settle;
   const head=won?.26*sin(.54*starTime):.079*sin(.34*starTime);
   const cam=add(pivot,yaw(dir,[1.74+head,1.95+lift,-3.54]));
   const eyeYaw=dir-.226-head*.18;
@@ -424,7 +444,18 @@ export function mountLeap(canvas,emit,reduce,lost){
       if(t>s*.14)view.light(point(rings,t-s*.14,range),.9-.74*s,gold,.038,.14)
     }
   }
-  if(burst){
+  if(impact){
+    // A fading pulse runs along the new pad. The sparks use the existing
+    // light sprite batch and stay anchored if another jump starts at once.
+    const radius=.22+1.64*touch*(2-touch),fade=(1-touch)**2;
+    for(let j=0;j<48;j++){
+      const a=TAU*j/48,skip=j%3===0;
+      const h=skip?4*touch*(1-touch)*(.12+.034*(j%7)):0;
+      view.light(add(impact.pad,[cos(a)*radius,.043+h,sin(a)*radius]),
+        skip?.127:.20,skip?gold:white,fade*(skip?.91:.26),fade*.62);
+    }
+  }
+  if(burst&&!reduce.matches){
     const o=point(burst.id,.5),age=tm-burst.time;
     for(let j=0;j<68;j++){
       const a=j*2.4,r=1.05+age*(.41+(j%13)*.181);
@@ -451,23 +482,28 @@ export function mountLeap(canvas,emit,reduce,lost){
   if(!width||!height)return;
   const moving=['charging','flying','miss'].includes(phase);
   if(last>=0&&ms-last<(moving?14:32)&&!reduce.matches){queue();return}
-  const dt=last<0?0:min(.08,max(0,(ms-last)/1000));
-  last=ms;tm+=dt;next(dt);
+  // Simulation runs on visible elapsed time. Only ambient drift is damped.
+  const dt=last<0?0:max(0,(ms-last)/1000);
+  last=ms;tm+=min(.15,dt);next(dt,ms);
   const ratio=min(window.devicePixelRatio||1,1.8,1160/width,900/height);
   const w=max(1,Math.round(width*ratio)),h=max(1,Math.round(height*ratio));
   if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
   draw(w,h);
   if(!reduce.matches||moving)queue()
  }
- function visibility(){last=-1;if(document.hidden)cancel();else queue()}
+ function visibility(){
+  last=-1;
+  if(document.hidden){cancelAnimationFrame(frame);frame=0;cancel()}
+  else queue()
+ }
  const on={
    pointerdown(e){
-     if(!e.isPrimary||e.button!==0||!['won','ready'].includes(phase))return;
-     e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId)
+     if(!active||paused||document.hidden||!e.isPrimary||e.button!==0||!['won','ready'].includes(phase))return;
+     e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId,e.timeStamp)
    },
-   pointerup:e=>fire(e.pointerId),pointercancel:e=>cancel(e.pointerId),lostpointercapture:e=>cancel(e.pointerId),
-   keydown(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key')}},
-   keyup(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();fire('key')}},
+   pointerup:e=>fire(e.pointerId,e.timeStamp),pointercancel:e=>cancel(e.pointerId),lostpointercapture:e=>cancel(e.pointerId),
+   keydown(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key',e.timeStamp)}},
+   keyup(e){if(e.code==='Space'||e.key===' '){e.preventDefault();e.stopPropagation();fire('key',e.timeStamp)}},
    blur:()=>cancel(),webglcontextlost(){if(active){active=false;cancelAnimationFrame(frame);lost()}}
  };
  for(const [k,fn] of Object.entries(on))canvas.addEventListener(k,fn);

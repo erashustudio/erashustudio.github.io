@@ -580,8 +580,9 @@ void main(){
 }`;
 const faceFS=`#version 300 es
 precision highp float;
-in vec3 N,C,P,M;out vec4 outColor;uniform float t,size;
+in vec3 N,C,P,M;out vec4 outColor;uniform float t,size,part,picking;
 void main(){
+ if(picking>.5){outColor=vec4(part*.125,0.,0.,1.);return;}
  vec3 n=normalize(N),key=normalize(vec3(.47,.9,.45)),V=vec3(0,0,1);
  float NL=dot(n,key);
  float diffuse=clamp(.46+.54*NL,0.,1.);
@@ -603,7 +604,7 @@ void main(){
  lit+=M.z*C+vec3(1.,.6,.26)*max(1.-size,0.);
  outColor=vec4(pow(max(lit,vec3(0.)),vec3(1./2.2)),1.);
 }`;
-export function mountPond(canvas,choices,reduce,lost){
+export function mountPond(canvas,choices,reduce,lost,onLimb){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:false,powerPreference:'low-power'});
  if(!gl)throw Error('WebGL unavailable');
  const program=(vs,fs,names)=>{
@@ -625,7 +626,7 @@ export function mountPond(canvas,choices,reduce,lost){
  gl.bindVertexArray(plants);gl.bindBuffer(gl.ARRAY_BUFFER,bank);
  gl.bufferData(gl.ARRAY_BUFFER,gardenMesh,gl.STATIC_DRAW);
  [0,12,24].forEach((offset,id)=>{gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,id===2?4:3,gl.FLOAT,false,40,offset)});
- const face=program(faceVS,faceFS,['aspect','angle','t','tilt','size','part']);
+ const face=program(faceVS,faceFS,['aspect','angle','t','tilt','size','part','picking']);
  const groups=pondModel().map((a,i)=>{
   const vao=gl.createVertexArray(),b=gl.createBuffer();
   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,b);
@@ -634,6 +635,45 @@ export function mountPond(canvas,choices,reduce,lost){
   return {vao,b,count:a.length/15,s:i===0||choices.has(i)?1:0};
  });
  let rotation=-.71,elevation=.29,alive=true,moving=null,frame=0,last=-1,clock=0;
+ const interactive=typeof onLimb==='function';
+ let picker=null,pose=null;
+ function drawPart(g,i,s){
+  if(s<=0)return;
+  face.set('part',i);face.set('size',s*s*(3-2*s));
+  gl.bindVertexArray(g.vao);gl.drawArrays(gl.TRIANGLES,0,g.count)
+ }
+ // Reproject only the tapped pixel of the last displayed frame. The body
+ // writes ID 0 with normal depth testing, so it hides far-side limbs.
+ function hit({x,y,pose,sizes}){
+  const {w,h,angle,tilt,t}=pose;
+  const px=Math.floor(x*w),py=h-1-Math.floor(y*h);
+  if(px<0||py<0||px>=w||py>=h||!alive)return 0;
+  const fb=gl.FRAMEBUFFER,rb=gl.RENDERBUFFER;
+  try{
+   if(!picker){
+    picker={fbo:gl.createFramebuffer(),color:gl.createRenderbuffer(),depth:gl.createRenderbuffer(),pixel:new Uint8Array(4)};
+    if(!picker.fbo||!picker.color||!picker.depth)return 0;
+    gl.bindFramebuffer(fb,picker.fbo);
+    for(const [buffer,format,attachment] of [[picker.color,gl.RGBA8,gl.COLOR_ATTACHMENT0],[picker.depth,gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){
+     gl.bindRenderbuffer(rb,buffer);gl.renderbufferStorage(rb,format,1,1);
+     gl.framebufferRenderbuffer(fb,attachment,rb,buffer)
+    }
+    picker.ready=gl.checkFramebufferStatus(fb)===gl.FRAMEBUFFER_COMPLETE;
+   }
+   if(!picker.ready)return 0;
+   gl.bindFramebuffer(fb,picker.fbo);gl.viewport(-px,-py,w,h);
+   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.useProgram(face.pr);
+   face.set('t',t);face.set('aspect',w/h);face.set('angle',angle);face.set('tilt',tilt);face.set('picking',1);
+   groups.forEach((g,i)=>drawPart(g,i,sizes[i]));
+   picker.pixel.fill(0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,picker.pixel);
+   return Math.round(picker.pixel[0]/32)
+  }finally{
+   gl.useProgram(face.pr);face.set('picking',0);
+   gl.bindRenderbuffer(rb,null);gl.bindFramebuffer(fb,null);
+   gl.viewport(0,0,canvas.width,canvas.height)
+  }
+ }
  function draw(ms){
   frame=0;
   if(!alive||document.hidden)return;
@@ -659,20 +699,40 @@ export function mountPond(canvas,choices,reduce,lost){
    groups.forEach((g,i)=>{
     const target=Number(i===0||choices.has(i));
     g.s=reduce.matches?target:Math.max(0,Math.min(1,g.s+(target?1:-1)*dt*3.8));
-    if(g.s<=0)return;
-    p.set('part',i);p.set('size',g.s*g.s*(3-2*g.s));
-    gl.bindVertexArray(g.vao);gl.drawArrays(gl.TRIANGLES,0,g.count)
+    drawPart(g,i,g.s)
    });
   }
+  if(interactive)pose={w,h,angle,tilt:elevation,t:clock};
   if(!reduce.matches)queue()
  }
  function queue(){if(!frame&&alive)frame=requestAnimationFrame(draw)}
  const clamp=n=>Math.max(-.38,Math.min(1.25,n));
  const reset=()=>{rotation=-.71;elevation=.29;queue()};
  const handlers={
-  pointerdown(e){if(!e.isPrimary||e.button!==0)return;canvas.setPointerCapture(e.pointerId);moving=[e.clientX,e.clientY,rotation,elevation]},
-  pointermove(e){if(e.isPrimary&&moving){rotation=moving[2]-(e.clientX-moving[0])*.012;elevation=clamp(moving[3]+(e.clientY-moving[1])*.009);queue()}},
-  lostpointercapture(){moving=null},
+  pointerdown(e){
+   if(!e.isPrimary||e.button!==0){if(moving)moving.tap=null;return}
+   canvas.setPointerCapture(e.pointerId);
+   moving={id:e.pointerId,x:e.clientX,y:e.clientY,rotation,elevation,start:e.timeStamp,slop:e.pointerType==='touch'?10:5};
+   if(interactive&&pose){
+    const r=canvas.getBoundingClientRect();
+    if(r.width&&r.height)moving.tap={pose,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,sizes:groups.map(g=>g.s)}
+   }
+  },
+  pointermove(e){
+   if(!moving||e.pointerId!==moving.id)return;
+   const dx=e.clientX-moving.x,dy=e.clientY-moving.y;
+   if(moving.tap&&Math.hypot(dx,dy)<moving.slop)return;
+   moving.tap=null;rotation=moving.rotation-dx*.012;elevation=clamp(moving.elevation+dy*.009);queue()
+  },
+  pointerup(e){
+   if(!moving||e.pointerId!==moving.id)return;
+   const prev=moving;moving=null;
+   if(!prev.tap||e.timeStamp-prev.start>500||Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>=prev.slop)return;
+   const i=hit(prev.tap);
+   if(i>0&&i<groups.length&&choices.has(i))onLimb(i)
+  },
+  pointercancel(e){if(moving?.id===e.pointerId)moving=null},
+  lostpointercapture(e){if(moving?.id===e.pointerId)moving=null},
   keydown(e){
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home'].includes(e.key))return;
    e.preventDefault();e.stopPropagation();
@@ -691,6 +751,7 @@ export function mountPond(canvas,choices,reduce,lost){
    for(const g of groups){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.b)}
    gl.deleteVertexArray(plants);gl.deleteBuffer(bank);gl.deleteProgram(garden.pr);
    gl.deleteProgram(face.pr);gl.deleteProgram(bg.pr);
+   if(picker){gl.deleteFramebuffer(picker.fbo);gl.deleteRenderbuffer(picker.color);gl.deleteRenderbuffer(picker.depth)}
    gl.getExtension('WEBGL_lose_context')?.loseContext()
  }};
 }
