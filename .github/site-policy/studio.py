@@ -30,6 +30,13 @@ def _policy(value, home):
         "object-src": {"'none'"}, "base-uri": {"'none'"},
         "form-action": {"'none'"}, "frame-src": {"'none'"},
     }
+    # Optional GA4 profile. No other external script or collection hosts.
+    if "https://www.googletagmanager.com" in directives.get("script-src", set()):
+        expected["script-src"].add("https://www.googletagmanager.com")
+        expected["connect-src"].update({
+            "https://www.google-analytics.com", "https://*.google-analytics.com",
+            "https://*.analytics.google.com", "https://www.googletagmanager.com",
+        })
     style = directives.pop("style-src", set())
     permitted = style in ({"'self'"}, {"'self'", "'unsafe-inline'"})
     for key, upper in (("img-src", {"'self'", "data:", "blob:"}),
