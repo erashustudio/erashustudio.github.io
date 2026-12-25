@@ -125,7 +125,11 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
 }
 // The hardware scene is independent from the games and their silent films.
 // A direct project visit does not need to download, compile or mount it.
-let loadingDock;
+let loadingDock,sceneLibrary;
+function loadSceneLibrary(){
+ return window.ErashuScene?Promise.resolve(window.ErashuScene):
+  sceneLibrary||=(import('./viewer.js?v=studio17').then(()=>window.ErashuScene))
+}
 function startDock(){
  if(!loadingDock)loadingDock=loadDock();
  return loadingDock
@@ -133,7 +137,7 @@ function startDock(){
 async function loadDock(){
  product.setAttribute('aria-busy','true');
  try{
-  if(!window.ErashuScene)await import('./viewer.js?v=studio17');
+  await loadSceneLibrary();
   mountDock();
   if(detail.open||brief.open)scene?.pause(true)
  }catch(e){
@@ -200,7 +204,8 @@ let allow=!motion.matches&&!saving();
 function previewLabel(){
  const label=allow?tr('Önizlemeleri duraklat','Pause previews'):tr('Önizlemeleri oynat','Play previews');
  previews.setAttribute('aria-pressed',String(allow));
- previews.setAttribute('aria-label',label);previews.title=label;
+ // A toggle keeps a stable spoken name; aria-pressed conveys its state.
+ previews.title=label;
 }
 function previewVisibility(){
  previews.hidden=!clips.some(v=>!v.closest('.project').hidden);
@@ -609,11 +614,21 @@ $('#copy').onclick=async()=>{
 // no page-level wheel handler, synthetic scroll position, or input lock.
 const reel=$('.orbit-reel'),studioPic=$('.studio-pic'),keysCanvas=$('#switches'),gallery=$('.gallery');
 const clip01=n=>Math.min(1,Math.max(0,n));
-let switches,failed=false,layout=0,before=-1;
+let switches,failed=false,switchesLoading=false,layout=0,before=-1;
+// Keep deep section links and game dialogs lightweight. Return to the hero
+// to create the equipment context; the studio illustration loads separately.
+let dockDeferred=detail.open||['#projeler','#studyo','#iletisim'].includes(location.hash);
+let dockCanStart=!dockDeferred||document.readyState==='complete';
+function tryDeferredDock(){
+ if(!dockDeferred||!dockCanStart||detail.open||brief.open||viewer.open)return;
+ const r=product.getBoundingClientRect();
+ if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight)return;
+ dockDeferred=false;startDock()
+}
 const set=(node,k,v)=>node.style.setProperty(k,String(v));
 function paintLayout(){
  layout=0;
- scrollState();visibleByRect();
+ scrollState();visibleByRect();tryDeferredDock();
  const top=reel.getBoundingClientRect(),stage=hero.getBoundingClientRect();
  const album=gallery.getBoundingClientRect(),bank=studioPic.getBoundingClientRect();
  const still=motion.matches, height=innerHeight;
@@ -629,7 +644,14 @@ function paintLayout(){
  const eased=1-opening;
  if(Number.isFinite(eased))set(gallery,'--unfold',(eased*eased).toFixed(4));
  const enters=bank.top<=height+160&&bank.bottom>=-160;
- if(!still&&enters&&!failed&&scene&&!detail.open&&!brief.open&&!viewer.open){
+ if(!still&&enters&&!failed&&(!dockDeferred||dockCanStart)&&!detail.open&&!brief.open&&!viewer.open){
+   if(!window.ErashuScene){
+     if(!switchesLoading){
+       switchesLoading=true;
+       loadSceneLibrary().then(()=>queueLayout(),()=>{failed=true});
+     }
+     return
+   }
    const f=clip01((height-bank.top)/(height+bank.height));
    if(!switches){
      try{switches=window.ErashuScene.makeSwitches(keysCanvas)}catch{failed=true}
@@ -661,14 +683,22 @@ keysCanvas.addEventListener('webglcontextrestored',queueLayout);
 addEventListener('scroll',queueLayout,{passive:true});
 addEventListener('resize',resizePage);
 addEventListener('pageshow',resizePage);
-if(!detail.open)startDock();
+if(!dockDeferred)startDock();
 else{
- const resumeDock=()=>{
-  if(detail.open)return;
-  detail.removeEventListener('close',resumeDock);
-  startDock();resizePage()
- };
- detail.addEventListener('close',resumeDock)
+ // Wait for native fragment scrolling before checking the viewport.
+ const permitDock=()=>{dockCanStart=true;queueLayout()};
+ if(document.readyState!=='complete')addEventListener('load',permitDock,{once:true});
+ for(const panel of [detail,brief,viewer])panel.addEventListener('close',permitDock);
+ addEventListener('hashchange',()=>{
+   if(!location.hash||location.hash==='#ana-sayfa')dockCanStart=true;
+   queueLayout()
+ });
+ // Keyboard focus and pointer activity are explicit intent to use hardware.
+ for(const node of [product,$('.inspect'),$('.inline-tools')]){
+   for(const event of ['pointerdown','focusin'])node?.addEventListener(event,()=>{
+     dockCanStart=true;tryDeferredDock()
+   })
+ }
 }
 resizePage()
 
