@@ -1,8 +1,14 @@
 'use strict';
+// Backward compatibility for shared links. Do not forward query text to the new page.
+const requestedLocale=new URLSearchParams(location.search).get('lang');
+if(requestedLocale==='en'||requestedLocale==='tr'){
+ location.replace((requestedLocale==='en'?'/en.html':'/')+location.hash);
+}else{
 const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.from(root.querySelectorAll(s));
 const header=$('header'), hero=$('.hero'), product=$('.product'), viewer=$('#viewer'), detail=$('#detail'), brief=$('#brief');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let english=new URLSearchParams(location.search).get('lang')==='en', scene;
+const english=document.documentElement.lang==='en';
+let scene;
 const tr=(a,b)=>english?b:a;
 function translate(root){
   for(const el of $$('[data-en]',root)){
@@ -16,46 +22,38 @@ function translate(root){
     if(el.matches('.view-controls button, .choices button, .close, #copy, #home-reset'))el.title=value;
   }
 }
-function language(){
-  const description=$('meta[name=description]');
-  if(!description.dataset.tr)description.dataset.tr=description.content;
-  description.content=tr(description.dataset.tr,'Erashu Studio is an independent game and software studio based in Türkiye. Explore the interactive 3D scenes and watch gameplay from Parazit Yeni, Aether Leap and Aks a Lot.');
-  document.documentElement.lang=tr('tr','en');
-  document.title=tr('Erashu Studio — Oyun ve Yazılım Stüdyosu','Erashu Studio — Game & Software Studio');
-  $('#lang span').textContent=tr('TR','EN');
-  $('#lang').title=tr('English','Türkçe');
-  $('#lang').setAttribute('aria-label',tr('Switch to English','Türkçeye geç'));
-  translate(document);
-  $('#feedback').textContent='';
-  scene?.sync();
-}
-$('#lang').onclick=()=>{english=!english;language();previewLabel();
-  try{
-    const url=new URL(location.href);
-    if(english)url.searchParams.set('lang','en');else url.searchParams.delete('lang');
-    history.replaceState(history.state,'',url)
-  }catch{}};
-language();
+// Each language owns its URL and metadata. Keep a section link when switching.
+const localeLink=$('#lang'),otherHome=localeLink.getAttribute('href');
+function keepSection(){localeLink.href=otherHome+location.hash}
+addEventListener('hashchange',keepSection);
+keepSection();
+localeLink.addEventListener('click',keepSection);
+translate(document);
+// On narrow screens the revealed links follow their trigger in the Tab order.
+const nav=$('#nav'),toggleMenu=$('#mobile'),compact=matchMedia('(max-width:900px)');
 function menu(open){
-  header.classList.toggle('menu-open',open);
-  $('#mobile').setAttribute('aria-expanded',String(open));
+ header.classList.toggle('menu-open',open);
+ toggleMenu.setAttribute('aria-expanded',String(open));
+ if(open)nav.scrollTop=0
 }
-// Keep the disclosure immediately before its links in mobile tab order.
-const compactHeader=matchMedia('(max-width:900px)');
-function placeNavigation(){
- const nav=$('#nav'),tools=$('.tools',header);
+function placeNav(){
  menu(false);
- if(compactHeader.matches)tools.after(nav);
- else tools.before(nav)
+ if(compact.matches)header.append(nav);
+ else header.insertBefore(nav,$('.tools',header))
 }
-placeNavigation();
-compactHeader.addEventListener('change',placeNavigation);
-$('#mobile').onclick=()=>menu(!header.classList.contains('menu-open'));
+placeNav();
+compact.addEventListener?.('change',placeNav);
+toggleMenu.onclick=()=>menu(!header.classList.contains('menu-open'));
 document.addEventListener('click',e=>{if(!e.target.closest('#mobile, #lang'))menu(false)});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&header.classList.contains('menu-open')){menu(false);$('#mobile').focus()}
+ if(e.key==='Escape'&&header.classList.contains('menu-open')){
+  e.preventDefault();menu(false);toggleMenu.focus({preventScroll:true})
+ }
 });
-header.addEventListener('focusout',e=>{if(!header.contains(e.relatedTarget))menu(false)});
+document.addEventListener('focusin',e=>{
+ if(header.classList.contains('menu-open')&&!header.contains(e.target))menu(false)
+});
+
 const sections=$$('main>section');
 function scrollState(){
   header.classList.toggle('stuck',scrollY>34);
@@ -125,6 +123,7 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
     $('span',b).textContent=text
  }
 }
+function startDock(){
 try{
  scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName});
  scene.select('dock');
@@ -146,6 +145,7 @@ try{
  $('.poster').alt=tr('Erashu şarj istasyonu','Erashu charging station');$('.charge').hidden=true;
 }
 
+}
 for(const btn of $$('[data-close]'))btn.onclick=()=>btn.closest('dialog').close();
 for(const d of [brief,detail]){
  d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
@@ -394,6 +394,7 @@ function buildGame(panel,id){
  const fail=()=>{
    if(dead||failed)return;
    failed=true;
+   const refocus=!panel.hidden&&panel.contains?.(document.activeElement);
    expandScene(false,false);
    expand.disabled=true;
    wait.hidden=false;canvas.hidden=true;$('.pool-label',panel).hidden=true;
@@ -405,22 +406,24 @@ function buildGame(panel,id){
      retry.textContent=tr('3D’yi dene','Retry 3D');
      retry.onclick=()=>openWork(id,true,true);
      $('.pool-actions',panel).append(retry);
+     if(refocus)retry.focus()
    }else{
      for(const b of $$('button',panel))b.disabled=b!==reset;
      $('span',reset).textContent=tr('Yeniden dene','Retry');
-     reset.onclick=()=>openWork(id,true,true)
+     reset.onclick=()=>openWork(id,true,true);
+     if(refocus)reset.focus()
    }
  };
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio14').then(m=>m.mountPond),
-   aether:()=>import('./leap.js?v=studio14').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio14').then(m=>m.mountHosts)
+   jam:()=>import('./pond.js?v=studio16').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio16').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio16').then(m=>m.mountHosts)
  };
  const attempt=failedModules.get(id)||0;
  const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];
- const module=attempt?import('./'+file+'.js?v=studio14&retry='+attempt).then(m=>m[entry]):load[id]();
+ const module=attempt?import('./'+file+'.js?v=studio16&retry='+attempt).then(m=>m[entry]):load[id]();
  module.catch(()=>failedModules.set(id,attempt+1));
  module.then(mount=>{
    if(dead)return;
@@ -450,7 +453,7 @@ function filmTools(id,v){
  let timer;
  copy.title=copy.getAttribute('aria-label');
  copy.onclick=async()=>{
-   const url=location.href.split(/[?#]/)[0]+tr('','?lang=en')+'#work-'+id+(in3d?'-3d':'');
+   const url=in3d?location.origin+tr('/','/en.html')+'#work-'+id+'-3d':$('.project-open[data-project="'+id+'"]').href;
    let done=false;
    try{await navigator.clipboard.writeText(url);done=true}catch{}
    if(!copy.isConnected)return;
@@ -473,7 +476,8 @@ function filmTools(id,v){
      if(!experience)experience=buildGame(panel,id);
      else experience.pause(false);
      const canvas=$('canvas',panel);
-     (canvas.hidden?$('.renew',panel):canvas).focus({preventScroll:true})
+     if(canvas.hidden)($('.retry-gl',panel)||$('.renew',panel)).focus();
+     else canvas.focus({preventScroll:true})
    }else{
      experience?.pause(true);
      if(v.ended)v.currentTime=0;
@@ -494,6 +498,7 @@ function openWork(id,fromUrl=false,direct=false){
  translate(detail);
  const v=$('video',detail);
  rail.hidden=!v;
+ if(!v)document.title=$('h2',detail).textContent+' — Erashu Studio';
  if(v){
    detail.classList.add('game-screen');
    $('#film-prev b').textContent=filmNames.get(neighbor(-1));
@@ -503,6 +508,7 @@ function openWork(id,fromUrl=false,direct=false){
  }
  scene?.pause(true);
  if(!detail.open)detail.showModal();
+ else if(!direct&&!detail.contains?.(document.activeElement))$('.close',detail).focus({preventScroll:true});
  detail.scrollTop=0;
  syncClips();
  if(v)swapMode(direct,false);
@@ -514,7 +520,11 @@ function openWork(id,fromUrl=false,direct=false){
    }catch{}
  }
 }
-for(const b of $$('.project-open'))b.onclick=()=>openWork(b.dataset.project);
+for(const b of $$('.project-open'))b.onclick=e=>{
+ if(e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;
+ e.preventDefault();
+ openWork(b.dataset.project)
+};
 for(const b of $$('[data-try]'))b.onclick=()=>openWork(b.dataset.try,false,true);
 $('#film-prev').onclick=()=>openWork(neighbor(-1),false,in3d);
 $('#film-next').onclick=()=>openWork(neighbor(1),false,in3d);
@@ -548,13 +558,7 @@ detail.addEventListener('close',()=>{
  }
  scene?.pause(false);syncClips()
 });
-addEventListener('popstate',()=>{
-   const next=new URLSearchParams(location.search).get('lang')==='en';
-   if(english===next)return;
-   english=next;language();previewLabel();
-   if(detail.open&&location.hash==='#work-'+showing+(in3d?'-3d':''))openWork(showing,true,in3d)
- });
- addEventListener('hashchange',followWork);
+addEventListener('hashchange',followWork);
 if(location.hash.startsWith('#work-'))followWork();
 
 for(const button of $$('.start'))button.onclick=()=>{
@@ -614,7 +618,7 @@ function paintLayout(){
 }
 function queueLayout(){if(!layout)layout=requestAnimationFrame(paintLayout)}
 function resizePage(){
- const fit=!!scene&&!motion.matches&&hero.clientHeight<=innerHeight+5;
+ const fit=scene!==null&&!motion.matches&&hero.clientHeight<=innerHeight+5;
  reel.classList.toggle('has-pass',fit);
  before=-1;queueLayout()
 }
@@ -632,4 +636,15 @@ keysCanvas.addEventListener('webglcontextrestored',queueLayout);
 addEventListener('scroll',queueLayout,{passive:true});
 addEventListener('resize',resizePage);
 addEventListener('pageshow',resizePage);
+if(!detail.open)startDock();
+else{
+ const resumeDock=()=>{
+  if(detail.open)return;
+  detail.removeEventListener('close',resumeDock);
+  startDock();resizePage()
+ };
+ detail.addEventListener('close',resumeDock)
+}
 resizePage()
+
+}

@@ -676,7 +676,7 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
  }
  function draw(ms){
   frame=0;
-  if(!alive||document.hidden)return;
+  if(!alive||paused||document.hidden)return;
   const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
   if(ms-last<30&&!reduce.matches){queue();return}
   const dt=last<0?.016:Math.min(.08,(ms-last)/1000);last=ms;
@@ -709,12 +709,24 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   if(interactive)pose={w,h,angle,tilt:elevation,t:clock};
   if(!reduce.matches)queue()
  }
- function queue(){if(!frame&&alive)frame=requestAnimationFrame(draw)}
+ let paused=false;
+ function visibility(){
+  last=-1;moving=null;
+  if(paused||document.hidden){cancelAnimationFrame(frame);frame=0}
+  else queue()
+ }
+ function pause(stop){
+  if(!alive||paused===!!stop)return;
+  paused=!!stop;visibility()
+ }
+ function queue(){if(!frame&&alive&&!paused&&!document.hidden)frame=requestAnimationFrame(draw)}
  const clamp=n=>Math.max(-.38,Math.min(1.25,n));
- const reset=()=>{rotation=-.71;elevation=.29;queue()};
+ const reset=()=>{moving=null;rotation=-.71;elevation=.29;queue()};
  const handlers={
   pointerdown(e){
-   if(!e.isPrimary||e.button!==0){if(moving)moving.tap=null;return}
+   if(!alive||paused||document.hidden)return;
+   if(moving){moving=null;return}
+   if(!e.isPrimary||e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
    moving={id:e.pointerId,x:e.clientX,y:e.clientY,rotation,elevation,start:e.timeStamp,slop:e.pointerType==='touch'?10:5};
    if(interactive&&pose){
@@ -731,27 +743,27 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   pointerup(e){
    if(!moving||e.pointerId!==moving.id)return;
    const prev=moving;moving=null;
-   if(!prev.tap||e.timeStamp-prev.start>500||Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>=prev.slop)return;
+   if(!alive||paused||document.hidden||!prev.tap||e.timeStamp-prev.start>500||Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>=prev.slop)return;
    const i=hit(prev.tap);
    if(i>0&&i<groups.length&&choices.has(i))onLimb(i)
   },
   pointercancel(e){if(moving?.id===e.pointerId)moving=null},
   lostpointercapture(e){if(moving?.id===e.pointerId)moving=null},
   keydown(e){
-   if(e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
+   if(!alive||paused||document.hidden||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home'].includes(e.key))return;
-   e.preventDefault();e.stopPropagation();
+   e.preventDefault();e.stopPropagation();moving=null;
    if(e.key==='Home')reset();
    else if(e.key==='ArrowLeft'||e.key==='ArrowRight')rotation+=e.key==='ArrowRight'?-.24:.24;
    else elevation=clamp(elevation+(e.key==='ArrowUp'?.16:-.16));queue()
   },webglcontextlost(){if(alive){alive=false;cancelAnimationFrame(frame);lost()}}
  };
  for(const [k,fn] of Object.entries(handlers))canvas.addEventListener(k,fn);
- const resize=new ResizeObserver(queue);resize.observe(canvas);
- document.addEventListener('visibilitychange',queue);reduce.addEventListener?.('change',queue);queue();
- return {queue,reset,dispose(){
+ const resize=new ResizeObserver(()=>{moving=null;queue()});resize.observe(canvas);
+ document.addEventListener('visibilitychange',visibility);reduce.addEventListener?.('change',queue);queue();
+ return {queue,reset,pause,dispose(){
    alive=false;cancelAnimationFrame(frame);resize.disconnect();
-   document.removeEventListener('visibilitychange',queue);reduce.removeEventListener?.('change',queue);
+   document.removeEventListener('visibilitychange',visibility);reduce.removeEventListener?.('change',queue);
    for(const [k,fn] of Object.entries(handlers))canvas.removeEventListener(k,fn);
    for(const g of groups){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.b)}
    gl.deleteVertexArray(plants);gl.deleteBuffer(bank);gl.deleteProgram(garden.pr);

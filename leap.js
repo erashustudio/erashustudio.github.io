@@ -321,7 +321,7 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
  const view=renderer(gl);
  let rings,attempts,phase,power,elapsed,range,success,rollBase,source,burst,impact;
  let frame=0,last=-1,tm=0,active=true,disposed=false,paused=false;
- let pressedAt=null;
+ let pressedAt=null,replay=null;
  const duration=.94;
  const cfg=()=>routes[min(rings,total-1)];
  const good=()=>abs(power-cfg().target)<=cfg().tolerance;
@@ -336,12 +336,17 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
   rings=completed;attempts=count;power=elapsed=rollBase=0;range=1;success=false;
   // Reconstruct the ball's resting orientation without replaying a jump.
   for(let i=0;i<rings;i++)rollBase+=routes[i].length/R;
-  last=-1;impact=pressedAt=burst=source=null;phase=rings===total?'won':'ready';report();queue();
+  last=-1;impact=pressedAt=burst=source=replay=null;phase=rings===total?'won':'ready';report();queue();
  }
  function reset(){start(0,0)}
- function arm(id,stamp){
+ // A canceled tap or interrupted Space press must not erase a completed run.
+ function arm(id,event){
   if(!active||paused||document.hidden)return;
-  if(phase==='won'){reset();return}
+  const stamp=event.timeStamp;
+  if(phase==='won'){
+   replay={id,stamp,x:event.clientX,y:event.clientY,slop:event.pointerType==='touch'?10:5};
+   return
+  }
   if(phase!=='ready')return;
   // DOM events and rAF share the document clock, except on older browsers
   // reporting epoch milliseconds. Ignore any idle time before the press.
@@ -349,7 +354,19 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
   last=-1;
   source=id;phase='charging';power=elapsed=0;report();queue();
  }
+ function checkTravel(e){
+  if(replay&&replay.id===e.pointerId&&Math.hypot(e.clientX-replay.x,e.clientY-replay.y)>=replay.slop)replay=null
+ }
+ function release(id,e){
+  if(phase!=='won'){fire(id,e.timeStamp);return}
+  if(!replay||id!==replay.id)return;
+  checkTravel(e);
+  if(!replay)return;
+  const held=e.timeStamp-replay.stamp;replay=null;
+  if(active&&!paused&&!document.hidden&&(id==='key'||!(held>500)))reset()
+ }
  function cancel(id=source){
+  if(id===null||id===replay?.id)replay=null;
   if(!active||phase!=='charging'||id!==source)return;
   phase='ready';pressedAt=source=null;power=elapsed=0;report();queue()
  }
@@ -503,15 +520,16 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
  const shortcut=e=>e.metaKey||e.ctrlKey||e.altKey;
  const on={
    pointerdown(e){
+     if(replay){replay=null;return}
      if(!active||paused||document.hidden||!e.isPrimary||e.button!==0||!['won','ready'].includes(phase))return;
-     e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId,e.timeStamp)
+     e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId,e)
    },
-   pointerup:e=>fire(e.pointerId,e.timeStamp),pointercancel:e=>cancel(e.pointerId),lostpointercapture:e=>cancel(e.pointerId),
-   keydown(e){if(space(e)&&!shortcut(e)){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key',e.timeStamp)}},
+   pointermove:checkTravel,pointerup:e=>release(e.pointerId,e),pointercancel:e=>cancel(e.pointerId),lostpointercapture:e=>cancel(e.pointerId),
+   keydown(e){if(space(e)&&!shortcut(e)){e.preventDefault();e.stopPropagation();if(!e.repeat)arm('key',e)}},
    keyup(e){
      if(!space(e))return;
      if(shortcut(e)){cancel('key');return}
-     e.preventDefault();e.stopPropagation();fire('key',e.timeStamp)
+     e.preventDefault();e.stopPropagation();release('key',e)
    },
    blur:()=>cancel(),webglcontextlost(){if(active){active=false;cancelAnimationFrame(frame);lost()}}
  };

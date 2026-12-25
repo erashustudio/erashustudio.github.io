@@ -521,7 +521,7 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  picture.src='./wood.webp';
  function render(ms){
   frame=0;
-  if(!alive||document.hidden||!canvas.clientWidth)return;
+  if(!alive||paused||document.hidden||!canvas.clientWidth)return;
   const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
   if(previous>=0&&ms-previous<30&&!reduce.matches){queue();return}
   const dt=previous<0?.016:Math.min(.085,(ms-previous)/1000);previous=ms;
@@ -552,11 +552,23 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   light({...props,px:h});gl.drawArrays(gl.POINTS,0,130);gl.disable(gl.BLEND);
   if(!reduce.matches)queue()
  }
- function queue(){if(!frame&&alive)frame=requestAnimationFrame(render)}
+ let paused=false;
+ function visibility(){
+  previous=-1;drag=null;
+  if(paused||document.hidden){cancelAnimationFrame(frame);frame=0}
+  else queue()
+ }
+ function pause(stop){
+  if(!alive||paused===!!stop)return;
+  paused=!!stop;visibility()
+ }
+ function queue(){if(!frame&&alive&&!paused&&!document.hidden)frame=requestAnimationFrame(render)}
  function orient(){yaw=facing(index);elevation=.17;queue()}
  function notify(){emit({index,visited:visits.slice()})}
  function select(i){
-  if(!alive||!validHost(i)||i===index)return;
+  if(!alive||!validHost(i))return;
+  drag=null;
+  if(i===index)return;
   if(phase>=.5)source=index;
   index=i;phase=source===index?1:0;
   if(!visits.includes(i))visits.push(i);
@@ -564,32 +576,35 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  }
  function reset(){
   if(!alive)return;
-  index=source=0;visits=[0];phase=1;orient();notify()
+  drag=null;index=source=0;visits=[0];phase=1;orient();notify()
  }
  const clamp=a=>Math.max(-.024,Math.min(.65,a));
  const handlers={
   pointerdown(e){
+   if(!alive||paused||document.hidden)return;
+   if(drag){drag=null;return}
    if(!e.isPrimary||e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
-   drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle:yaw,tilt:elevation,moved:false}
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle:yaw,tilt:elevation,moved:false,start:e.timeStamp,slop:e.pointerType==='touch'?10:5}
   },
   pointermove(e){
    if(!drag||drag.id!==e.pointerId)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   if(Math.hypot(dx,dy)>5)drag.moved=true;
+   if(Math.hypot(dx,dy)>=drag.slop)drag.moved=true;
    if(!drag.moved)return;
    yaw=drag.angle+dx*.011;elevation=clamp(drag.tilt+dy*.006);queue()
   },
   pointerup(e){
    if(!drag||drag.id!==e.pointerId)return;
-   if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)select((index+1)%3);
-   drag=null
+   const prev=drag;drag=null;
+   if(!alive||paused||document.hidden||prev.moved||e.timeStamp-prev.start>500)return;
+   if(Math.hypot(e.clientX-prev.x,e.clientY-prev.y)<prev.slop)select((index+1)%3)
   },
-  lostpointercapture(){drag=null},pointercancel(){drag=null},
+  lostpointercapture(e){if(drag?.id===e.pointerId)drag=null},pointercancel(e){if(drag?.id===e.pointerId)drag=null},
   keydown(e){
-   if(e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
+   if(!alive||paused||document.hidden||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home',' ','Enter'].includes(e.key))return;
-   e.preventDefault();e.stopPropagation();
+   e.preventDefault();e.stopPropagation();drag=null;
    if(e.key==='Home')orient();
    else if(e.key===' '||e.key==='Enter'){if(!e.repeat)select((index+1)%3)}
    else if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=e.key==='ArrowRight'?.26:-.26;
@@ -598,14 +613,14 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   },
   webglcontextlost(){if(alive){dispose();lost()}}
  };
- const resize=new ResizeObserver(queue);resize.observe(canvas);
+ const resize=new ResizeObserver(()=>{drag=null;queue()});resize.observe(canvas);
  for(const name in handlers)canvas.addEventListener(name,handlers[name]);
- document.addEventListener('visibilitychange',queue);
+ document.addEventListener('visibilitychange',visibility);
  reduce.addEventListener?.('change',queue);
  function dispose(){
   if(!alive)return;alive=false;
   cancelAnimationFrame(frame);resize.disconnect();picture.onload=null;
-  document.removeEventListener('visibilitychange',queue);
+  document.removeEventListener('visibilitychange',visibility);
   reduce.removeEventListener?.('change',queue);
   for(const k in handlers)canvas.removeEventListener(k,handlers[k]);
   for(const g of geometries){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.buf)}
@@ -613,6 +628,6 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   gl.deleteFramebuffer(pass);gl.deleteTexture(shadow);gl.deleteTexture(forest);
   gl.getExtension('WEBGL_lose_context')?.loseContext()
  }
- notify();queue();return {select,reset,dispose}
+ notify();queue();return {select,reset,pause,dispose}
 }
 
