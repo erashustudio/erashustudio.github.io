@@ -239,7 +239,25 @@ let showing='',experience=null,in3d=false,swapMode=null;
 // credentials persist between visits, and a jump never resumes mid-flight.
 const progressByGame=new Map(),failedModules=new Map();
 let suspendedVideo=null;
+let expanded=false;
+function expandScene(open,focus=true){
+ if(expanded===open)return;
+ const button=$('.expand-scene',detail);
+ if(open&&(!in3d||!button||button.disabled))return;
+ expanded=open;
+ detail.classList.toggle('scene-focus',open);
+ detail.scrollTop=0;
+ if(button){
+   button.setAttribute('aria-label',open?tr('Sahneyi küçült','Collapse scene'):tr('Sahneyi büyüt','Expand scene'));
+   button.title=button.getAttribute('aria-label')+(open?' (Esc)':' (F)');
+   if(focus)$('canvas',detail).focus({preventScroll:true})
+ }
+}
+detail.addEventListener('cancel',e=>{
+ if(expanded){e.preventDefault();expandScene(false)}
+});
 function releaseGame(){
+ expandScene(false,false);
  const previous=experience;experience=swapMode=null;in3d=false;
  suspendedVideo=null;
  previous?.dispose();
@@ -357,11 +375,17 @@ function bindLimbs(panel){
 }
 function buildGame(panel,id){
  const canvas=$('canvas',panel),wait=$('.pond-wait',panel),reset=$('.renew',panel);
+ const expand=$('.expand-scene',panel);
+ expand.disabled=true;
+ expand.title=expand.getAttribute('aria-label')+' (F)';
+ expand.onclick=()=>expandScene(!expanded);
  const ui=({jam:bindLimbs,parazit:bindHosts,aether:bindLeap})[id](panel);
  let dead=false,view=null,failed=false;
  const fail=()=>{
    if(dead||failed)return;
    failed=true;
+   expandScene(false,false);
+   expand.disabled=true;
    wait.hidden=false;canvas.hidden=true;$('.pool-label',panel).hidden=true;
    panel.classList.add('unavailable');
    wait.textContent=id==='jam'?tr('3D görüntülenemiyor. Uzuvların etkisini karşılaştırabilirsin.','3D unavailable. You can still compare limb bonuses.'):tr('3D sahne açılamadı. Filmi izleyebilir veya yeniden deneyebilirsin.','Unable to load 3D. Try again or watch the film.');
@@ -380,19 +404,19 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio13').then(m=>m.mountPond),
-   aether:()=>import('./leap.js?v=studio13').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio13').then(m=>m.mountHosts)
+   jam:()=>import('./pond.js?v=studio14').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio14').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio14').then(m=>m.mountHosts)
  };
  const attempt=failedModules.get(id)||0;
  const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];
- const module=attempt?import('./'+file+'.js?v=studio13&retry='+attempt).then(m=>m[entry]):load[id]();
+ const module=attempt?import('./'+file+'.js?v=studio14&retry='+attempt).then(m=>m[entry]):load[id]();
  module.catch(()=>failedModules.set(id,attempt+1));
  module.then(mount=>{
    if(dead)return;
    view=mount(canvas,ui.display,motion,fail,ui.onLimb,progressByGame.get(id));
    if(failed)return;
-   ui.connect(view);wait.hidden=true;
+   ui.connect(view);wait.hidden=true;expand.disabled=false;
    if(panel.hidden)view.pause?.(true);
  }).catch(e=>{if(!dead){console.warn('3D',e);fail()}});
  return {pause(flag){view?.pause?.(flag)},dispose(){dead=true;view?.dispose()}}
@@ -426,6 +450,7 @@ function filmTools(id,v){
    timer=setTimeout(()=>{note.hidden=true},done?2100:9000)
  };
  swapMode=(open,link)=>{
+   if(!open)expandScene(false,false);
    suspendedVideo=null;
    in3d=open;
    document.title=filmNames.get(id)+(open?' · 3D':tr(' · Tanıtım filmi',' · Trailer'))+' — Erashu Studio';
@@ -484,7 +509,11 @@ for(const b of $$('[data-try]'))b.onclick=()=>openWork(b.dataset.try,false,true)
 $('#film-prev').onclick=()=>openWork(neighbor(-1),false,in3d);
 $('#film-next').onclick=()=>openWork(neighbor(1),false,in3d);
 detail.addEventListener('keydown',ev=>{
- if(ev.defaultPrevented||['VIDEO','CANVAS'].includes(ev.target?.tagName)||rail.hidden||ev.altKey||ev.metaKey||ev.ctrlKey)return;
+ if(ev.defaultPrevented||rail.hidden||ev.altKey||ev.metaKey||ev.ctrlKey)return;
+ if(in3d&&!ev.repeat&&(ev.key==='f'||ev.key==='F')){
+   ev.preventDefault();expandScene(!expanded);return
+ }
+ if(['VIDEO','CANVAS'].includes(ev.target?.tagName)||expanded)return;
  if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){
    ev.preventDefault();openWork(neighbor(ev.key==='ArrowLeft'?-1:1),false,in3d)
  }

@@ -681,9 +681,13 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   if(ms-last<30&&!reduce.matches){queue();return}
   const dt=last<0?.016:Math.min(.08,(ms-last)/1000);last=ms;
   if(!reduce.matches)clock+=dt;
-  const dpr=Math.min(window.devicePixelRatio||1,1.8,1100/r.width);
+  // Keep one scale for drawing and picking, even on tall expanded stages.
+  const dpr=Math.min(window.devicePixelRatio||1,1.8,1100/r.width,1360/r.height,Math.sqrt(860000/(r.width*r.height)));
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
-  if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
+  if(w!==canvas.width||h!==canvas.height){
+   if(moving)moving.tap=null;
+   canvas.width=w;canvas.height=h
+  }
   gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
   const angle=rotation+.095*Math.sin(clock*.61);
   for(const p of [bg,garden,face]){

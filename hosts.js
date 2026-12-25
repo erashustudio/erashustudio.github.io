@@ -530,7 +530,7 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   phase=reduce.matches?1:Math.min(1,phase+dt*1.21);
   const damp=reduce.matches?1:1-Math.exp(-dt*17);
   angle+=(yaw-angle)*damp;tilt+=(elevation-tilt)*damp;
-  const dpr=Math.min(1.8,window.devicePixelRatio||1,1216/r.width);
+  const dpr=Math.min(1.8,window.devicePixelRatio||1,Math.sqrt(1216*900/(r.width*r.height)),1216/r.width,1512/r.height);
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
   if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
   const aspect=w/h,host=phase<.5?source:index;

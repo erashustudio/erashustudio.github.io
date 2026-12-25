@@ -603,7 +603,7 @@ html{scrollbar-gutter:stable}
  #detail.game-screen .film-rail button{font-size:.9rem;gap:9px}
 }
 @media(min-width:701px) and (max-width:990px) and (max-aspect-ratio:9/10){
- #detail.game-screen[open]{width:min(94vw,800px);--canvas-h:min(56vw,42dvh,465px);--pad:26px}
+ #detail.game-screen[open]{width:min(94vw,800px);--canvas-h:min(56vw,42dvh,465px,calc(97dvh - var(--bar) - var(--rail) - 350px));--pad:26px}
  .game-screen .build-side{padding-block:22px 15px}
  .game-screen h3,.game-screen .identity h3{font-size:2rem}
  .game-screen .pool-label .hint-detail{display:block}
@@ -694,6 +694,94 @@ html{scrollbar-gutter:stable}
 .game-screen .video-recovery button{display:flex;align-items:center;gap:8px;min-height:42px;padding:5px 12px;border-bottom:2px solid var(--red);font-size:.92rem;font-weight:620}
 .game-screen .video-recovery .ico{width:1.33em;height:1.33em}
 .game-screen .pool-actions .retry-gl{color:var(--white);font-weight:620;border-bottom:2px solid var(--red)}
+/* The same canvas expands in place so it keeps its camera, animation and focus. */
+.game-screen .expand-scene{
+ position:absolute;right:12px;top:12px;z-index:2;display:grid;place-items:center;
+ width:44px;height:44px;color:white;background:#08080885;border:1px solid #ffffff36;border-radius:50%;
+ transition:background .2s,border-color .2s
+}
+.game-screen .expand-scene:disabled,.game-screen .expand-scene .i-shrink{display:none}
+.game-screen .expand-scene .ico{width:19px;height:19px}
+.game-screen .expand-scene:hover,.game-screen .expand-scene:focus-visible{background:#090909e3;border-color:#fffc}
+@media(max-width:580px),(max-height:480px){
+ .game-screen .expand-scene{right:6px;top:6px;width:39px;height:39px}
+ .game-screen .expand-scene .ico{width:17px;height:17px}
+}
+#detail.game-screen.scene-focus[open]{
+ --safe-x:max(15px,env(safe-area-inset-left),env(safe-area-inset-right));
+ --safe-y:max(10px,env(safe-area-inset-top));
+ width:100%;height:100dvh;max-height:100dvh;inset:0;border:0;border-radius:0;overflow:auto
+}
+#detail.game-screen.scene-focus #detail-body{height:100%}
+#detail.game-screen.scene-focus .titles{
+ position:absolute;inset:var(--safe-y) auto auto var(--safe-x);z-index:2;
+ height:44px;border:0;padding:0;pointer-events:none;text-shadow:0 1px 10px #000a
+}
+#detail.game-screen.scene-focus .titles h2{font-size:clamp(1.13rem,2.3vw,2rem);color:white}
+#detail.game-screen.scene-focus :is(.film-rail,.film-actions,.close,.expand-scene .i-expand,.identity,.visited,.remove-parts,.aim-tip,.build-side h3,.host .i-next,.attempts),
+.scene-focus .jam .part-head,.scene-focus .parazit .part-head{display:none}
+.scene-focus .expand-scene{top:var(--safe-y);right:var(--safe-x);height:44px;width:44px}
+.scene-focus .expand-scene .i-shrink{display:block}
+.game-screen.scene-focus .pond{height:100%;grid-template-columns:100%;grid-template-rows:minmax(160px,1fr) auto}
+.game-screen.scene-focus .pool{min-height:0;height:auto}
+.game-screen.scene-focus .pool:after{background:linear-gradient(#0008,transparent 19%,transparent 83%,#0009)}
+.game-screen.scene-focus .pool-label{bottom:12px;left:var(--safe-x);font-size:.83rem}
+.game-screen.scene-focus .build-side{
+ display:flex;flex-flow:row nowrap;align-self:stretch;align-items:center;justify-content:center;
+ padding:10px var(--safe-x) max(10px,env(safe-area-inset-bottom));gap:clamp(14px,2.6vw,40px);
+ border-top:1px solid var(--hair);max-height:none;overflow:visible
+}
+.game-screen.scene-focus .pool-actions{margin:0;padding:0;gap:18px}
+.scene-focus .pool-actions button{min-height:44px;white-space:nowrap}
+.game-screen.scene-focus .hosts,.game-screen.scene-focus .parts{display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;gap:clamp(12px,2vw,35px);margin:0}
+.game-screen.scene-focus .host,.game-screen.scene-focus .limb{min-height:44px;font-size:clamp(.82rem,1.2vw,1.06rem);gap:8px;white-space:nowrap;position:relative}
+.game-screen.scene-focus .host{padding:0 14px;min-width:max-content;border-bottom:2px solid transparent}
+.scene-focus .host:before{display:none}
+.game-screen.scene-focus .host[aria-pressed=true]{border-color:var(--red);color:var(--white)}
+.scene-focus .rates{display:flex;gap:20px}
+.scene-focus .rates>div{display:flex;flex-flow:column;align-items:start;gap:2px;min-height:0;border:0;font-size:.8rem;font-variant-numeric:tabular-nums}
+.scene-focus .rates i{display:none}
+.scene-focus .rates span{color:#c3bdb7}
+.scene-focus .power{flex:1;max-width:540px;margin:0}
+.scene-focus .power-track{margin:9px 0 4px}
+.scene-focus .run-info{margin:0;min-width:6.2em;font-size:.89rem}
+.scene-focus .aether .part-head{flex-direction:column;align-items:start;gap:4px}
+@media(max-width:1024px){
+ .game-screen.scene-focus .pool-actions .renew{justify-content:center;min-width:42px}
+ .scene-focus .renew span{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ .scene-focus .renew .ico{width:20px;height:20px}
+ .game-screen.scene-focus .build-side{gap:12px}
+ .game-screen.scene-focus .limb{font-size:.81rem;gap:5px}
+ .scene-focus .rates{gap:12px}
+}
+@media(max-width:840px){
+ .game-screen.scene-focus .jam .build-side{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;padding-top:5px}
+ .scene-focus .jam .pool-actions{grid-column:2;grid-row:1 / 3}
+ .scene-focus .jam .rates{justify-content:space-between;border-top:1px solid var(--hair);padding-top:8px}
+ .scene-focus .rates>div{flex-direction:row;align-items:center;gap:6px}
+}
+@media(max-width:610px){
+ .game-screen.scene-focus .hosts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:1}
+ .game-screen.scene-focus .host{padding:0 0 4px;min-width:0;flex-direction:column;font-size:.77rem;white-space:normal;gap:4px;justify-content:center;line-height:1.12}
+ .game-screen.scene-focus .host .ico{width:22px;height:22px}
+ .game-screen.scene-focus .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:0 5px}
+ .game-screen.scene-focus .limb{min-height:37px;white-space:normal;line-height:1.12;font-size:.78rem}
+ .game-screen.scene-focus .limb i{flex-shrink:0}
+ .game-screen.scene-focus .rates{grid-column:1 / 3;grid-row:3}
+ .game-screen.scene-focus .jam .pool-actions{grid-row:1}
+ .game-screen.scene-focus .aether .build-side{display:grid;grid-template-columns:auto 1fr;gap:5px 20px;padding-top:12px}
+ .scene-focus .aether .part-head{font-size:.67rem}
+ .scene-focus .aether .pool-actions{justify-self:end;gap:12px}
+ .scene-focus .aether .assist{font-size:.8rem}
+ .scene-focus .aether .run-info{font-size:.81rem;white-space:nowrap}
+ .scene-focus .bar-label{font-size:.83rem}
+}
+@media(max-height:480px){
+ .game-screen.scene-focus .build-side{padding-block:3px max(4px,env(safe-area-inset-bottom))}
+ .game-screen.scene-focus .pool-label{font-size:.74rem;bottom:7px}
+ .game-screen.scene-focus .pool-label .hint-detail{display:none}
+ .scene-focus .jam .rates{padding-block:4px}
+}
 @media(prefers-reduced-motion:reduce){
  .gallery .game,.gallery .game:nth-child(2){transform:none}
  .game-screen *, .try-game *{transition:none!important}
