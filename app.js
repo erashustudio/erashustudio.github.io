@@ -693,13 +693,13 @@ function showBrief(category){
  scene?.pause(true);brief.showModal();syncClips();brief.scrollTop=0
 }
 for(const button of $$('.start'))button.onclick=()=>showBrief();
-function offerLink(){
- const category=location.hash.match(/^#teklif-(web|mobil)$/)?.[1];
+function contactLink(){
+ const category=location.hash.match(/^#(?:iletisim|teklif)-(web|mobil)$/)?.[1];
  if(!category)return;
  history.replaceState(null,'',location.pathname+'#iletisim');
  $('#iletisim').scrollIntoView({behavior:'instant'});keepSection();showBrief(category)
 }
-addEventListener('hashchange',offerLink);
+addEventListener('hashchange',contactLink);
 const projectName=()=>$('fieldset input:checked + span',form).textContent;
 function draftLink(){
  $('#draft').href='mailto:'+email+'?subject='+encodeURIComponent('Erashu Studio • '+projectName())+'&body='+encodeURIComponent(idea.value.trim())
@@ -718,12 +718,12 @@ form.onsubmit=async e=>{
  if(send.disabled||form.elements._honey.value)return;
  const text=idea.value.trim();
  if(!text){
-   idea.setCustomValidity(tr('Proje fikrini yaz.','Enter a short project description.'));
+   idea.setCustomValidity(tr('Mesajını yaz.','Enter your message.'));
    idea.reportValidity();return
  }
  const project=projectName(), control=new AbortController();
- const body=new URLSearchParams({email:reply.value.trim(),project,message:text,
-   _subject:'Erashu Studio • '+project+' • '+tr('Teklif talebi','Project enquiry'),_template:'table',_honey:''});
+ const body=new URLSearchParams({email:reply.value.trim(),topic:project,message:text,
+   _subject:'Erashu Studio • '+project+' • '+tr('İletişim','Contact'),_template:'table',_honey:''});
  const timeout=setTimeout(()=>control.abort(),18000);
  const fields=[send,reply,idea,...form.elements.type];
  fields.forEach(el=>el.disabled=true);
@@ -737,7 +737,7 @@ form.onsubmit=async e=>{
    const result=await response.json();
    if(!response.ok||!(result.success===true||result.success==='true'))throw Error();
    form.reset();
-   signal(tr('Talebin gönderildi. Yanıtımızı e-postana ileteceğiz.','Request sent. We’ll reply by email.'),'ok')
+   signal(tr('Mesajın gönderildi. Teşekkürler!','Message sent. Thank you!'),'ok')
  }catch{
    draftLink();fallback.hidden=false;
    signal(tr('Gönderimi doğrulayamadık. Mesajını kopyalayıp e-posta veya Instagram ile iletebilirsin.','We couldn’t confirm delivery. Copy your message and send it by email or Instagram.'),'error')
@@ -765,7 +765,7 @@ const clip01=n=>Math.min(1,Math.max(0,n));
 let switches,failed=false,switchesLoading=false,layout=0,before=-1;
 // Keep deep section links and game dialogs lightweight. Return to the hero
 // to create the equipment context; the studio illustration loads separately.
-let dockDeferred=detail.open||['#projeler','#studyo','#iletisim','#film','#teklif-web','#teklif-mobil'].includes(location.hash);
+let dockDeferred=detail.open||['#projeler','#studyo','#iletisim','#film','#iletisim-web','#iletisim-mobil'].includes(location.hash);
 let dockCanStart=!dockDeferred||document.readyState==='complete';
 function tryDeferredDock(){
  if(!dockDeferred||!dockCanStart||detail.open||brief.open||viewer.open||cinema.open)return;
@@ -849,7 +849,7 @@ else{
  }
 }
 resizePage();
-offerLink();
+contactLink();
 visitFilm()
 
 }
