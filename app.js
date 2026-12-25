@@ -67,7 +67,11 @@ function scrollState(){
 scrollState();
 for(let i=0;i<32;i++){
   const e=document.createElement('i');
-  e.style.cssText='left:'+(21+Math.random()*78)+'%;top:'+Math.random()*102+'%;--l:'+(1.3+Math.random()*6)+'px;--d:'+(3.3+Math.random()*6)+'s;--delay:-'+Math.random()*9+'s';
+  e.style.left=(21+Math.random()*78)+'%';
+  e.style.top=Math.random()*102+'%';
+  e.style.setProperty('--l',(1.3+Math.random()*6)+'px');
+  e.style.setProperty('--d',(3.3+Math.random()*6)+'s');
+  e.style.setProperty('--delay',-Math.random()*9+'s');
   $('.embers').append(e);
 }
 let targetX=0,targetY=0,x=0,y=0,tick=0;

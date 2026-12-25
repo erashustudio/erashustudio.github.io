@@ -893,3 +893,4 @@ main .pill.primary:hover,#brief .pill.primary:hover{background:#ff352b}
  .game-screen .limb span{overflow-wrap:anywhere}
  .game-screen .pool-actions{flex-wrap:wrap}
 }
+.studio-icon-defs{position:absolute}

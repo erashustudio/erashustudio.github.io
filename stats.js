@@ -17,11 +17,31 @@
   }
   const open = document.createElement('button');
   open.type = 'button';
-  open.style.cssText = 'font:inherit;color:inherit;background:none;border:none;text-decoration:underline;cursor:pointer;padding:6px';
+  Object.assign(open.style, {
+    font: 'inherit',
+    color: 'inherit',
+    background: 'none',
+    border: 'none',
+    textDecoration: 'underline',
+    cursor: 'pointer',
+    padding: '6px'
+  });
   open.textContent = label;
   (document.querySelector('footer .wrap,footer:not(:has(.wrap))') || document.body).append(open);
   const box = document.createElement('dialog');
-  box.style.cssText = 'position:fixed;inset:0;margin:auto;width:min(410px,92vw);height:fit-content;padding:24px;background:#171527;color:white;border:1px solid #77748a;border-radius:20px;font:16px/1.55 system-ui';
+  Object.assign(box.style, {
+    position: 'fixed',
+    inset: '0',
+    margin: 'auto',
+    width: 'min(410px,92vw)',
+    height: 'fit-content',
+    padding: '24px',
+    background: '#171527',
+    color: 'white',
+    border: '1px solid #77748a',
+    borderRadius: '20px',
+    font: '16px/1.55 system-ui'
+  });
   box.setAttribute('aria-label',label);
   document.body.append(box);
   const status = document.createElement('strong');
@@ -30,7 +50,12 @@
   const link = document.createElement('a');
   link.href = tr ? '/gizlilik.html' : '/privacy.html';
   link.textContent = tr ? 'Gizlilik' : 'Privacy';
-  link.style.cssText = 'display:block;color:#cfc3ff;text-decoration:underline;margin:12px 0';
+  Object.assign(link.style, {
+    display: 'block',
+    color: '#cfc3ff',
+    textDecoration: 'underline',
+    margin: '12px 0'
+  });
   box.append(status, info, link);
   open.onclick = () => {
     status.textContent = 'Google Analytics · ' + (read() ? (tr?'Açık':'On') : (tr?'Kapalı':'Off'));
@@ -40,7 +65,16 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = allow ? (tr?'İzin ver':'Allow') : (tr?'Reddet':'Decline');
-    button.style.cssText = 'width:48%;margin:1%;padding:12px;color:#171527;background:white;border:0;border-radius:10px;cursor:pointer';
+    Object.assign(button.style, {
+      width: '48%',
+      margin: '1%',
+      padding: '12px',
+      color: '#171527',
+      background: 'white',
+      border: '0',
+      borderRadius: '10px',
+      cursor: 'pointer'
+    });
     button.onclick = () => {
       if (!allow) { window['ga-disable-'+id] = true; clear(); }
       try { localStorage.setItem(key,JSON.stringify({allow,until:Date.now()+days*1000})); }
