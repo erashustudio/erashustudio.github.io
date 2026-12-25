@@ -129,7 +129,7 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
 let loadingDock,sceneLibrary;
 function loadSceneLibrary(){
  return window.ErashuScene?Promise.resolve(window.ErashuScene):
-  sceneLibrary||=(import('./viewer.js?v=studio21').then(()=>window.ErashuScene))
+  sceneLibrary||=(import('./viewer.js?v=studio22').then(()=>window.ErashuScene))
 }
 function startDock(){
  if(!loadingDock)loadingDock=loadDock();
