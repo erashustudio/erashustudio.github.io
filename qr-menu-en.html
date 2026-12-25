@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
 <title>QR Menü — Web · Restaurant management | Erashu Studio</title>
 <meta name="description" content="Explore the menu we built for Üniversite Fast Food. Try the interactive demo to see how a guest’s note becomes a line on the bill.">
 <meta name="theme-color" content="#070608">
@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="glimpse.css?v=1">
 <script defer src="glimpse.js?v=1"></script>
 <script src="menu-demo.js" defer></script>
+<script defer src="/stats.js"></script>
 </head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header><a class="brand" href="/en.html"><img width="48" height="35" src="media-logo.svg" alt="">Erashu Studio</a>
