@@ -40,6 +40,16 @@ function menu(open){
   header.classList.toggle('menu-open',open);
   $('#mobile').setAttribute('aria-expanded',String(open));
 }
+// Keep the disclosure immediately before its links in mobile tab order.
+const compactHeader=matchMedia('(max-width:900px)');
+function placeNavigation(){
+ const nav=$('#nav'),tools=$('.tools',header);
+ menu(false);
+ if(compactHeader.matches)tools.after(nav);
+ else tools.before(nav)
+}
+placeNavigation();
+compactHeader.addEventListener('change',placeNavigation);
 $('#mobile').onclick=()=>menu(!header.classList.contains('menu-open'));
 document.addEventListener('click',e=>{if(!e.target.closest('#mobile, #lang'))menu(false)});
 document.addEventListener('keydown',e=>{
@@ -620,6 +630,6 @@ if('ResizeObserver' in window){
 keysCanvas.addEventListener('webglcontextlost',()=>studioPic.classList.remove('has-keys'));
 keysCanvas.addEventListener('webglcontextrestored',queueLayout);
 addEventListener('scroll',queueLayout,{passive:true});
-addEventListener('resize',()=>{menu(false);resizePage()});
+addEventListener('resize',resizePage);
 addEventListener('pageshow',resizePage);
 resizePage()
