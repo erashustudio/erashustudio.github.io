@@ -681,7 +681,7 @@ cinema.addEventListener('close',()=>{
 });
 addEventListener('pagehide',()=>reelPlayer.pause());
 
-const email='erashustudio@gmail.com',form=$('#brief-form'),idea=$('#idea'),reply=$('#reply'),
+const email='info@erashustudio.com',form=$('#brief-form'),idea=$('#idea'),reply=$('#reply'),
  feedback=$('#feedback'),send=$('#send'),fallback=$('.fallback');
 function showBrief(category){
  if(cinema.open)cinema.close();
