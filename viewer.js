@@ -1683,9 +1683,24 @@ function keyboard(g){
    g.box([x,.217,z],[.119,.011,.1],0,coal);
    for(const axis of [0,1])g.box([x,.231,z],axis?[.041,.042,.082]:[.086,.042,.039],0,cherry);
    g.box([x,.189,z-.092],[.079,.018,.017],0,hot);
-   if(n>=2)for(const sign of [-1,1])g.box([x+sign*(w*.5-.108),.181,z],[.104,.062,.14],0,ink);
+   // Captive wire stabilizers and guide rails travel with the switch assembly.
+   if(n>=2){
+     const half=w*.5-.108;
+     for(const sign of [-1,1]){
+       const pin=x+sign*half;
+       g.box([pin,.181,z],[.104,.062,.14],0,ink);
+       g.box([pin,.214,z],[.065,.022,.081],0,brushed);
+       g.box([pin,.227,z],[.036,.022,.056],0,cherry);
+     }
+     g.tube([[x-half,.2,z],[x-half,.2,z+.07],[x-half+.026,.2,z+.099],
+       [x+half-.026,.2,z+.099],[x+half,.2,z+.07],[x+half,.2,z]],.009,alloy,6)
+   }
    g.move([x*.057,.73+(2-r)*.072+.085*Math.cos(x*2.85+r*.53),z*.146]);
    shell(g,x,z,[[.178,w-.009,.243,.02,black],[.186,w,.251,.019,coal],[h-.018,w-.032,.217,.023,black],[h-.004,w-.038,.198,.022,brushed],[h,w-.052,.186,.018,m]]);
+   // A recessed underside socket stays with each cap when the layers part.
+   g.cyl([x,.172,z],.061,.016,coal,'y',8);
+   for(const axis of [0,1])g.box([x,.163,z],axis?[.043,.004,.084]:[.088,.004,.041],0,dark);
+   if(r===2&&(char==='F'||char==='J'))g.box([x,h+.003,z+.065],[.083,.007,.011],.003,legend);
    if(char===' ')for(let k=-1;k<=1;k++)g.box([x+k*.055,h+.001,z],[.031,.004,.078],0,red,[0,-.44,0]);
    for(const p of (alpha[char]||'').split('|')){
     const pc=c=>[x+(Number(c)%3-1)*.027,h+.002,z+(Math.floor(Number(c)/3)-1)*.038];
@@ -1921,6 +1936,43 @@ const sparkFS=`
     float g=max(0.,exp2(-30.*dot(p,p))-.0056)*energy;
     gl_FragColor=vec4(g,g*.041,g*.008,g*.64);
  }`;
+// Share only identical corners of the same rigid subassembly. Keep world
+// coordinates and the full disassembly vector at float precision. Normals
+// use signed 16-bit units, while finish and sRGB are normalized bytes.
+function packMesh(data){
+ const n=data.length/15;
+ const bits=new Uint32Array(data.buffer,data.byteOffset,data.length);
+ const mask=(1<<Math.ceil(Math.log2(n*1.5)))-1;
+ const table=new Uint32Array(mask+1),source=new Uint32Array(n);
+ const indices=new Uint32Array(n);
+ let unique=0;
+ for(let i=0,j=0;i<n;i++,j+=15){
+   let h=bits[j];
+   for(let k=1;k<15;k++)h=Math.imul(h^bits[j+k],16777619);
+   let slot=(h^(h>>>16))&mask;
+   while(table[slot]){
+     const ref=source[table[slot]-1];
+     let k=0;
+     while(k<15&&bits[j+k]===bits[ref+k])k++;
+     if(k===15)break;
+     slot=(slot+1)&mask
+   }
+   if(!table[slot]){source[unique]=j;table[slot]=++unique}
+   indices[i]=table[slot]-1
+ }
+ const bytes=new Uint8Array(unique*36);
+ const f32=new Float32Array(bytes.buffer), i16=new Int16Array(bytes.buffer);
+ for(let i=0;i<unique;i++){
+   const j=source[i];
+   for(let k=0;k<3;k++){
+      f32[i*9+k]=data[j+k];
+      f32[i*9+3+k]=data[j+6+k];
+      i16[i*18+12+k]=Math.round(data[j+3+k]*32767)
+   }
+   for(let k=0;k<6;k++)bytes[i*36+30+k]=Math.round(data[j+9+k]*255)
+ }
+ return {bytes,indices:unique<=65535?new Uint16Array(indices):indices}
+}
 function webgl(canvas,gl){
  const programs=[],buffers=[];
  const names=['aPosition','aNormal','aOffset','aTint','aFinish','aGlow'];
@@ -1942,9 +1994,37 @@ function webgl(canvas,gl){
        mat:(n,a)=>gl.uniformMatrix3fv(at(n),false,a)};
  }
  const main=program(vertex,fragment),shadow=program(depthVS,depthFS),spark=program(sparkVS,sparkFS);
- function buffer(data){
-    const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(gl.ARRAY_BUFFER,b);
-    gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);return b;
+ function buffer(data,target=gl.ARRAY_BUFFER){
+    const b=gl.createBuffer();buffers.push(b);gl.bindBuffer(target,b);
+    gl.bufferData(target,data,gl.STATIC_DRAW);return b;
+ }
+ const vao=gl.getExtension('OES_vertex_array_object'),arrays=[];
+ function layout(g){
+   gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);
+   for(let k=0;k<5;k++)gl.enableVertexAttribArray(k);
+   if(!g.index){
+     for(let k=0;k<5;k++)gl.vertexAttribPointer(k,3,gl.FLOAT,false,60,k*12)
+   }else{
+     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.index);
+     gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);
+     gl.vertexAttribPointer(1,3,gl.SHORT,true,36,24);
+     gl.vertexAttribPointer(2,3,gl.FLOAT,false,36,12);
+     gl.vertexAttribPointer(3,3,gl.UNSIGNED_BYTE,true,36,30);
+     gl.vertexAttribPointer(4,3,gl.UNSIGNED_BYTE,true,36,33)
+   }
+ }
+ function upload(g){
+   const {bytes,indices}=packMesh(g.data);
+   g.index=null;g.vao=null;
+   if(indices.BYTES_PER_ELEMENT===2||gl.getExtension('OES_element_index_uint')){
+     g.buffer=buffer(bytes);
+     g.index=buffer(indices,gl.ELEMENT_ARRAY_BUFFER);
+     g.type=indices.BYTES_PER_ELEMENT===2?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT
+   }else g.buffer=buffer(g.data);
+   if(vao){
+     g.vao=vao.createVertexArrayOES();arrays.push(g.vao);
+     vao.bindVertexArrayOES(g.vao);layout(g);vao.bindVertexArrayOES(null)
+   }
  }
  const strobes=[];
  for(const x of [-1.2,-.58,.58,1.2])strobes.push(x,-1.12,2.09,.87,x*.128,.36);
@@ -1968,11 +2048,8 @@ function webgl(canvas,gl){
  let previous=-1,previousID=-1;
  function render(p,groups){
    for(const g of groups){
-     gl.bindBuffer(gl.ARRAY_BUFFER,g.buffer);
-     for(let k=0;k<5;k++){
-       gl.enableVertexAttribArray(k);
-       gl.vertexAttribPointer(k,3,gl.FLOAT,false,60,k*12)
-     }
+     if(g.vao)vao.bindVertexArrayOES(g.vao);
+     else layout(g);
      p.mat('Model',g.matrix);p.vec('Center',g.center);p.num('Apart',g.spread);
      if(p===main){
        const {s,dx,dy}=g.projection;
@@ -1982,11 +2059,13 @@ function webgl(canvas,gl){
        p.num('Device',g.id);p.num('Part',g.spread);p.num('Lift',g.lift);
        p.num('Dim',g.dim);p.num('Highlight',g.highlight)
      }
-     gl.drawArrays(gl.TRIANGLES,0,g.data.length/15)
+     if(g.index)gl.drawElements(gl.TRIANGLES,g.data.length/15,g.type,0);
+     else gl.drawArrays(gl.TRIANGLES,0,g.data.length/15)
    }
+   if(vao)vao.bindVertexArrayOES(null)
  }
  return {
-    setModel(groups){for(const g of groups)g.buffer=buffer(g.data)},
+    setModel(groups){for(const g of groups)upload(g)},
     draw(groups,rot,scale,dx,dy,time,flash,t,key){
       const {width:w,height:h}=canvas;
       if(!w||!h)return;
@@ -2011,7 +2090,7 @@ function webgl(canvas,gl){
         camera(spark);spark.num('Pixels',scale);spark.vec('Center',groups[0].center);
         gl.bindBuffer(gl.ARRAY_BUFFER,glow);
         for(let i=1;i<5;i++)gl.disableVertexAttribArray(i);
-        gl.enableVertexAttribArray(5);
+        gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(5);
         gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(5,3,gl.FLOAT,false,24,12);
         gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
         gl.drawArrays(gl.POINTS,0,strobes.length/6);
@@ -2019,6 +2098,7 @@ function webgl(canvas,gl){
       }
     },
     dispose(){
+      for(const a of arrays)vao.deleteVertexArrayOES(a);
       for(const b of buffers)gl.deleteBuffer(b);
       for(const p of programs)gl.deleteProgram(p);
       gl.deleteFramebuffer(fbo);gl.deleteRenderbuffer(rb);gl.deleteTexture(tex);
@@ -2595,9 +2675,12 @@ function makeScene(host,dialog,controls) {
  let raf=0,last=0,dirty=true,visible=true,paused=false,phase=0,still=false,held=false;
  let pinchDistance=0,pinchZoom=1,recent=0,slowFrames=0,settled=false;
  let width=0,height=0,pixelRatio=1,resize=true;
- const lit=()=>fast&&!reduced.matches&&!settled&&dock===0&&!subject;
+ const lit=()=>fast&&!reduced.matches&&!settled&&!held&&!dialog.open&&dock===0&&!subject&&!still;
+ const over=()=>hover&&!held&&!reduced.matches;
+ let accent=0,lastHover=0;
+ let lost=false;
  const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
- const active=()=>!document.hidden&&!paused&&(dialog.open||visible);
+ const active=()=>!lost&&!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
  function inFrame(){
    if(dialog.open)return true;
@@ -2638,11 +2721,20 @@ function makeScene(host,dialog,controls) {
    if(!current||!active())return;
    const idle=allowIdle(),motion=!reduced.matches;
    const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||inTransit()||flash>0||Math.abs(zoom-zoomGoal)>.001;
-   const budget=fast?(moving?0:33):32;
+   // High-refresh displays should not run the ambient camera at 120/240 Hz.
+   // Keep explicit input responsive. Prevent stale idle bursts after suspension.
+   const lighting=motion&&(lastHover!==hover||Math.abs(accent-(over()?1:0))>.005);
+   const budget=fast?(moving||lighting?15:48):32;
    if(!dirty&&time-last<budget){schedule();return}
    if(resize&&!setSize())return;
    const dt=last?clamp((time-last)/1000,.001,.083):1/60;
    last=time;dirty=false;
+   if(!motion){lastHover=hover;accent=hover?1:0}
+   else{
+     if(hover)lastHover=hover;
+     accent+=((over()?1:0)-accent)*(1-Math.exp(-dt*18));
+     if(accent<.005&&!over()){accent=0;lastHover=0}
+   }
    if(idle)phase+=dt;
    if(motion&&fast)chargeTime+=dt;
    if(!held){
@@ -2701,7 +2793,7 @@ function makeScene(host,dialog,controls) {
       const own=subject&&g.id===subject;
       pose(g,railDock,parts*Math.PI*4,subject,flight,parts);
       g.camera=own?orbit:rot;
-      g.highlight=hover>0&&g.id===hover&&!held ? .075:0;
+      g.highlight=lastHover>0&&g.id===lastHover&&!held ? .086*accent:0;
       g.dim=own?1:1-.26*stage;
       g.selected=own?stage:0;
       (own?front:rack).push(g)
@@ -2734,7 +2826,7 @@ function makeScene(host,dialog,controls) {
    const key=railDock+'|'+subject+'|'+flight+'|'+parts;
    pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime+arc*1.3,Math.max(flash,wakeLevel*.67),railDock,key);
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
-   if(lit()||allowIdle()||autoplay||inTransit()||zoomGoal!==zoom||vx||vy||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
+   if(lit()||allowIdle()||lighting||autoplay||inTransit()||zoomGoal!==zoom||(!held&&(vx||vy))||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
  }
  function approachTo(value,target,step){return Math.abs(target-value)<=step?target:value+Math.sign(target-value)*step}
  function inTransit(){return (!held&&path!==arcGoal())||dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
@@ -2829,14 +2921,18 @@ function makeScene(host,dialog,controls) {
    const [a,b]=touches.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
  }
  canvas.addEventListener('pointerdown',e=>{
-   if(e.button!==0||touches.size>=(dialog.open?2:1))return;
+   if(e.button!==0)return;
+   if(touches.size>=(dialog.open?2:1)){
+     for(const p of touches.values())p.drag=true;
+     vx=vy=0;return
+   }
    const hit=hitAt(e.clientX,e.clientY,e.pointerType==='touch');
    halt();highlight(0);sync();held=true;
    canvas.setPointerCapture(e.pointerId);
-   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,drag:false,hit});
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,start:e.timeStamp,drag:false,hit});
    if(touches.size>=2){
      for(const p of touches.values())p.drag=true;
-     pinchDistance=gap();pinchZoom=zoomGoal;
+     vx=vy=0;pinchDistance=gap();pinchZoom=zoomGoal;
    }
    wake();
  });
@@ -2862,9 +2958,13 @@ function makeScene(host,dialog,controls) {
  function drop(e){
    const p=touches.get(e.pointerId);if(!p)return;
    touches.delete(e.pointerId);held=touches.size>0;
-   if(held)return;
+   if(held){
+     vx=vy=0;
+     for(const finger of touches.values()){finger.time=e.timeStamp;finger.drag=true}
+     return
+   }
    canvas.classList.remove('dragging');
-   if(e.type==='pointerup'&&!p.drag&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)<9){
+   if(e.type==='pointerup'&&!p.drag&&e.timeStamp-p.start<500&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)<9){
      recent=performance.now();choose(p.hit);
    }else{
      if(e.timeStamp-p.time>80||e.type!=='pointerup')vx=vy=0;
@@ -2915,7 +3015,10 @@ function makeScene(host,dialog,controls) {
  const onResize=()=>{resize=true;visible=inFrame();wake()};
  new ResizeObserver(onResize).observe(canvas);
  const visibility=()=>{
-   if(!active()){cancelAnimationFrame(raf);raf=last=0;return}
+   if(!active()){
+     clearTouches();vx=vy=0;
+     cancelAnimationFrame(raf);raf=last=0;return
+   }
    wake();
  };
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
@@ -2930,7 +3033,8 @@ function makeScene(host,dialog,controls) {
  },{passive:true});
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
- canvas.addEventListener('webglcontextrestored',onResize);
+ canvas.addEventListener('webglcontextlost',()=>{lost=true;visibility()});
+ canvas.addEventListener('webglcontextrestored',()=>{lost=false;onResize()});
  return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
 

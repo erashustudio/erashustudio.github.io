@@ -1,7 +1,7 @@
 /* Erashu / Parazit — shadowed miniature. X forward (-), Y up, Z toward us.
    Contour stations are [x,y,z, radius in plane, thickness]. All sculpture
    geometry is generated here, independent of Unreal and third-party models. */
-function gladeModels(){
+function gladeModels(indexed=false){
  const {PI,cos,sin,sqrt,hypot}=Math, twopi=PI*2, sides=[1,-1];
  const cross3=([a,b,c],[x,y,z])=>[b*z-c*y,c*x-a*z,a*y-b*x];
  const plus=([x,y,z],[a,b,c],s=1)=>[x+a*s,y+b*s,z+c*s];
@@ -10,14 +10,30 @@ function gladeModels(){
  const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
  let seed=9320;
  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
- let buffer=new Float32Array(380000),offset=0,joint=0;
- const finish=()=>{const out=buffer.slice(0,offset);offset=joint=0;return out};
+ // Weld adjacent loft bands only where the material is continuous. Retain
+ // a flat export for offline framing tools; WebGL consumes the indexed data.
+ let buffer=new Float32Array(180000),offset=0,joint=0;
+ const elements=new Uint16Array(65535);
+ let count=0;
+ const finish=()=>{
+  const vertices=buffer.slice(0,offset),indices=elements.slice(0,count);
+  offset=joint=count=0;
+  if(indexed)return {vertices,indices};
+  const flat=new Float32Array(indices.length*10);
+  indices.forEach((k,i)=>flat.set(vertices.subarray(k*10,k*10+10),i*10));
+  return flat
+ };
+ function add(i){
+  if(count>=elements.length||i>=65535)throw Error('Host mesh exceeds index budget');
+  elements[count++]=i
+ }
  function vert(p,n,m){
   if(offset+10>buffer.length){const larger=new Float32Array(buffer.length*2);larger.set(buffer);buffer=larger}
   buffer[offset++]=p[0];buffer[offset++]=p[1];buffer[offset++]=p[2];
   buffer[offset++]=n[0];buffer[offset++]=n[1];buffer[offset++]=n[2];
   buffer[offset++]=((m>>16)&255)/255;buffer[offset++]=((m>>8)&255)/255;buffer[offset++]=(m&255)/255;
   buffer[offset++]=joint;
+  add(offset/10-1);return offset/10-1;
  }
  function tri3(a,b,c,mat){
   const n=normalize(cross3(sub(b,a),sub(c,a)));
@@ -43,12 +59,24 @@ function gladeModels(){
    const dt=sub(rings[Math.min(last,i+1)][j],rings[Math.max(0,i-1)][j]);
    return normalize(cross3(dt,ds))
   }));
+  // Compute smooth end normals on the small helper rings above, but submit
+  // closed triangle fans instead of a second row of degenerate triangles.
+  const poles=points.map(p=>p[3]<1e-6&&!(p[4]>1e-6));
+  let lower=new Int32Array(n),upper=new Int32Array(n),prior;
   for(let i=1;i<=last;i++){
    const m=typeof mat==='function'?mat(i):mat;
-   const v=(row,j)=>vert(rings[row][j],normals[row][j],m);
+   if(prior!==m)lower.fill(-1);
+   upper.fill(-1);prior=m;
+   const v=(band,row,j)=>{
+    if(band[j]<0)band[j]=vert(poles[row]?points[row]:rings[row][j],normals[row][j],m);
+    else add(band[j])
+   };
    for(let j=0;j<n;j++){
-    const h=(j+1)%n;v(i-1,j);v(i,j);v(i,h);v(i-1,j);v(i,h);v(i-1,h)
+    const h=(j+1)%n;
+    if(!poles[i]){v(lower,i-1,j);v(upper,i,j);v(upper,i,h)}
+    if(!poles[i-1]){v(lower,i-1,j);v(upper,i,h);v(lower,i-1,h)}
    }
+   const tmp=lower;lower=upper;upper=tmp
   }
  }
  function form(m,p,r,n=12,q=8,grain=0){
@@ -61,9 +89,14 @@ function gladeModels(){
   loft(m,[at(0,0),at(.22,.85),at(.5,1),at(.78,.69),at(1,0)],ref,n)
  }
  const chocolate=0x3d2320,black=0x180f15,ivory=0xffe6c1,cinnamon=0xb45129,redwood=0x8f3921;
- function eye(p,s,size){
-  form(black,p,[size,size,.81*size],14,10);
-  form(0xfdf5da,plus(p,[-.24,.38,s*.69],size),[size*.21,size*.21,size*.16],7,5)
+ function eye(p,s,size,iris=0x743817){
+  joint=8;
+  // A recessed iris, dark pupil and small catchlight survive grazing views.
+  form(black,p,[size,size,.81*size],12,8);
+  form(iris,plus(p,[-.22,0,s*.45],size),[size*.82,size*.84,size*.53],11,7);
+  form(0x100c13,plus(p,[-.34,.024,s*.68],size),[size*.641,size*.685,size*.388],10,7);
+  form(0xfff5d9,plus(p,[-.59,.381,s*.975],size),[size*.19,size*.19,size*.16],7,5);
+  joint=2
  }
  function deer(){
   // Pelt, light belly, brisket. The spots follow each station's exact radii.
@@ -113,8 +146,12 @@ function gladeModels(){
    leaf(0xda9158,[-1.025,1.94,.092*s],[-.80,1.939,.147*s],.039,.032);
    leaf(0xffe4b9,[-.989,2.038,.119*s],[-.8,2.087,.153*s],.019,.019);
    eye([-.921,1.994,.151*s],s,.04);
+   loft(0x58271d,[[-1.183,1.792,.067*s,0],[-1.133,1.791,.097*s,.006],[-1.062,1.798,.101*s,.005],[-1.017,1.814,.111*s,0]],Z,5);
+   joint=9;
    leaf(0x81412a,[-.736,2.033,.078*s],[-.598,2.252,.459*s],.095,.052,X,12);
    leaf(0xf7cead,[-.759,2.077,.142*s],[-.643,2.231,.424*s],.062,.028,X,10);
+   leaf(0x602b22,[-.777,2.075,.143*s],[-.717,2.151,.322*s],.029,.015,X,8);
+   joint=2;
    const tines=(path,shade=1)=>loft(i=>[0x75402a,0x965128,0xc57d33,0xe7ad5c,0xf7cb83,0xffe3ad][Math.min(5,i-2+shade)],path.map(([x,y,z,r])=>[x,y,s*z,r]),X,9,.14);
    tines([[-.781,2.083,.081,.044],[-.75,2.20,.142,.051],[-.68,2.304,.24,.044],[-.567,2.35,.363,.039],[-.442,2.459,.443,.035],[-.39,2.565,.47,.03],[-.394,2.679,.495,.024],[-.442,2.797,.48,0]]);
    tines([[-.729,2.223,.172,.035],[-.779,2.301,.19,.032],[-.866,2.382,.216,.026],[-.909,2.455,.226,.018],[-.918,2.546,.204,0]],2);
@@ -150,9 +187,18 @@ function gladeModels(){
    const e=s*.371;
    eye([-.994,.777,e*.87],s,.093);
    leaf(0xf8ce97,[-1.066,.886,e*.726],[-.884,.975,e*.945],.032,.027);
+   joint=9;
    form(0xa95331,[-.51,1.268,e],[.131,.317,.247],18,14);
    form(pink,[-.572,1.295,e*1.03],[.096,.248,.201],18,14);
    form(0xd96d55,[-.619,1.203,e],[.049,.143,.108]);
+   // Rolled outer ear and a pair of fine inner folds.
+   const helix=Array.from({length:12},(_,j)=>{
+    const a=j*.253-.33;
+    return [-.591,1.289+.248*sin(a),e*1.03+.201*cos(a)*s,j===0||j===11?0:.019]
+   });
+   loft(0xffbb92,helix,X,7);
+   leaf(0xffbb92,[-.649,1.189,e-.054*s],[-.637,1.369,e-.091*s],.027,.014,X,7);
+   joint=10;
    for(let j=0;j<5;j++){
     const k=j-2;
     loft(0xffdcaf,[[-1.169+j*.021,.515+k*.022,.198*s,.009],[-1.279+j*.025,.50+k*.046,.438*s,.006],[-1.358+j*.026,.451+k*.082,.67*s,.0035],[-1.39+j*.029,.403+k*.109,.828*s,.0002]],Y,4)
@@ -176,6 +222,11 @@ function gladeModels(){
    leaf(j%2?coal:blue,[.467,.87,0],[1.531-.028*j*j,.468,.115*j],.051,.131,Z,9);
   loft(blue,[[-.754,1.35,0,0],[-.667,1.239,0,.282,.264],[-.47,1.11,0,.457,.36],[-.275,1.076,0,.544,.455],[.049,.962,0,.472,.439],[.226,.937,0,.404,.385],[.53,.921,0,.254,.32],[.973,.805,0,.067,.19],[1.099,.765,0,0]],Z,18);
   leaf(0x284561,[-.617,1.231,0],[.162,.489,0],.169,.266,Z,17);
+  // Overlapping breast plumage curves around the keel on both sides.
+  for(const s of sides)for(let i=0;i<5;i++){
+   const f=i/4;
+   leaf([0x243b56,0x314b66,0x263e5c][i%3],[-.578+.45*f,1.28,s*(.242+.118*f)],[-.412+.661*f,.69-.054*f,s*(.217+.117*f)],.111,.079,Z,8)
+  }
   for(const s of sides){
    // Wing skins follow elbow, wrist and flight feather pivots.
    joint=4;
@@ -200,7 +251,8 @@ function gladeModels(){
   loft(0x26354a,[[-1.416,1.551,0,0],[-1.333,1.627,0,.049,.058],[-1.146,1.689,0,.085,.092],[-.928,1.711,0,.124,.156],[-.778,1.68,0,.037,.113]],Z,9);
   loft(black,[[-1.376,1.56,0,0],[-1.18,1.578,0,.042,.089],[-.889,1.588,0,.072,.155],[-.769,1.663,0,.048,.131]],Z,10);
   for(const s of sides){
-   form(0xc87424,[-.831,1.733,s*.24],[.068,.068,.051]);eye([-.836,1.736,s*.255],s,.056);
+   eye([-.836,1.736,s*.255],s,.068,0xe4852b);
+   leaf(0x0c1627,[-1.36,1.579,s*.039],[-.893,1.611,s*.151],.012,.009,Y,7);
    leaf(pewter,[-.973,1.8,.159*s],[-.545,1.819,.265*s],.024,.041);
    form(black,[-1.075,1.717,s*.10],[.036,.014,.009],7,5)
   }
@@ -296,9 +348,28 @@ uniform float shadowPass;
 void main(){
  vec3 p=point,n=normal;
  float breath=sin(clock*2.24);
- if(joint>=1.&&joint<=4.){
+ float part=joint>=8.?2.:joint;
+ if(part>=1.&&part<=4.){
+  if(joint==8.){
+   float y=host==0.?1.994:host==1.?.777:1.736;
+   float blink=abs(mod(clock+1.03+host*.42,4.23)-2.115);
+   float lid=.125+.875*smoothstep(.012,.109,blink);
+   p.y=y+(p.y-y)*lid;n.y/=lid;
+  }else if(joint==9.){
+   float side=sign(p.z);
+   vec2 hinge=host==0.?vec2(2.033,.078):vec2(1.077,.365);
+   hinge.y*=side;
+   float t=mod(clock+side*.31+4.7,4.7);
+   float flick=.26*sin(t*14.)*(1.-smoothstep(.06,.48,t));
+   mat2 ear=rot(side*(flick+.036*sin(clock*3.4+side)));
+   p.yz=hinge+ear*(p.yz-hinge);n.yz=ear*n.yz;
+  }else if(joint==10.){
+   float sweep=smoothstep(.194,.83,abs(point.z));
+   p.x+=.073*sweep*sin(clock*8.6+point.y*3.);
+   p.y+=.029*sweep*sin(clock*10.1+abs(point.z)*3.);
+  }
   p.y+=.015*breath*smoothstep(.14,1.,point.y);
-  if(joint==2.){
+  if(part==2.){
    vec3 pivot=host==0.?vec3(-.727,1.89,0.):host==1.?vec3(-.489,.815,0.):vec3(-.44,1.49,0.);
    p-=pivot;
    float yaw=(host==0.?.41:host==1.?.13:.05)+.116*sin(clock*1.31)+.067*sin(clock*2.02);
@@ -310,7 +381,11 @@ void main(){
   if(joint==3.)p.x+=.084*sin(clock*2.+point.z*4.)*smoothstep(.3,1.2,point.z);
   if(joint==4.){
    float s=sign(point.z);
-   float flutter=.183*sin(clock*2.6)+.047*sin(clock*5.2)-.115;
+   // A wingbeat travels from the shoulder out to the last primary.
+   float span=smoothstep(.22,1.71,abs(point.z));
+   float stroke=clock*2.6-.46*span;
+   float flutter=.18*sin(stroke)+.043*sin(stroke*2.)-.114;
+   p.x+=.045*span*span*sin(stroke-.81);
    vec2 root=vec2(1.18,.235*s);
    p.yz=root+rot(s*flutter)*(p.yz-root);n.yz=rot(s*flutter)*n.yz;
   }
@@ -319,7 +394,7 @@ void main(){
  vec3 view=toEye(p-center());
  if(joint==5.)view=toEye(p)+bug(phase);
  vec3 world=view+toEye(center());
- N=toEye(n);P=point;C=base;tag=joint;
+ N=toEye(n);P=point;C=base;tag=part;
  vec3 light=lamp(world);
  S=light*.5+.5;
  gl_Position=shadowPass>.5?vec4(light,1.):project(view);
@@ -335,9 +410,13 @@ float random2(vec2 p){
  return fract((q.x+q.y)*q.z);
 }
 void main(){
- float ymax=host==0.?2.93:host==1.?1.72:2.62;
- float h=.28+.254*P.y/ymax+.104*sin(11.*P.x+5.*P.y+P.z*8.)+.117*sin(16.*P.z-12.*P.y)+.362*random2(floor(P.xy*108.)+P.z);
- if(tag<5.&&h>cut)discard;
+ float edge=0.;
+ if(cut<1.176&&tag<5.){
+  float ymax=host==0.?2.93:host==1.?1.72:2.62;
+  float h=.28+.254*P.y/ymax+.104*sin(11.*P.x+5.*P.y+P.z*8.)+.117*sin(16.*P.z-12.*P.y)+.362*random2(floor(P.xy*108.)+P.z);
+  if(h>cut)discard;
+  edge=1.-smoothstep(0.,.068,cut-h);
+ }
  if(shadowPass>.5){pixel=vec4(1.);return;}
  float grain=random2(gl_FragCoord.xy);
  vec3 n=normalize(N);
@@ -346,9 +425,13 @@ void main(){
  vec3 l=normalize(vec3(.68,.99,-.56));
  float diff=dot(n,l);
  float shade=0.;
- for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-  vec2 uv=S.xy+vec2(i,j)*.0015;
-  shade+=step(S.z-.0022-.0046*(1.-diff),texture(depths,uv).x)/9.;
+ if(diff>-.27){
+  // Rotated five-sample shadow filter. The far side receives no direct sun.
+  float z=S.z-.0022-.0046*(1.-diff);
+  vec2 du=vec2(.00158,.00076),dv=vec2(-du.y,du.x);
+  shade=.2*(step(z,texture(depths,S.xy).x)
+           +step(z,texture(depths,S.xy+du).x)+step(z,texture(depths,S.xy-du).x)
+           +step(z,texture(depths,S.xy+dv).x)+step(z,texture(depths,S.xy-dv).x));
  }
  float front=max(dot(n,normalize(vec3(-.65,.71,.56))),0.);
  float rim=pow(max(0.,1.-abs(n.z)),2.);
@@ -368,7 +451,7 @@ void main(){
  colour+=gold*antler*(.16+.31*rim);
  colour+=vec3(.86,.93,1.)*pow(max(0.,dot(n,normalize(vec3(-.46,.64,1.3)))),45.)*(tag==2.&&C.x<.099?.19:.035);
  if(tag==5.)colour+=vec3(.73,.019,.007)*C.r;
- if(tag<5.&&cut-h<.068)colour+=vec3(1.,.41,.06)*smoothstep(.0,.068,.068-(cut-h))*2.;
+ colour+=vec3(1.,.41,.06)*edge*2.;
  if(tag>5.){
   float grass=.5+.23*cos(P.x*15.+4.*P.z)+.15*sin(41.*P.z-19.*P.x);
   colour*=.58+.45*smoothstep(.43,1.42,length(P.xz));
@@ -471,18 +554,43 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   }
  }
  const ground=program(gladeScreen,gladeSky),drawModel=program(gladeVS,gladeFS),light=program(gladeMotes,gladeSpark);
- const geometries=gladeModels().map(array=>{
-  const vao=gl.createVertexArray(),buf=gl.createBuffer();
-  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-  gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);
-  for(let i=0;i<4;i++){
-   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===3?1:3,gl.FLOAT,false,40,i*12)
-  }
-  return {vao,buf,count:array.length/10}
- });
+ // Each host owns a vertex stream. The woodland and parasite share one
+ // stream, with independent attribute offsets into it and a common index atlas.
+ const geometries=[],buffers=[];
+ function uploadMeshes(){
+  const meshes=gladeModels(true),bed=meshes[3].vertices,bug=meshes[4].vertices;
+  const stage=new Float32Array(bed.length+bug.length);
+  stage.set(bed);stage.set(bug,bed.length);
+  const atlas=new Uint16Array(meshes.reduce((n,m)=>n+m.indices.length,0));
+  let pos=0;
+  const ibo=gl.createBuffer();buffers.push(ibo);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
+  for(const m of meshes){atlas.set(m.indices,pos);pos+=m.indices.length}
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,atlas,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+  pos=0;
+  meshes.forEach(({vertices,indices},i)=>{
+   const vao=gl.createVertexArray();
+   gl.bindVertexArray(vao);
+   if(i!==4){
+    const buf=gl.createBuffer();buffers.push(buf);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,i===3?stage:vertices,gl.STATIC_DRAW)
+   }
+   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
+   const start=i===4?bed.byteLength:0;
+   for(let j=0;j<4;j++){
+    gl.enableVertexAttribArray(j);gl.vertexAttribPointer(j,j===3?1:3,gl.FLOAT,false,40,start+j*12)
+   }
+   geometries.push({vao,count:indices.length,offset:pos});
+   pos+=indices.byteLength
+  });
+  gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null)
+ }
+ uploadMeshes();
  const show=i=>{
   const g=geometries[i];
-  gl.bindVertexArray(g.vao);gl.drawArrays(gl.TRIANGLES,0,g.count)
+  gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,g.offset)
  };
  const tex=gl.TEXTURE_2D,fb=gl.FRAMEBUFFER;
  function texture(sampling){
@@ -521,14 +629,16 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  picture.src='./wood.webp';
  function render(ms){
   frame=0;
-  if(!alive||paused||document.hidden||!canvas.clientWidth)return;
+  if(!alive||paused||offscreen||document.hidden||!canvas.clientWidth)return;
+  // Render active orbit gestures promptly; hold the existing idle budget.
+  const moving=drag?.moved||Math.abs(angle-yaw)+Math.abs(tilt-elevation)>.004;
+  if(previous>=0&&ms-previous<(moving?16:30)&&!reduce.matches){queue();return}
   const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
-  if(previous>=0&&ms-previous<30&&!reduce.matches){queue();return}
   const dt=previous<0?.016:Math.min(.085,(ms-previous)/1000);previous=ms;
   if(!reduce.matches)clock+=dt;
   if(ready)fade=reduce.matches?1:Math.min(1,fade+dt*2.8);
   phase=reduce.matches?1:Math.min(1,phase+dt*1.21);
-  const damp=reduce.matches?1:1-Math.exp(-dt*17);
+  const damp=reduce.matches?1:1-Math.exp(-dt*(drag?.moved?26:17));
   angle+=(yaw-angle)*damp;tilt+=(elevation-tilt)*damp;
   const dpr=Math.min(1.8,window.devicePixelRatio||1,Math.sqrt(1216*900/(r.width*r.height)),1216/r.width,1512/r.height);
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
@@ -549,21 +659,25 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   gl.enable(gl.DEPTH_TEST);gl.bindTexture(tex,shadow);
   drawModel({...model,shadowPass:0});show(3);show(host);show(4);
   gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-  light({...props,px:h});gl.drawArrays(gl.POINTS,0,130);gl.disable(gl.BLEND);
+  light({...props,px:h});gl.drawArrays(gl.POINTS,0,phase===1?93:130);gl.disable(gl.BLEND);
   if(!reduce.matches)queue()
  }
- let paused=false;
+ let paused=false,offscreen=false;
  function visibility(){
   previous=-1;drag=null;
-  if(paused||document.hidden){cancelAnimationFrame(frame);frame=0}
+  if(paused||offscreen||document.hidden){cancelAnimationFrame(frame);frame=0}
   else queue()
  }
  function pause(stop){
   if(!alive||paused===!!stop)return;
   paused=!!stop;visibility()
  }
- function queue(){if(!frame&&alive&&!paused&&!document.hidden)frame=requestAnimationFrame(render)}
- function orient(){yaw=facing(index);elevation=.17;queue()}
+ function queue(){if(!frame&&alive&&!paused&&!offscreen&&!document.hidden)frame=requestAnimationFrame(render)}
+ function orient(){
+  // Return along the shortest arc even after several complete rotations.
+  const d=facing(index)-angle;
+  yaw=angle+Math.atan2(Math.sin(d),Math.cos(d));elevation=.17;queue()
+ }
  function notify(){emit({index,visited:visits.slice()})}
  function select(i){
   if(!alive||!validHost(i))return;
@@ -585,14 +699,17 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
    if(drag){drag=null;return}
    if(!e.isPrimary||e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
-   drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle:yaw,tilt:elevation,moved:false,start:e.timeStamp,slop:e.pointerType==='touch'?10:5}
+   const gain=Math.max(.006,Math.min(.013,5.5/(canvas.clientWidth||500)));
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle,tilt,gain,moved:false,start:e.timeStamp,slop:e.pointerType==='touch'?10:5}
   },
   pointermove(e){
    if(!drag||drag.id!==e.pointerId)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   if(Math.hypot(dx,dy)>=drag.slop)drag.moved=true;
+   const distance=Math.hypot(dx,dy);
+   if(distance>=drag.slop)drag.moved=true;
    if(!drag.moved)return;
-   yaw=drag.angle+dx*.011;elevation=clamp(drag.tilt+dy*.006);queue()
+   const gain=drag.gain*Math.max(0,1-drag.slop/Math.max(1,distance));
+   yaw=drag.angle+dx*gain;elevation=clamp(drag.tilt+dy*gain*.55);queue()
   },
   pointerup(e){
    if(!drag||drag.id!==e.pointerId)return;
@@ -607,23 +724,29 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
    e.preventDefault();e.stopPropagation();drag=null;
    if(e.key==='Home')orient();
    else if(e.key===' '||e.key==='Enter'){if(!e.repeat)select((index+1)%3)}
-   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=e.key==='ArrowRight'?.26:-.26;
-   else elevation=clamp(elevation+(e.key==='ArrowUp'?.12:-.12));
+   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=(e.key==='ArrowRight'?1:-1)*(e.shiftKey?.065:.26);
+   else elevation=clamp(elevation+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?.03:.12));
    queue()
   },
   webglcontextlost(){if(alive){dispose();lost()}}
  };
  const resize=new ResizeObserver(()=>{drag=null;queue()});resize.observe(canvas);
+ const viewport=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  const hidden=!entries[entries.length-1].isIntersecting;
+  if(alive&&hidden!==offscreen){offscreen=hidden;visibility()}
+ }):null;
+ viewport?.observe(canvas);
  for(const name in handlers)canvas.addEventListener(name,handlers[name]);
  document.addEventListener('visibilitychange',visibility);
  reduce.addEventListener?.('change',queue);
  function dispose(){
   if(!alive)return;alive=false;
-  cancelAnimationFrame(frame);resize.disconnect();picture.onload=null;
+  cancelAnimationFrame(frame);resize.disconnect();viewport?.disconnect();picture.onload=null;
   document.removeEventListener('visibilitychange',visibility);
   reduce.removeEventListener?.('change',queue);
   for(const k in handlers)canvas.removeEventListener(k,handlers[k]);
-  for(const g of geometries){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.buf)}
+  for(const g of geometries)gl.deleteVertexArray(g.vao);
+  for(const b of buffers)gl.deleteBuffer(b);
   for(const p of programs)gl.deleteProgram(p);
   gl.deleteFramebuffer(pass);gl.deleteTexture(shadow);gl.deleteTexture(forest);
   gl.getExtension('WEBGL_lose_context')?.loseContext()

@@ -123,7 +123,30 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
     $('span',b).textContent=text
  }
 }
+// The hardware scene is independent from the games and their silent films.
+// A direct project visit does not need to download, compile or mount it.
+let loadingDock;
 function startDock(){
+ if(!loadingDock)loadingDock=loadDock();
+ return loadingDock
+}
+async function loadDock(){
+ product.setAttribute('aria-busy','true');
+ try{
+  if(!window.ErashuScene)await import('./viewer.js?v=studio17');
+  mountDock();
+  if(detail.open||brief.open)scene?.pause(true)
+ }catch(e){
+  console.warn('Equipment viewer',e);
+  $('.inline-tools').hidden=$('.inspect').hidden=$('#artifact').hidden=$('.charge').hidden=true;
+  $('.poster').alt=tr('Erashu şarj istasyonu','Erashu charging station');
+  scene=null
+ }finally{
+  product.removeAttribute('aria-busy');resizePage()
+ }
+}
+
+function mountDock(){
 try{
  scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName});
  scene.select('dock');
@@ -150,12 +173,14 @@ for(const btn of $$('[data-close]'))btn.onclick=()=>btn.closest('dialog').close(
 for(const d of [brief,detail]){
  d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
 }
-$('.inspect').onclick=()=>{if(!scene)return;viewer.showModal();syncClips();scene.expand(true);};
-viewer.addEventListener('close',()=>scene?.expand(false));
+$('.inspect').onclick=async()=>{
+ if(!scene)await startDock();
+ if(!scene||detail.open||brief.open||viewer.open)return;viewer.showModal();syncClips();scene.expand(true);};
+viewer.addEventListener('close',()=>{scene?.expand(false);queueLayout()});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!viewer.open&&!detail.open&&!brief.open&&hero.classList.contains('solo'))scene?.inspect(0)
 });
-brief.addEventListener('close',()=>scene?.pause(false));
+brief.addEventListener('close',()=>{scene?.pause(false);queueLayout()});
 for(const btn of $$('[data-filter]'))btn.onclick=()=>{
  for(const b of $$('[data-filter]'))b.setAttribute('aria-pressed',String(b===btn));
  for(const article of $$('.project')){
@@ -417,13 +442,13 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio16').then(m=>m.mountPond),
-   aether:()=>import('./leap.js?v=studio16').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio16').then(m=>m.mountHosts)
+   jam:()=>import('./pond.js?v=studio17').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio17').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio17').then(m=>m.mountHosts)
  };
  const attempt=failedModules.get(id)||0;
  const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];
- const module=attempt?import('./'+file+'.js?v=studio16&retry='+attempt).then(m=>m[entry]):load[id]();
+ const module=attempt?import('./'+file+'.js?v=studio17&retry='+attempt).then(m=>m[entry]):load[id]();
  module.catch(()=>failedModules.set(id,attempt+1));
  module.then(mount=>{
    if(dead)return;
@@ -556,7 +581,7 @@ detail.addEventListener('close',()=>{
    if(history.state?.movie)history.back();
    else {history.replaceState(null,'','#projeler');$('#projeler')?.scrollIntoView?.({behavior:'instant'})}
  }
- scene?.pause(false);syncClips()
+ scene?.pause(false);syncClips();queueLayout()
 });
 addEventListener('hashchange',followWork);
 if(location.hash.startsWith('#work-'))followWork();
@@ -604,7 +629,7 @@ function paintLayout(){
  const eased=1-opening;
  if(Number.isFinite(eased))set(gallery,'--unfold',(eased*eased).toFixed(4));
  const enters=bank.top<=height+160&&bank.bottom>=-160;
- if(!still&&enters&&!failed&&scene){
+ if(!still&&enters&&!failed&&scene&&!detail.open&&!brief.open&&!viewer.open){
    const f=clip01((height-bank.top)/(height+bank.height));
    if(!switches){
      try{switches=window.ErashuScene.makeSwitches(keysCanvas)}catch{failed=true}

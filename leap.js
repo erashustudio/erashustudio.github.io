@@ -48,7 +48,8 @@ precision highp float;
 in vec3 p,n,c;
 flat in int kind;
 uniform vec3 eye,forward,right,up,ball;
-uniform float tm,pulse,cleared;
+uniform float tm,pulse,cleared,locked;
+uniform vec2 waveAngle;
 uniform vec2 lens;
 out vec4 pixel;
 float rand(vec2 p){
@@ -103,7 +104,7 @@ vec3 orb(vec3 N,vec3 V,vec3 uv){
  order2(best,dot(uv,vec3(1,1,-1))*.57735);
  float d=best.x-best.y,aa=max(.0015,fwidth(d)*.48);
  vec3 ray=reflect(-V,N);
- float rim=pow(1.-max(0.,dot(N,V)),2.4);
+ float rim=pow(clamp(1.-dot(N,V),0.,1.),2.4);
  vec3 steel=mix(vec3(.035,.031,.078),vec3(.21,.228,.334),smoothstep(-.38,.74,ray.y));
  steel+=vec3(.39,.19,.35)*exp(-abs(ray.y)*10.);
  steel+=vec3(.055,.12,.18)*max(0.,ray.y);
@@ -113,6 +114,12 @@ vec3 orb(vec3 N,vec3 V,vec3 uv){
  steel+=vec3(.6,.45,.61)*rim;
  steel+=.034*(rand(gl_FragCoord.xy)-.5);
  float light=1.-smoothstep(.005-aa,.005+aa,d);
+ // Recessed conductive seams and a narrow bevel picked up by the sunset.
+ float edge=smoothstep(.006-aa,.011+aa,d)*(1.-smoothstep(.012-aa,.021+aa,d));
+ steel*=.53+.47*smoothstep(.004-aa,.012+aa,d);
+ steel+=edge*vec3(.23,.17,.22)*(.55+.45*ray.y);
+ vec3 cell=mix(vec3(.26,.83,1.),vec3(1.,.75,.22),locked);
+ steel+=cell*pulse*rim*.44;
  return steel+vec3(1.,.78,.32)*light+vec3(.33,.146,.03)*(1.+pulse)*exp(-d*43.);
 }
 void main(){
@@ -147,7 +154,17 @@ void main(){
    else if(kind==3){
      float l=.28+.44*max(0.,dot(N,sun))+.21*abs(dot(N,V));
      rgb=mix(vec3(1.,.52,.044),vec3(1.,1.,.68),l)+pulse*.17;
+     // The torus carries a continuous circular coordinate, including the seam.
+     // Four ribbed collars catch the moving energy wave. They illuminate while locked.
+     float axis=abs(c.y*c.z);
+     float collar=1.-smoothstep(.076,.092,axis);
+     float groove=1.-smoothstep(.004,.013,abs(axis-.050));
+     vec2 rotor=vec2(c.y*c.y-c.z*c.z,2.*c.y*c.z);
+     float wave=pow(clamp(.5+.5*dot(rotor,waveAngle),0.,1.),6.);
+     vec3 alloy=vec3(.14,.085,.19)+vec3(.81,.54,.32)*l*l+groove*vec3(.49,.81,1.);
+     rgb=mix(rgb,alloy,collar*.89);
      if(c.x>cleared)rgb=mix(rgb,vec3(.33,.215,.4),.50);
+     else rgb+=vec3(.3,.34,.48)*wave+vec3(.54,.31,.075)*locked;
    }else if(kind==4){
      vec2 q=vec2(p.x+p.z,p.y);
      float vein=abs(fract(q.x*.51-q.y*.39)-.5);
@@ -159,14 +176,24 @@ void main(){
  pixel=vec4(rgb+(rand(gl_FragCoord.xy)-.5)*.009,1.);
 }`;
 
-// Merge the whole level into one draw. Only the ball transform and light sprites change.
+// One immutable mesh shared by successive visits. Each WebGL context owns its GPU buffers.
+// Route ranges are ordered front to back so earlier, off-camera sections can be skipped.
+let level;
 function world(){
- const out=[],lights=[];
+ const out=[],indices=[],starts=[],lights=routes.map(()=>[]);
  const black=[.13,.117,.175],iron=[.244,.198,.243],teal=[.38,.99,1.],ice=[.2,.7,.95],neon=[1.,.542,1.];
  let seed=407;
  function random(){seed=Math.imul(1664525,seed)+1013904223|0;return (seed>>>0)/4294967296}
- function vertex(v,n,c,k){out.push(...v,...n,...c,k)}
- function quad(a,b,c,d,n,t,k){for(let v of [a,b,c,a,c,d])vertex(v,n,t,k)}
+ function vertex(v,n,c,k){const i=out.length/10;out.push(...v,...n,...c,k);return i}
+ function quad(a,b,c,d,n,t,k){
+   const i=vertex(a,n,t,k);vertex(b,n,t,k);vertex(c,n,t,k);vertex(d,n,t,k);
+   indices.push(i,i+1,i+2,i,i+2,i+3);
+ }
+ // Inlaid arrows and radial dial ticks need only their glowing upper faces.
+ function stripe(o,w,d,color,a){
+   const corner=(x,z)=>add(o,yaw(a,[w*x*.5,0,d*z*.5]));
+   quad(corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1),[0,1,0],color,2);
+ }
  function block(o,w,h,d,color,k=0,a=0){
    const f=(x,y,z)=>add(o,yaw(a,[w*x*.5,h*y*.5,d*z*.5]));
    const A=f(-1,-1,-1),B=f(1,-1,-1),C=f(1,-1,1),D=f(-1,-1,1),
@@ -179,34 +206,27 @@ function world(){
  function arc(o,r1,r2,depth,a,th,delta,col,k=0){
    const p=(r,t,z)=>add(o,yaw(a,[r*cos(t),r*sin(t),z]));
    const b=th+delta,f=depth/2,normal=yaw(a,[cos((th+b)/2),sin((th+b)/2),0]);
-   quad(p(r1,th,-f),p(r1,b,-f),p(r2,b,-f),p(r2,th,-f),yaw(a,[0,0,-1]),col,k);
+   // Front and inner LED strips are flush inlays, not five-sided solids.
+   if(k!==2||depth<.05)quad(p(r1,th,-f),p(r1,b,-f),p(r2,b,-f),p(r2,th,-f),yaw(a,[0,0,-1]),col,k);
+   if(k===2&&depth<.05)return;
    quad(p(r1,th,-f),p(r1,b,-f),p(r1,b,f),p(r1,th,f),normal.map(x=>-x),col,k);
+   if(k===2)return;
    quad(p(r2,th,-f),p(r2,b,-f),p(r2,b,f),p(r2,th,f),normal,col,k);
-   for(let t of [th,b])quad(p(r1,t,-f),p(r1,t,f),p(r2,t,f),p(r2,t,-f),yaw(a,[sin(t),-cos(t),0]),col,k);
+   for(let t of [th,b])quad(p(r1,t,-f),p(r1,t,f),p(r2,t,f),p(r2,t,-f),yaw(a,[sin(t)*(t===th?1:-1),cos(t)*(t===th?-1:1),0]),col,k);
  }
  function surface(u,v,sample,k){
+   const first=out.length/10;
    for(let i=0;i<u;i++){
-    let a=sample(i/u,0),b=sample((i+1)/u,0);
-    for(let j=1;j<=v;j++){
-     const d=sample(i/u,j/v),c=sample((i+1)/u,j/v);
-     for(const pt of [a,b,c,a,c,d])vertex(...pt,k);
-     a=d;b=c;
-    }
+    for(let j=0;j<=v;j++)vertex(...sample(i/u,j/v),k);
    }
- }
- for(const [x,y] of [[-1,-1],[3,-1],[-1,3]])vertex([x,y,0],[0,1,0],black,6);
- for(let i=0;i<118;i++){
-   const sign=i%2?-1:1,x=sign*(6+random()*24),y=random()*16-8,z=random()*94-4,
-   w=1+random()*2.8,col=[.14+random()*.12,.11+random()*.11,.183+random()*.13];
-   if((z<18&&abs(x)<16)||(x>0&&z<28&&abs(x)<23))continue;
-   block([x,y-12,z],w,24,w,col);
-   if(i%3===0){
-    block([x,y-4,z-w/2],.055,6,.07,i%2?neon:teal,2);
-    block([x,y,z],w,.063,w,i%2?neon:teal,2);
+   for(let i=0;i<u;i++)for(let j=0;j<v;j++){
+    const a=first+i*(v+1)+j,b=first+((i+1)%u)*(v+1)+j;
+    if(k!==5||j>0)indices.push(a,b,b+1);
+    if(k!==5||j<v-1)indices.push(a,b+1,a+1);
    }
-   if(i%4===1&&abs(x)>10)block([x*.8,y+.25,z],w*.375,8,w*.375,ice,4,.23);
  }
  pads.forEach((o,i)=>{
+  starts.push(indices.length);
   const a=routes[min(i,total-1)].angle;
   const at=(x,y,z)=>add(o,yaw(a,[x,y,z]));
   if(i===0){
@@ -221,22 +241,24 @@ function world(){
    for(let j=0;j<seg;j++){
      const th=j*TAU/seg,b=(j+1)*TAU/seg;
      const p=(r,t,y)=>at(r*cos(t),y,r*sin(t));
-     quad(o,o,p(2.04,th,0),p(2.04,b,0),[0,1,0],iron,1);
+     const top=[0,1,0];
+     indices.push(vertex(o,top,iron,1),vertex(p(2.04,th,0),top,iron,1),vertex(p(2.04,b,0),top,iron,1));
      quad(p(2.04,th,0),p(2.04,b,0),p(2.04,b,-.54),p(2.04,th,-.54),yaw(a,[cos(th),0,sin(th)]),j%2?iron:black,0);
      quad(p(1.946,th,.009),p(1.946,b-.038,.009),p(2.003,b-.038,.009),p(2.003,th,.009),[0,1,0],neon,2);
-     block(p(1.42,th,.009),.09,.014,j%3===0?.68:.22,teal,2,a-th-PI/2);
+     stripe(p(1.42,th,.016),.09,j%3===0?.68:.22,teal,a-th-PI/2);
      if(j%4===0)block(p(2.036,th,-.36),.037,.064,.57,teal,2,a-th);
    }
   }
   if(i<total){
-   for(let j=0;j<3;j++)for(let s of [1,-1])block(at(.35*s,.024,.282*j+.46),.8,.018,.114,teal,2,a+s*.48);
+   for(let j=0;j<3;j++)for(let s of [1,-1])stripe(at(.35*s,.033,.282*j+.46),.8,.114,teal,a+s*.48);
    const ring=point(i,.5);
    surface(64,9,(u,v)=>{
     const t=u*TAU,b=v*TAU;
     const n=yaw(a,[cos(t)*cos(b),sin(t)*cos(b),sin(b)]);
     const p=add(ring,yaw(a,[cos(t)*1.05,sin(t)*1.05,0]));
-    if(!v)lights.push({p,i});
-    return [add(p,n.map(x=>x*.071)),n,[i,0,0]]
+    if(!v)lights[i].push(p);
+    const tube=.071+.016*(1-ease(abs(sin(t)*cos(t))/.14));
+    return [add(p,n.map(x=>x*tube)),n,[i,cos(t),sin(t)]]
    },3);
    for(let pass=0;pass<2;pass++){
     const o=point(i,pass?.78:.32);
@@ -260,7 +282,21 @@ function world(){
    const a=u*TAU,t=v*PI,n=[cos(a)*sin(t),cos(t),sin(a)*sin(t)];
    return [n,n,n];
  },5);
- return {verts:new Float32Array(out),lights};
+ for(let i=0;i<118;i++){
+   const sign=i%2?-1:1,x=sign*(6+random()*24),y=random()*16-8,z=random()*94-4,
+   w=1+random()*2.8,col=[.14+random()*.12,.11+random()*.11,.183+random()*.13];
+   if((z<18&&abs(x)<16)||(x>0&&z<28&&abs(x)<23))continue;
+   block([x,y-12,z],w,24,w,col);
+   if(i%3===0){
+    block([x,y-4,z-w/2],.055,6,.07,i%2?neon:teal,2);
+    block([x,y,z],w,.063,w,i%2?neon:teal,2);
+   }
+   if(i%4===1&&abs(x)>10)block([x*.8,y+.25,z],w*.375,8,w*.375,ice,4,.23);
+ }
+ // Depth-test the expensive procedural sky last, shading only uncovered samples.
+ for(const [x,y] of [[-1,-1],[3,-1],[-1,3]])indices.push(vertex([x,y,0],[0,1,0],black,6));
+ if(out.length/10>65535)throw new Error('Aether Leap mesh exceeds the 16-bit index limit');
+ return {verts:new Float32Array(out),indices:new Uint16Array(indices),starts,lights};
 }
 
 function renderer(gl){
@@ -274,18 +310,21 @@ function renderer(gl){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);
  const loc={};
- for(const name of 'eye forward right up ball lens roll tm scale cleared pulse'.split(' '))loc[name]=gl.getUniformLocation(program,name);
- const mesh=world();
- const buffers=[gl.createBuffer(),gl.createBuffer()];
+ for(const name of 'eye forward right up ball lens roll tm scale cleared pulse locked waveAngle'.split(' '))loc[name]=gl.getUniformLocation(program,name);
+ const mesh=level??=world();
+ const buffers=[gl.createBuffer(),gl.createBuffer(),gl.createBuffer()];
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffers[2]);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh.indices,gl.STATIC_DRAW);
  gl.bindBuffer(gl.ARRAY_BUFFER,buffers[0]);gl.bufferData(gl.ARRAY_BUFFER,mesh.verts,gl.STATIC_DRAW);
- const points=new Float32Array(1200*10);
+ const points=new Float32Array(640*10);
  let pos=0;
  function light(p,d,c,core=.8,halo=.5){
    if(pos>=points.length)return;
-   for(const q of [...p,d,core,halo,...c,7])points[pos++]=q;
+   points[pos++]=p[0];points[pos++]=p[1];points[pos++]=p[2];
+   points[pos++]=d;points[pos++]=core;points[pos++]=halo;
+   points[pos++]=c[0];points[pos++]=c[1];points[pos++]=c[2];points[pos++]=7;
  }
  for(let i=0;i<4;i++)gl.enableVertexAttribArray(i);
- function render(w,h,eye,theta,tilt,ball,roll,tm,cleared,pulse){
+ function render(w,h,eye,theta,tilt,ball,roll,tm,cleared,pulse,locked){
    const f=1.98*min(1,.97*w/h);
    gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
    gl.uniform3fv(loc.eye,eye);gl.uniform3fv(loc.ball,ball);
@@ -293,12 +332,18 @@ function renderer(gl){
    gl.uniform3fv(loc.right,yaw(theta,[1,0,0]));
    gl.uniform3fv(loc.up,yaw(theta,[0,cos(tilt),sin(tilt)]));
    gl.uniform2f(loc.lens,f*h/w,f);
-   for(const [name,v] of Object.entries({roll,tm,cleared,pulse,scale:h*f*.5}))gl.uniform1f(loc[name],v);
-   for(const {p,i} of mesh.lights)if(i===cleared)light(p,.85,[1.,.47,.06],0,.132);
+   gl.uniform2f(loc.waveAngle,cos(2.6*tm),sin(2.6*tm));
+   gl.uniform1f(loc.roll,roll);gl.uniform1f(loc.tm,tm);gl.uniform1f(loc.cleared,cleared);
+   gl.uniform1f(loc.pulse,pulse);gl.uniform1f(loc.locked,locked);gl.uniform1f(loc.scale,h*f*.5);
+   const halo=locked?[1.,.73,.13]:[1.,.47,.06];
+   for(const p of mesh.lights[cleared]||[])light(p,locked?.98:.85,halo,0,locked?.17:.132);
    for(let k=0;k<2;k++){
     gl.bindBuffer(gl.ARRAY_BUFFER,buffers[k]);
     for(let i=0;i<4;i++)gl.vertexAttribPointer(i,i===3?1:3,gl.FLOAT,false,40,i*12);
-    if(k===0)gl.drawArrays(gl.TRIANGLES,0,mesh.verts.length/10);
+    if(k===0){
+      const start=mesh.starts[max(0,cleared-1)];
+      gl.drawElements(gl.TRIANGLES,mesh.indices.length-start,gl.UNSIGNED_SHORT,start*2);
+    }
     else{
       gl.bufferData(gl.ARRAY_BUFFER,points.subarray(0,pos),gl.DYNAMIC_DRAW);
       gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
@@ -453,10 +498,21 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
       const d=charging?.2:.116;
       if(x>.07)view.light(point(rings,x,reach),d,color,charging?1:.65,charging?.7:.35)
     }
-    if(charging)for(let n=0;n<48;n++){
-     const a=n*TAU/48;
-     view.light(add(ball,[cos(a)*.66,-.46,sin(a)*.66]),.135,color,.19,.48)
-    }
+    if(charging){
+     // Project the same timing window as the HUD below the sphere. The front
+     // arc follows the camera, with a brighter traveling tip and two gold stops.
+     const bearing=dir-Math.atan2(1.74+head,3.54);
+     const dial=(t,r=.88)=>add(ball,yaw(bearing+1.17-2.34*t,[0,-.464,-r]));
+     const {target,tolerance}=cfg();
+     for(let n=0;n<=40;n++){
+       const filled=n/40<=pulse,gate=abs(n*2.5-target)<=tolerance;
+       view.light(dial(n/40),gate?.106:.076,gate?gold:color,filled?.72:.16,filled?.40:.21);
+     }
+     for(const edge of [target-tolerance,target+tolerance]){
+       view.light(dial(edge/100,.95),.122,gold,.94,.52);
+     }
+     view.light(dial(pulse),.22,color,1.18,1.03);
+   }
   }
   if(flight){
     for(let j=1;j<=32;j++){
@@ -493,15 +549,17 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
     view.light(add(pivot,[r*sin(a),1.88+r*cos(a),2.92]),.14,j%3?white:gold,.54,.66)
   }
   const crossed=rings+Number(flight&&success&&t>=.5);
-  view.render(w,h,cam,eyeYaw,.2,ball,spin,starTime,crossed,pulse);
+  view.render(w,h,cam,eyeYaw,.2,ball,spin,starTime,crossed,pulse,phase==='charging'&&good()?1:0);
  }
  function tick(ms){
   frame=0;
   if(!active||paused||document.hidden)return;
+  const moving=phase==='charging'||phase==='flying'||phase==='miss';
+  // Input and landings keep their full cadence. Only the resting vista slows down.
+  const interval=moving?14:impact||burst||phase==='won'?32:46;
+  if(last>=0&&ms-last<interval&&(moving||!reduce.matches)){queue();return}
   const {width,height}=canvas.getBoundingClientRect();
   if(!width||!height)return;
-  const moving=['charging','flying','miss'].includes(phase);
-  if(last>=0&&ms-last<(moving?14:32)&&!reduce.matches){queue();return}
   // Simulation runs on visible elapsed time. Only ambient drift is damped.
   const dt=last<0?0:max(0,(ms-last)/1000);
   last=ms;tm+=min(.15,dt);next(dt,ms);
@@ -521,6 +579,9 @@ export function mountLeap(canvas,emit,reduce,lost,_onLimb,checkpoint){
  const on={
    pointerdown(e){
      if(replay){replay=null;return}
+     if(e.pointerType==='touch'&&!e.isPrimary&&phase==='charging'&&source!=='key'){
+       cancel();return
+     }
      if(!active||paused||document.hidden||!e.isPrimary||e.button!==0||!['won','ready'].includes(phase))return;
      e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);arm(e.pointerId,e)
    },
