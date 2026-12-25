@@ -1,5 +1,5 @@
 /* The studio's host follows a projected point on the keyboard. */
-.headline .eyebrow{font-size:clamp(.71rem,.85vw,1rem);letter-spacing:.2em;padding-left:.45em}
+.headline .eyebrow{font-size:clamp(.71rem,.85vw,1rem);letter-spacing:.2em}
 .headline .intro{margin:1.12em 0 0 .08em;max-width:32ch;font-size:clamp(1.06rem,1.55vw,1.6rem);letter-spacing:-.03em;line-height:1.42;text-wrap:balance;color:#efe5df;text-shadow:0 1px 8px #0008}
 .hero .headline .actions{gap:clamp(8px,1vw,22px);margin-top:clamp(18px,2.1vw,35px)}
 .hero .headline .pill{font-size:clamp(.91rem,1.15vw,1.28rem);padding-inline:1.23em;gap:.55em}

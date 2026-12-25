@@ -291,12 +291,6 @@ function gamepad(g) {
     if(sign<0)layers.reverse()
     loft(p,layers,face,edge,smooth)
   }
-  function panelLogo(cx,cy,z,s,ma,side=1){
-    for(let i=-1;i<=1;i++){
-      let x=cx+s*i*.102
-      plate([[x-.080*s,cy-.081*s],[x-.013*s,cy-.081*s],[x+.080*s,cy+.081*s],[x+.013*s,cy+.081*s]],z,z+side*.009,.002,ma)
-    }
-  }
   function screw(x,y,z,dir=1,r=.043){
     cylinder(x,y,z,r*1.25,.009,m.gap,10)
     cylinder(x,y,z+.005*dir,r,.013,m.bolt,10,.003)
@@ -331,7 +325,6 @@ function gamepad(g) {
   g.box([0,.407,.083],[1.583,1.065,.068],.03,m.gasket)
   g.box([0,.407,.128],[1.461,.995,.065],.03,m.carbon)
   g.box([0,.427,.167],[1.275,.757,.018],.009,m.soft)
-  panelLogo(0,.424,.178,1.76,m.shine)
   for(let i=-4;i<=4;i++)
     g.box([.115*i,.012,.162],[.069,.047,.018],0,m.copper)
   for(const s of [-1,1]){
@@ -402,7 +395,6 @@ function gamepad(g) {
     g.box([x,y,.15],[size,size,.06],0,m.gasket)
     g.box([x,y,.18],[size*.88,size*.88,.017],0,m.silicon)
     if(main) {
-      panelLogo(x,y,.189,.76,m.red)
       cylinder(x-.151,y-.151,.191,.017,.006,m.brass,10)
     }else cylinder(x-size*.24,y-size*.24,.191,.012,.005,m.foil,8)
     for(let i=0;i<pins;i++){
@@ -491,7 +483,6 @@ function gamepad(g) {
     }
   }
   g.box([0,.415,.023],[.385,.385,.051],.009,m.gasket)
-  panelLogo(0,.415,-.003,.72,m.copper,-1)
   // Two independent gimbal housings with collars and keyed drive shafts.
   for (const [x,y] of [[-1.287,.724],[.646,.075]]){
     cylinder(x,y,.026,.163,.055,m.gasket,16)
@@ -519,7 +510,6 @@ function gamepad(g) {
     [.524,.604],[.24,.331],[-.24,.331],[-.524,.604]],8)
   plate(centerPlate,.246,.281,.012,m.gap,m.gap)
   plate(centerPlate.map(([x,y])=>[x*.963, .83+(y-.83)*.952]),.278,.32,.022,m.carbon,m.crown)
-  panelLogo(0,.864,.321,1.30,m.red)
   line([[-.324,1.07],[.324,1.07]],.32,.011,m.gap)
   line([[-.119,1.07],[.119,1.07]],.326,.007,m.led)
   for(const s of [-1,1]){
@@ -601,10 +591,6 @@ function gamepad(g) {
     const actuatorLine=bez([[.96,1.324],[1.185,1.525,1.59,1.475,1.771,1.207]],12)
     line(mirror(actuatorLine,s),.186,.016,m.shine)
     line(mirror(actuatorLine.map(([x,y])=>[x,y-.029]),s),.187,.009,m.red)
-    for(let j=-1;j<=1;j++){
-      const h=1.334+j*.074
-      line(mirror([[h-.027,1.268],[h+.012,1.328]],s),.188,.016,m.graphite)
-    }
     // Keyed pivot of the shoulder paddle and its return spring housing.
     cylinder(s*1.287,1.176,.191,.081,.018,m.bolt,14)
     cylinder(s*1.287,1.176,.204,.05,.012,m.gap,6)
@@ -692,16 +678,11 @@ function gamepad(g) {
   line(edgeRail,.336,.009,m.shine)
   line(edgeRail.slice(8,15),.337,.012,m.red)
   line(edgeRail.slice(16,19),.337,.012,m.led)
-  for(let j=0;j<3;j++){
-    const x=2.053+j*.061
-    line([[x-.049,-1.155],[x-.026,-1.093]],.321,.013,j===0?m.red:m.shine)
-  }
   // Rear inspection hatch, conductive contacts and vents.
   g.move([.015,.025,-1])
   const hatch=bez([[-.708,.873],[-.638,.978],[.638,.978],[.708,.873],[.631,.056],[.512,-.064],[-.512,-.064],[-.631,.056]],4)
   plate(hatch,-.376,-.392,.012,m.gap)
   plate(inset(hatch,0,.42,.966),-.388,-.423,.029,m.soft,m.graphite)
-  panelLogo(0,.617,-.423,1.56,m.graphite,-1)
   for(let j=-3;j<=3;j++)g.box([j*.124,.153,-.428],[.074,.04,.011],0,m.bolt)
   g.box([0,.332,-.423],[.359,.023,.012],.003,m.scarlet)
   g.move(back)
@@ -819,10 +800,6 @@ function gamepad(g) {
       rocker.push([dx+u*cos(t)-v*sin(t),dy+u*sin(t)+v*cos(t)])
     const arrow=(a,b)=>[dx+a*cos(t)-b*sin(t),dy+a*sin(t)+b*cos(t)]
     line([arrow(.238,-.044),arrow(.292,0),arrow(.238,.044)],.511,.009,m.ghost,5)
-    for(let j=0;j<3;j++){
-      const r=.141+.025*j
-      line([arrow(r,-.063),arrow(r,.063)],.51,.004,m.rubber,4)
-    }
   }
   plate(rocker,.35,.491,.023,m.shine,m.edge)
   plate(inset(rocker,dx,dy,.97),.489,.509,.012,m.graphite,m.crown)
@@ -1043,13 +1020,11 @@ function mouse(g) {
   plate(0,.134,-.143,.18,.035,.096,frame)
   plate(.057,.153,-.143,.018,.005,.058,pcbEdge)
   for(let i=0;i<3;i++){
-    plate(-.027,.153,-.164+i*.016,.062,.005,.005,satin)
     plate(0,.132,-.581+i*.027,.107,.034,.017,nickel)
     plate(0,.132,-.581+i*.027,.077,.036,.019,frame)
   }
   plate(0,.141,.08,.166,.058,.196,frame)
   plate(0,.17,.08,.119,.008,.134,glass)
-  for(const x of [-.026,0,.026])plate(x,.175,.08,.013,.004,.061,gold,[0,-.4,0])
   // USB-C shell and tongue, with the front-facing aperture left dark.
   g.box([0,.138,-.711],[.155,.079,.123],.017,satin)
   g.box([0,.138,-.776],[.128,.055,.016],.008,cut)
@@ -1065,7 +1040,6 @@ function mouse(g) {
   }
   plate(0,.205,.206,.402,.123,.031,copper)
   for(let i=0;i<5;i++)plate(-.059,.279,.304+i*.022,.106-i*.014,.004,.007,teflon)
-  for(let i=0;i<3;i++)plate(.059+i*.027,.279,.347,.015,.005,.096,led,[0,-.41,0])
   for(const s of signs){
     contour([[.14+s*.014,.209,.206],[.14+s*.014,.205,.162],[.183+s*.014,.18,.136],[.245+s*.014,.142,.136],[.254+s*.014,.128,.091]],.009,s<0?grip:red)
   }
@@ -1149,14 +1123,6 @@ function mouse(g) {
       const z=.44+i*.031
       contour(line(4,0,1).map(t=>palm(s*(.87+.089*t),z+.033*t)),.008,cut)
     }
-  }
-  // Surface-conforming illuminated slash inlays on the palm.
-  for(const index of [-1,0,1]){
-    const logo=(t,z)=>{
-      const x=index*.082+t*.026-(z-.424)*.475
-      return top(x/section(z)[0],z,.0034)
-    }
-    surf([-1,0,1],line(7,.33,.518),logo,led)
   }
   g.move([0,.46,-.083])
   surf([-1,1],frontZ.slice(0,8),(u,z)=>top(u*(gap(z)+.024),z,-.014),cut)
@@ -1284,11 +1250,6 @@ function headset(g) {
      const a=(i-14)*.068;
      tube([point(a,.095,d*.131),point(a+.044,.095,d*.131)],.0065,thread,3)
    }
- }
- for(const i of [-1,0,1]){
-   const a=i*.069;
-   const p=[point(a-.04,.094,.083),point(a,.094,.083),point(a+.04,.094,-.083),point(a,.094,-.083)];
-   tri(p[0],p[1],p[2],steel);tri(p[0],p[2],p[3],steel)
  }
  g.move([0,0,0]);
  ribbon(-.98,.98,-.178,-.045,.175,.045,leather,28);
@@ -1428,14 +1389,6 @@ function headset(g) {
      trace(.963,.449,a,a+1.97,.01,crimson,14);
      trace(.962,.449,a+.035,a+.25,.011,red,3);
    }
-   for(let i=-1;i<=1;i++){
-     const slash=(x,w,h,m)=>{
-       const pt=(dy,dz)=>[x*s,cy+dy,-s*(i*.092+dz+dy*.46)];
-       const p=[pt(-h,-w),pt(-h,w),pt(h,w),pt(h,-w)],N=[s,0,0];
-       for(let j=1;j<=2;j++)tri(p[0],p[j],p[j+1],m,N,N,N);
-     };
-     slash(1.041,.037,.119,rubber);slash(1.044,.027,.106,red)
-   }
    // Two floating yokes, fixed by anodized journals on ±Z.
    for(const d of [-1,1]){
      move(.055,.117,d*.099);
@@ -1540,7 +1493,6 @@ function deck(g){
  shell(g,0,0,[[-1.491,3.6,2.53,.15,ink],[-1.478,3.64,2.57,.17,alloy],[-1.462,3.68,2.61,.18,dark]]);
  for(const side of [-1,1]){
    for(let i=0;i<18;i++)box([side*2.34,-1.466,(i-8.5)*.108],[.71,.009,.061],0,dark,[0,side*.12,0]);
-   for(let i=0;i<3;i++)box([(i-1)*.19,-1.499,0],[.111,.02,.53],.005,cherry,[0,.37,0])
  }
 
  line(g,0,-.947,0,6.32,3.7,.247,ink,.012);
@@ -1631,10 +1583,6 @@ function deck(g){
      const a=j*Math.PI/24;
      g.box([x+Math.sin(a)*.39,-.915,z+Math.cos(a)*.39],[.013,.009,j%6===0?.078:.042],0,j%6===0?red:alloy,[0,a,0]);
    }
-   for(const s of [-1,1])for(let i=0;i<3;i++){
-      const tx=x+s*(w*.5-.12-i*.029),tz=z+s*(d*.5-.13-i*.029);
-      g.tube([[tx,-.917,tz-s*.26],[tx,-.917,tz-s*.059],[tx-s*.059,-.917,tz],[tx-s*.26,-.917,tz]],.006,i===0?brushed:ink,4)
-   }
    for(const dx of [-.056,0,.056])g.cyl([x+dx,-.916,z],.018,.022,gold,'y',12,.004)
  }
 }
@@ -1701,7 +1649,6 @@ function keyboard(g){
    g.cyl([x,.172,z],.061,.016,coal,'y',8);
    for(const axis of [0,1])g.box([x,.163,z],axis?[.043,.004,.084]:[.088,.004,.041],0,dark);
    if(r===2&&(char==='F'||char==='J'))g.box([x,h+.003,z+.065],[.083,.007,.011],.003,legend);
-   if(char===' ')for(let k=-1;k<=1;k++)g.box([x+k*.055,h+.001,z],[.031,.004,.078],0,red,[0,-.44,0]);
    for(const p of (alpha[char]||'').split('|')){
     const pc=c=>[x+(Number(c)%3-1)*.027,h+.002,z+(Math.floor(Number(c)/3)-1)*.038];
     for(let k=1;k<p.length;k++){
@@ -1713,7 +1660,6 @@ function keyboard(g){
   }
  }
  g.move([0,0,0]);
- for(let i=0;i<3;i++)g.box([1.644+i*.06,.087,.789],[.032,.071,.011],0,red,[0,0,-.43]);
 }
 
 function station(){
@@ -1722,7 +1668,7 @@ function station(){
    const raw=mesh(build),bins=new Map();
    for(let i=0;i<raw.length;i+=45){
      const [x,y,z]=[raw[i+6],raw[i+7],raw[i+8]];
-     // Batch identical timing into single draw calls, keeping rigid screws and logos in sync.
+     // Batch identical timing into single draw calls, keeping rigid parts in sync.
      let layer=0;
      if(id===0 && y<0)layer=6;
      if(id===2)layer=y>.57?4:y>.3?3:y>.21?2:y>0?1:0;
@@ -2386,29 +2332,6 @@ function turn(side, x, y, z) {
 function detail(g, s, x, y, z, w, h, d, mat, bevel = 0) {
   g.box(turn(s,x,y,z), s&1 ? [d,h,w] : [w,h,d], bevel, mat)
 }
-function slashes(g, size, yAt, normAt, pad = 0, inset = cavity, inlay=led) {
-  for (let k=-1; k<=1; ++k) {
-    const x0 = size * .294 * k
-    for (const [add, height, mat] of [[.024,.003,inset],[.007,.007,cherry],[0,.012,inlay]]) {
-      const extent = (.361 + add) * size, halfWidth = (.096 + add) * size
-      const point = (x,z) => [x, yAt(x,z) + height * size + pad, z]
-      let prevL, prevR, prevNL, prevNR
-      for (let i=0; i<=12; ++i) {
-        const z = (i/6 - 1) * extent, x = x0 - .442*z
-        const l=point(x-halfWidth,z), r=point(x+halfWidth,z)
-        const nl=normAt(l[0],z), nr=normAt(r[0],z)
-        if (i) {
-          g.tri(prevL,l,r,mat,prevNL,nl,nr)
-          g.tri(prevL,r,prevR,mat,prevNL,nr,prevNR)
-        }
-        prevL=l; prevR=r; prevNL=nl; prevNR=nr
-      }
-    }
-  }
-}
-
-// Topography sampled analytically. This keeps the gloss rolling smoothly
-// along the bowl while the slash inlays stay flush with the concave surface.
 const bowl = (x,z) => 1.226 + .084*x*x + .027*z*z - .037*z
 const slope = (x,z) => unit([-.168*x,1,.037-.054*z])
 function capShell(g,variant) {
@@ -2469,7 +2392,6 @@ function capShell(g,variant) {
     const [a,na] = old[i], [b,nb] = old[(i+1)%old.length]
     g.tri([0,bowl(0,0),0],b,a,surface,slope(0,0),nb,na)
   }
-  slashes(g,.96,bowl,slope,0,cavity,variant===2 ? finish('#ffecd2',.12,.32,.43) : led)
   g.cyl([0,.75,0],.335,.52,graphite,'y',40,.03)
   g.cyl([0,.49,0],.243,.026,cavity,'y',32,.006)
   for (const w of [-1,1]) {

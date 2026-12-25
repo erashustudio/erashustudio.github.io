@@ -1,0 +1,94 @@
+/* SHU holds the ledge at 87.5% of the frame, with the fingers in front. */
+.shu-peek {
+  --size: clamp(120px, 11.4vw, 182px);
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 0;
+  width: var(--size);
+  max-width: none;
+  aspect-ratio: 352 / 210;
+  transform-origin: 50% 87.5%;
+  transform: translate(-50%, -87.5%) rotate(var(--angle, 0deg));
+  pointer-events: none;
+  user-select: none;
+  overflow: hidden;
+  visibility: hidden;
+  transition: visibility 0s .33s;
+}
+.shu-peek img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transform: translateY(101%);
+  transition: transform .32s cubic-bezier(.55,0,.85,.48);
+}
+.shu-peek.up {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.shu-peek.up img {
+  transform: none;
+  animation: peek-in .85s both;
+}
+@keyframes peek-in {
+  0% { transform: translateY(101%) }
+  33% { transform: translateY(43%) }
+  48% { transform: translateY(47%) }
+  81% { transform: translateY(-2%) }
+  100% { transform: translateY(0) }
+}
+
+/* Attach the hands to the top edge even as the cards tilt on scroll. */
+.projects .section-top { margin-bottom: clamp(76px, 6.9vw, 110px) }
+.gallery .project { position: relative }
+.gallery .shu-peek { left: 66% }
+.gallery.single .project-open { align-items: start }
+.gallery.single .caption { align-self: center }
+@media (min-width: 741px) {
+  .gallery.single .shu-peek { left: 32% }
+}
+@media (min-width: 1000px) {
+  .gallery .game .shu-peek { left: 52% }
+}
+
+/* A sideways entrance from the window edge and a final look over the footer. */
+.studio { position: relative; overflow: clip }
+.studio-pic img { object-fit: contain; object-position: center; mask-image: none }
+.studio-pic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 56% 54% at 50% 59%, #65100d66, transparent);
+  pointer-events: none;
+}
+.studio .shu-peek {
+  --angle: 90deg;
+  --size: clamp(112px, 12.2vw, 194px);
+  left: 0;
+  top: 42%;
+}
+.contact { position: relative }
+.contact .shu-peek {
+  --size: clamp(118px, 13vw, 208px);
+  left: 82%;
+  top: 100%;
+}
+.contact + footer, main:has(.contact) + footer { border-top: 1px solid #ffffff24 }
+@media (max-width:740px), (max-aspect-ratio:4/5) and (max-width:1050px) {
+  .studio .shu-peek { top: 48vw }
+  .contact .shu-peek { left: 76% }
+  .section.contact { padding-bottom: clamp(78px, 10vw, 108px) }
+}
+@media (max-width: 480px) {
+  .projects .section-top { margin-bottom: 69px }
+  .gallery .shu-peek { --size: 112px; left: 72% }
+}
+
+/* Product demos already have a rule above the closing invitation. */
+.talk, .cta { position: relative; margin-top: clamp(78px, 7.2vw, 114px) }
+.talk .shu-peek, .cta .shu-peek { left: 77% }
+body:has(dialog[open]) .shu-peek { visibility: hidden; transition: none }
+@media (prefers-reduced-motion: reduce) {
+  .shu-peek, .shu-peek img { animation: none !important; transition: none }
+}
