@@ -223,109 +223,172 @@ for(const panel of [brief,viewer])panel.addEventListener('close',syncClips);
 previewVisibility();
 const filmNames=new Map($$('.project.game .project-open').map(b=>[b.dataset.project,$('strong',b).textContent]));
 const films=[...filmNames.keys()], rail=$('.film-rail',detail);
-let showing='';
-// Keep the full movie unrequested on a direct 3D link. Stale loads may never
-// start another render loop after closing the panel or changing films.
-let pondWidget=null;
-function endPond(){
- const old=pondWidget;pondWidget=null;
- if(old)old.dispose();
- detail.classList.remove?.('pond-active');
+// One controller per open game. Hold on to the simulation while watching the
+// film, but cancel animation, requests for old views and listeners on close.
+let showing='',experience=null,in3d=false,swapMode=null;
+function releaseGame(){
+ const previous=experience;experience=swapMode=null;in3d=false;
+ previous?.dispose();
+ detail.classList.remove('game-screen','is-3d');
 }
-function buildPond(panel){
- const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]};
- const canvas=$('canvas',panel),on=new Set([1,2,3,4,5]),items=$$('[data-limb]',panel);
- const bars=$$('.rates>div',panel);
- const clear=$('.remove-parts',panel),reset=$('.renew',panel),wait=$('.pond-wait',panel);
+function bindHosts(panel){
+ const buttons=$$('[data-host]',panel),heading=$('.identity h3',panel),copy=$('.identity p',panel);
+ const lines=[
+   tr('Güçlü arka bacaklarıyla yarığı tek sıçrayışta aşar.','Powerful hind legs carry the deer across the ravine in one leap.'),
+   tr('Suya dalar, köklerin arasındaki dar geçitlere sığar.','It dives underwater and slips through gaps between roots.'),
+   tr('Yükselen hava akımlarında kanat çırpmadan süzülür.','It rides rising air currents without beating its wings.')
+ ];
+ const display=({index,visited})=>{
+   heading.textContent=$('span',buttons[index]).textContent;
+   copy.textContent=lines[index];
+   $('.host-count',panel).textContent='0'+(index+1)+' / 03';
+   for(const [i,btn] of buttons.entries())btn.setAttribute('aria-pressed',String(i===index));
+   $('.visited',panel).textContent=visited.length===3?tr('Üç konak keşfedildi','All hosts discovered'):'';
+ };
+ for(const b of buttons)b.disabled=true;
+ display({index:0,visited:[0]});
+ return {display,connect(view){buttons.forEach((btn,i)=>{btn.disabled=false;btn.onclick=()=>view.select(i)})}}
+}
+function bindLeap(panel){
+ const power=$('.power',panel),num=$('.bar-label b',panel),assist=$('.assist',panel);
+ const phase=$('.run-status',panel),attempts=$('.attempts',panel),count=$('.ring-count',panel);
+ const tip=$('.aim-tip',panel),initial=tip.textContent,overlay=$('.pool-label span',panel);
+ let last='',tried=0,cleared=0,helped=0;
+ const display=s=>{
+   const {rings,total,phase:mode,good,target,tolerance}=s;
+   const won=mode==='won';
+   const state=mode+'-'+(good?1:0)+'-'+rings+'-'+s.attempts;
+   const pct=s.power+'%';
+   num.textContent=pct;power.style.setProperty('--power',pct);
+   if(last===state)return;
+   last=state;
+   power.style.setProperty('--low',(target-tolerance)+'%');
+   power.style.setProperty('--window',tolerance*2+'%');
+   power.classList.toggle('on-target',good);
+   count.textContent='0'+rings+' / 0'+total;
+   attempts.textContent=tr('Deneme ','Attempts ')+s.attempts;
+   const short=mode==='charging'?(good?tr('Şimdi bırak','Release now'):tr('Basılı tut','Keep holding')):tr('Basılı tut ve bırak','Hold and release');
+   overlay.textContent=won?tr('Yeniden oyna','Play again'):short;
+   $('.pool-label',panel).classList.toggle('gold',mode==='charging'&&good);
+   $('.pool-label',panel).hidden=mode==='flying'||mode==='miss';
+   const missed=s.power<target?tr('Kısa kaldı','Too short'):tr('Fazla güçlü','Too far');
+   let status='';
+   if(mode==='charging')status=good?tr('Bırak!','Release!'):tr('Nişan al','Aim');
+   else if(mode==='flying')status=tr('Havada','In flight');
+   else if(mode==='miss')status=missed;
+   else if(won)status=tr('Tamamlandı','Finished');
+   else if(s.attempts>tried&&rings===cleared)status=tr('Tekrar dene','Try again');
+   else status=rings?tr('İsabet','On target'):tr('Hazır','Ready');
+   if(mode==='ready'||won){tried=s.attempts;cleared=rings;if(!tried)helped=0}
+   if(phase.textContent!==status)phase.textContent=status;
+   const instruction=won?(helped?tr('Altı halkayı da geçtin. Şimdi yardımsız deneyebilirsin.','All six rings cleared. Try again without assistance.'):tr('Altı halkanın hepsinden geçtin.','You cleared all six rings.')):initial;
+   if(tip.textContent!==instruction)tip.textContent=instruction;
+   assist.setAttribute('aria-disabled',String(!won&&mode!=='ready'));
+   $('span',assist).textContent=won?tr('Yeniden oyna','Play again'):tr('Yardımlı atla','Assisted jump')
+ };
+ return {display,connect(view){
+   assist.onclick=()=>{if(assist.getAttribute('aria-disabled')==='true')return;helped++;view.jump()}
+ }}
+}
+function bindLimbs(panel){
+ const data={"walk":383.5,"atk":30,"health":100,"scale":0.5,"parts":[5,5,35,35,10]},on=new Set([1,2,3,4,5]),items=$$('[data-limb]',panel);
+ const bars=$$('.rates>div',panel),clear=$('.remove-parts',panel);
  const active=i=>on.has(i)?data.parts[i-1]:0;
- const format=n=>n.toLocaleString(english?'en-US':'tr-TR',{maximumFractionDigits:1});
- let view=null,dead=false;
- const recalc=()=>{
+ const fmt=new Intl.NumberFormat(english?'en-US':'tr-TR',{maximumFractionDigits:1});
+ let view;
+ const refresh=()=>{
    const delta=[active(1)+active(2),(active(3)+active(4))*data.scale,active(5)];
    const base=[data.atk,data.walk,data.health],max=[data.parts[0]+data.parts[1],(data.parts[2]+data.parts[3])*data.scale,data.parts[4]];
-   for(let i=0;i<3;i++){
-    const line=bars[i],start=base[i],end=start+delta[i];
-    $('b',line).textContent=format(end);
-    $('i',line).style.setProperty('--bonus',delta[i]/max[i]);
-    $('i',line).style.setProperty('--base',100*start/(max[i]+start)+'%');
-   }
+   bars.forEach((bar,i)=>{
+     $('b',bar).textContent=fmt.format(base[i]+delta[i]);
+     $('i',bar).style.setProperty('--bonus',delta[i]/max[i]);
+     $('i',bar).style.setProperty('--base',100*base[i]/(max[i]+base[i])+'%')
+   });
    for(const b of items)b.setAttribute('aria-pressed',String(on.has(+b.dataset.limb)));
    $('.limb-count',panel).textContent=on.size+' / 5';
    clear.disabled=!on.size;
    view?.queue();
  };
  items.forEach(b=>b.onclick=()=>{
-  const i=Number(b.dataset.limb);
-  if(on.has(i))on.delete(i);else on.add(i);
-  recalc();
+   const i=+b.dataset.limb;
+   if(on.has(i))on.delete(i);else on.add(i);
+   refresh()
  });
- clear.onclick=()=>{on.clear();recalc()};
- reset.onclick=()=>{for(let i=1;i<=5;i++)on.add(i);recalc();view?.reset()};
- recalc();
- function still(){
-  if(dead)return;
-  wait.hidden=false;
-  wait.textContent=tr('3D görünüm kullanılamıyor. Uzuv bonuslarını karşılaştırabilirsin.','3D view unavailable. You can still compare limb bonuses.');
-  canvas.hidden=true;$('.pool-label',panel).hidden=true;
-  panel.classList.add('unavailable')
- }
- import('./pond.js?v=life10').then(({mountPond})=>{
+ clear.onclick=()=>{on.clear();refresh()};
+ refresh();
+ return {display:on,connect(v){view=v},reset(){for(let i=1;i<=5;i++)on.add(i);refresh()}}
+}
+function buildGame(panel,id){
+ const canvas=$('canvas',panel),wait=$('.pond-wait',panel),reset=$('.renew',panel);
+ const ui=({jam:bindLimbs,parazit:bindHosts,aether:bindLeap})[id](panel);
+ let dead=false,view=null;
+ const fail=()=>{
    if(dead)return;
-   view=mountPond(canvas,on,motion,still);wait.hidden=true;
- }).catch(still);
- return {dispose(){dead=true;view?.dispose()}};
+   wait.hidden=false;canvas.hidden=true;$('.pool-label',panel).hidden=true;
+   panel.classList.add('unavailable');
+   wait.textContent=id==='jam'?tr('3D görüntülenemiyor. Uzuvların etkisini karşılaştırabilirsin.','3D unavailable. You can still compare limb bonuses.'):tr('3D sahne açılamadı. Filmi izleyebilir veya yeniden deneyebilirsin.','Unable to load 3D. Try again or watch the film.');
+   if(id!=='jam'){
+     for(const b of $$('button',panel))b.disabled=b!==reset;
+     $('span',reset).textContent=tr('Yeniden dene','Retry');
+     reset.onclick=()=>openWork(id,true,true)
+   }
+ };
+ reset.onclick=()=>{ui.reset?.();view?.reset()};
+ wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
+ const load={
+   jam:()=>import('./pond.js?v=studio11').then(m=>m.mountPond),
+   aether:()=>import('./leap.js?v=studio11').then(m=>m.mountLeap),
+   parazit:()=>import('./hosts.js?v=studio11').then(m=>m.mountHosts)
+ };
+ load[id]().then(mount=>{
+   if(dead)return;
+   view=mount(canvas,ui.display,motion,fail);
+   ui.connect(view);wait.hidden=true;
+   if(panel.hidden)view.pause?.(true);
+ }).catch(e=>{if(!dead){console.warn('3D',e);fail()}});
+ return {pause(flag){view?.pause?.(flag)},dispose(){dead=true;view?.dispose()}}
 }
-function initFilmTools(id,v,fromUrl,direct){
- const copy=$('.copy-film',detail);
- if(!copy?.querySelector)return;
- let copiedTimer;
- const base=copy.getAttribute('aria-label');
- copy.title=base;
+function filmTools(id,v){
+ const panel=$('.pond',detail),film=$('.cinema',detail),btn=$('.swap',detail);
+ const copy=$('.copy-film',detail),note=$('.film-toast',detail);
+ let timer;
+ copy.title=copy.getAttribute('aria-label');
  copy.onclick=async()=>{
-  const url=location.href.split('#')[0]+'#work-'+id+(pondWidget?'-3d':'');
-  let done=false;
-  try{await navigator.clipboard.writeText(url);done=true}catch{}
-  if(!copy.isConnected)return;
-  const note=$('.film-toast',detail);
-  note.hidden=false;
-  note.textContent=done?tr('Bağlantı kopyalandı','Link copied'):url;
-  clearTimeout(copiedTimer);
-  copiedTimer=setTimeout(()=>{note.hidden=true},done?2300:9500);
+   const url=location.href.split('#')[0]+'#work-'+id+(in3d?'-3d':'');
+   let done=false;
+   try{await navigator.clipboard.writeText(url);done=true}catch{}
+   if(!copy.isConnected)return;
+   note.hidden=false;
+   note.textContent=done?tr('Bağlantı kopyalandı','Link copied'):url;
+   clearTimeout(timer);
+   timer=setTimeout(()=>{note.hidden=true},done?2100:9000)
  };
- if(id!=='jam')return;
- const panel=$('.pond',detail),btn=$('.swap',detail);
- const toggle=(open,link)=>{
-  endPond();
-  panel.hidden=!open;
-  detail.classList.toggle('pond-active',open);
-  btn.setAttribute('aria-pressed',String(open));
-  $('.film-toast',detail).hidden=true;
-  detail.scrollTop=0;
-  if(open){
-    v.pause();
-    const replacement=$('canvas',panel).cloneNode(false);
-    replacement.hidden=false;$('.pool-label',panel).hidden=false;
-    panel.classList.remove('unavailable');
-    $('.pond-wait',panel).hidden=false;
-    $('.pond-wait',panel).textContent=tr('3D model yükleniyor…','Loading 3D model…');
-    $('canvas',panel).replaceWith(replacement);
-    pondWidget=buildPond(panel)
-  }else{
-    v.play().catch(()=>{})
-  }
-  if(link)try{history.replaceState(history.state,'',open?'#work-jam-3d':'#work-jam')}catch{}
+ swapMode=(open,link)=>{
+   in3d=open;
+   panel.hidden=!open;film.hidden=open;
+   detail.classList.toggle('is-3d',open);
+   note.hidden=true;
+   detail.scrollTop=0;
+   if(open){
+     v.pause();
+     if(!experience)experience=buildGame(panel,id);
+     else experience.pause(false);
+     const canvas=$('canvas',panel);
+     (canvas.hidden?$('.renew',panel):canvas).focus({preventScroll:true})
+   }else{
+     experience?.pause(true);
+     if(v.ended)v.currentTime=0;
+     v.play().catch(()=>{})
+   }
+   if(link)try{history.replaceState(history.state,'','#work-'+id+(open?'-3d':''))}catch{}
  };
- btn.onclick=()=>toggle(!pondWidget,true);
- if(direct||(fromUrl&&location.hash==='#work-jam-3d'))toggle(true,false)
+ btn.onclick=()=>swapMode(!in3d,true);
+ $('.try-feature',detail).onclick=()=>swapMode(true,true);
 }
-
-function neighbor(steps){
- const i=films.indexOf(showing);
- return films[(i+steps+films.length)%films.length]
-}
+function neighbor(step){return films[(films.indexOf(showing)+step+films.length)%films.length]}
 function openWork(id,fromUrl=false,direct=false){
  const tpl=$('#template-'+id);if(!tpl)return;
- endPond();
+ releaseGame();
  if(showing&&detail.open)$('video',detail)?.pause();
  showing=id;
  $('#detail-body').replaceChildren(tpl.content.cloneNode(true));
@@ -334,65 +397,63 @@ function openWork(id,fromUrl=false,direct=false){
  const v=$('video',detail);
  rail.hidden=!v;
  if(v){
+   detail.classList.add('game-screen');
    $('#film-prev b').textContent=filmNames.get(neighbor(-1));
    $('#film-next b').textContent=filmNames.get(neighbor(1));
    v.defaultMuted=v.muted=true;
+   filmTools(id,v);
+   v.addEventListener('error',()=>{
+     if(!detail.open||!v.isConnected)return;
+     const msg=document.createElement('p');
+     msg.setAttribute('role','status');
+     msg.textContent=tr('Film yüklenemedi. Bağlantını kontrol edip yeniden dene.','The film could not load. Check your connection and try again.');
+     $('.detail-text',detail).append(msg)
+   },{once:true})
  }
  scene?.pause(true);
  if(!detail.open)detail.showModal();
  detail.scrollTop=0;
  syncClips();
- if(v){
-   initFilmTools(id,v,fromUrl,direct);
-   v.addEventListener('error',()=>{
-     if(!detail.open||showing!==id)return;
-     const msg=document.createElement('p');
-     msg.setAttribute('role','status');
-     msg.textContent=tr('Film yüklenemedi. Bağlantını kontrol edip yeniden dene.','The film could not load. Check your connection and try again.');
-     $('.detail-text',detail).append(msg)
-   },{once:true});
-   if(!pondWidget)v.play().catch(()=>{})
- }
- // Fragment links let a copied project URL open the same film on another
- // device. Advance within this single history entry when switching films.
+ if(v)swapMode(direct,false);
  if(!fromUrl&&window.history?.pushState){
-   const state=window.history.state||{},url='#work-'+id+(direct?'-3d':'');
-     const existing=location.hash?.startsWith('#work-');
+   const state=history.state||{},url='#work-'+id+(direct?'-3d':'');
    try{
-     if(state.movie||existing)window.history.replaceState(state,'',url);
-     else window.history.pushState({movie:true,previous:location.hash},'',url)
+     if(state.movie||location.hash.startsWith('#work-'))history.replaceState(state,'',url);
+     else history.pushState({movie:true,previous:location.hash},'',url)
    }catch{}
  }
 }
 for(const b of $$('.project-open'))b.onclick=()=>openWork(b.dataset.project);
-$('.pond-link').onclick=()=>openWork('jam',false,true);
-$('#film-prev').onclick=()=>openWork(neighbor(-1));
-$('#film-next').onclick=()=>openWork(neighbor(1));
+for(const b of $$('[data-try]'))b.onclick=()=>openWork(b.dataset.try,false,true);
+$('#film-prev').onclick=()=>openWork(neighbor(-1),false,in3d);
+$('#film-next').onclick=()=>openWork(neighbor(1),false,in3d);
 detail.addEventListener('keydown',ev=>{
- if(ev.target?.tagName==='VIDEO'||rail.hidden||ev.altKey||ev.metaKey||ev.ctrlKey)return;
+ if(ev.defaultPrevented||['VIDEO','CANVAS'].includes(ev.target?.tagName)||rail.hidden||ev.altKey||ev.metaKey||ev.ctrlKey)return;
  if(ev.key==='ArrowLeft'||ev.key==='ArrowRight'){
-   ev.preventDefault();openWork(neighbor(ev.key==='ArrowLeft'?-1:1))
+   ev.preventDefault();openWork(neighbor(ev.key==='ArrowLeft'?-1:1),false,in3d)
  }
 });
 function followWork(){
- if(location.hash==='#work-jam-3d'){if(!pondWidget)openWork('jam',true);return}
- const id=location.hash?.match(/^#work-([a-z-]+)$/)?.[1];
- if(id&&$$('.project-open').some(b=>b.dataset.project===id)){
-   if(!detail.open||id!==showing||pondWidget)openWork(id,true)
+ const parts=location.hash.match(/^#work-([a-z-]+?)(-3d)?$/);
+ const id=parts?.[1],direct=!!parts?.[2];
+ if(id&&$$('.project-open').some(b=>b.dataset.project===id)&&(!direct||filmNames.has(id))){
+   if(!detail.open||id!==showing)openWork(id,true,direct);
+   else if(direct!==in3d)swapMode?.(direct,false)
  }else if(detail.open)detail.close()
 }
 detail.addEventListener('close',()=>{
  if(detail.open)return;
- endPond();
+ releaseGame();
  $('video',detail)?.pause();$('#detail-body').replaceChildren();showing='';
- if(window.history&&location.hash?.startsWith('#work-')){
-   if(window.history.state?.movie)window.history.back();
-   else {window.history.replaceState(null,'','#projeler');$('#projeler')?.scrollIntoView?.({behavior:'instant'})}
+ if(window.history&&location.hash.startsWith('#work-')){
+   if(history.state?.movie)history.back();
+   else {history.replaceState(null,'','#projeler');$('#projeler')?.scrollIntoView?.({behavior:'instant'})}
  }
  scene?.pause(false);syncClips()
 });
 addEventListener('hashchange',followWork);
-if(location.hash?.startsWith('#work-'))followWork();
+if(location.hash.startsWith('#work-'))followWork();
+
 for(const button of $$('.start'))button.onclick=()=>{
  $('#feedback').textContent='';scene?.pause(true);brief.showModal();syncClips();brief.scrollTop=0;
 };

@@ -336,38 +336,219 @@ void main(){
 const bgFS=`#version 300 es
 precision highp float;
 in vec2 uv;out vec4 outColor;
-uniform float t,aspect,angle;
+uniform float t,aspect,angle,tilt;
 float hash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float grain(vec2 p){
  vec2 cell=floor(p),d=fract(p);d=d*d*(3.-2.*d);
  return mix(mix(hash(cell),hash(cell+vec2(1,0)),d.x),mix(hash(cell+vec2(0,1)),hash(cell+1.),d.x),d.y);
 }
+float caustic(vec2 p){
+ vec2 q=p+sin(p.yx+t*.6)*.58+sin(p.yx*1.92+vec2(.46,-.37)*t)*.23;
+ vec2 d=sin(q+p.yx*.16+vec2(.31,-.25)*t);
+ float v=min(abs(d.x),abs(d.y));
+ return exp(-6.8*v)*(.61+.39*cos(q.x+q.y+t*.23));
+}
 void main(){
  vec2 p=(uv-.5)*vec2(aspect,1.);
- float side=p.x+p.y*.38+.03*sin(p.y*3.+t*.2);
- float r=grain(vec2(side*21.+.23*t,3.2))+grain(vec2(side*8.-.13*t,3.4));
- vec3 c=mix(vec3(.019,.067,.087),vec3(.05,.34,.35),smoothstep(-.6,.7,p.y));
- c+=vec3(.19,.34,.26)*max(0.,r-.63)*max(.0,p.y+.5)*exp(-1.7*abs(side-.22));
- float depth=(1.-smoothstep(-.42,.015,p.y));
- vec2 ground=vec2(p.x,p.y+.235)*vec2(1.,3.);
- float len=length(ground);
- float theta=atan(ground.y,ground.x);
- float ring=1.-smoothstep(.0009,.005,abs(len-.397));
- float arc=smoothstep(.75,.96,sin(theta*3.+angle*2.-t*.49));
- float ripple=sin(len*91.+t*.83+grain(ground*6.)*3.4);
- c+=vec3(.13,.4,.36)*(grain(ground*7.)*.3+.14+.055*ripple)*depth*exp(-len*1.8);
- c+=vec3(.4,.95,.79)*ring*(.17+.5*arc)*depth;
- c*=1.-.78*exp(-len*len*13.)*depth;
- for(int i=0;i<2;i++){
-  float k=float(i);
-  vec2 aq=(p+vec2(.035*sin(p.y*4.+t*.25+k)+angle*.023,-t*(.012+k*.023)))*(10.+k*6.);
-  vec2 id=floor(aq); float h=hash(id+32.*k);
-  float d=length(fract(aq)-.16-.68*vec2(h,hash(id+54.)));
-  c+=vec3(.73,.83,.57)*smoothstep(.58,.96,h)*(1.-smoothstep(.0,.038+.048*h,d))*(.43+.36*sin(h*154.+t*.9));
+ float drift=sin(angle+.71)*.025;
+ float side=p.x-p.y*.42+drift+.028*sin(p.y*3.+t*.21);
+ float r=grain(vec2(side*18.+.16*t,1.9))+grain(vec2(side*6.-.1*t,2.5));
+ vec3 light=vec3(.8,1.,.66);
+ float sun=exp(-2.8*abs(side+.08));
+ vec3 c=mix(vec3(.02,.12,.18),vec3(.09,.49,.47),smoothstep(-.4,.56,p.y));
+ c+=light*(.25+.18*sun)*max(0.,r-.69)*max(.0,p.y+.49)*sun;
+ c+=vec3(.25,.48,.35)*sun*smoothstep(.0,.57,p.y);
+ if(p.y>.34){
+  float ripple=caustic(vec2(p.x*15.,1./(.65-p.y)*2.5));
+  c+=light*smoothstep(.34,.52,p.y)*(.28+.72*sun)*ripple*.43;
  }
- c*=1.-.45*smoothstep(.33,.8,length(uv-.5));
- outColor=vec4(c+(hash(gl_FragCoord.xy)-.5)*.013,1.);
+ if(p.y<.25){
+  float k=1./(.60-p.y);
+  vec2 floorUV=vec2(p.x,1.6)*k+drift;
+  float shore=grain(floorUV*4.)*.37+.23*grain(floorUV*14.);
+  float pools=caustic(floorUV*6.);
+  vec3 sand=mix(vec3(.01,.094,.105),vec3(.21,.47,.376),.22+shore);
+  sand+=light*(shore+.1)*(.34*pools+.08*grain(floorUV*31.));
+  float zoom=min(3.18*aspect,4.17-1.69*sin(tilt)*sin(tilt)+min(tilt,0.)*.32)/4.;
+  vec2 spot=vec2(p.x/zoom,(p.y+.242*zoom+.006*sin(t*1.55))*3.25);
+  float shade=exp(-7.*dot(spot,spot));
+  float banks=smoothstep(.24,.66,abs(floorUV.x))*(1.-smoothstep(-.14,.19,p.y));
+  sand*=1.-.54*banks;
+  sand*=1.-.88*shade;
+  c=mix(c,sand,1.-smoothstep(-.32,.22,p.y));
+ }
+ c*=1.-.77*smoothstep(.3,.69,length(uv-.5));
+ c*=1.-.69*(1.-smoothstep(-.53,-.32,p.y));
+ outColor=vec4(c+(hash(gl_FragCoord.xy)-.5)*.018,1.);
 }`;
+
+// Each bank has its own depth profile. Static colors and weights are baked once
+// into a single buffer; the current, shoal and suspended particles animate on GPU.
+function lagoonMesh(){
+ const vertices=[];
+ let seed=14876;
+ const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+ const range=(a,b)=>a+(b-a)*rnd(),{sin,cos,PI}=Math;
+ const paint=(p,c,kind=0,weight=0,phase=0,anchor=0)=>[...p,...c,kind,weight,phase,anchor];
+ const tri=(a,b,c)=>vertices.push(...a,...b,...c);
+ const quad=(a,b,c,d)=>{tri(a,b,c);tri(a,c,d)};
+ // Angular, water-smoothed rock profile and algae along the upper rim.
+ function stone([x,y,z],r,color){
+  const sides=r>.115?9:6,h=r*range(.39,.91),tilt=range(-.22,.22);
+  const shift=range(0,6.28), cap=[x-r*.12,y+h,z+.04*r];
+  const ring=(k,s)=>Array.from({length:sides},(_,i)=>{
+   const a=i*tau/sides+shift+.17*k,d=r*range(.86,1.09)*s;
+   return [x+d*cos(a),y+h*(k+tilt*cos(a)+range(-.09,.09)),z+.84*d*sin(a)]
+  });
+  const base=ring(-.26,.93),mid=ring(.38,1.),top=ring(.81,.6);
+  // Far gravel is only a few pixels across. Keep its visible crown.
+  if(r<.065){
+   for(let j=0;j<sides;j++){
+    const b=(j+1)%sides;
+    tri(paint(base[j],mul(color,.35)),paint(base[b],mul(color,.40)),paint(cap,mul(color,1.+.3*cos(j*tau/sides+shift))));
+   }
+   return;
+  }
+  for(let j=0;j<sides;j++){
+   let b=(j+1)%sides;
+   for(const [i,f] of [[0,base],[1,mid],[2,top]]){
+    const d=i===0?mid:top,p=i===2?cap:d[b],q=i===2?cap:d[j];
+    const n=unit(cross(add(p,f[j],-1),add(f[b],f[j],-1)));
+    const light=.44+.8*Math.max(0,dot(n,[.55,.76,.24]));
+    const shade=mul(i===2?add(color,[.04,.055,.0]):color,light);
+    const rock=v=>paint(v,mul(shade,.52+.43*Math.max(0,(v[1]-y)/h)));
+    if(i===2)tri(rock(f[j]),rock(f[b]),rock(p));
+    else quad(rock(f[j]),rock(f[b]),rock(p),rock(q));
+   }
+  }
+ }
+ function leaf([x,y,z],h,width,dx,depth,green,reed=false){
+   const phase=range(-1,1),steps=z<-4.5?5:reed?10:8,twist=range(.3,1.1);
+   let prev;
+   for(let j=0;j<=steps;j++){
+     const u=j/steps,u2=u*u,s=sin(PI*u),curl=sin(PI*u*2.3+phase);
+     const w=width*(reed?(.46+.54*s)*(1-u2):Math.sqrt(Math.max(0,s))*(.5+.85*u));
+     const a=phase+twist*u;
+     const mid=[x+dx*u2+.1*h*curl*u,y+h*(u+.08*s),z+depth*u];
+     const row=[-1,0,1].map(k=>{
+       const p=add(mid,[cos(a),0,sin(a)],k*w);if(!k)p[2]+=w*.52;
+       const c=mul(green,(.34+.71*u)*(k<0?.63:k>0?1.:1.28));
+       return paint(p,c,1,u*h*.061,phase);
+     });
+     if(prev)for(let i=0;i<2;i++)quad(prev[i],prev[i+1],row[i+1],row[i]);
+     prev=row;
+   }
+ }
+ function cluster(x,z,scale,count,green,reed,spread){
+   for(let j=0;j<count;j++){
+     const w=range(-1,1);
+     const h=scale*range(.51,1.09)*(1-.34*Math.abs(w));
+     leaf([x+w*spread,-.87,z+range(-.14,.14)],h,h*(reed?range(.012,.038):range(.066,.154)),w*scale*(reed?.24:.59),range(-.15,.19),mul(green,range(.55,1.19)),reed);
+   }
+ }
+ for(const side of [-1,1]){
+  for(let j=0;j<10;j++){
+   const x=side*range(.82,6.6),z=range(-11,-5.);
+   cluster(x,z,range(.64,2.4),6,[.025,.144,.145],true,.35)
+  }
+  for(let j=0;j<6;j++){
+   const x=side*range(1.5,3.8),z=range(-4.1,-1.7);
+   cluster(x,z,range(.6,2.35),6,[.084,.285,.196],true,.27)
+  }
+  cluster(side*1.85,-1.33,side<0?1.45:1.05,8,[.167,.505,.313],false,.19);
+  cluster(side*2.26,-1.4,side<0?2.16:2.24,8,[.075,.355,.29],true,.28);
+  cluster(side*1.44,-.79,.58,9,[.445,.655,.24],false,.06);
+  cluster(side*1.03,-.88,.3,8,[.24,.524,.25],true,.12);
+  cluster(side*.82,-1.56,.37,7,[.17,.42,.21],false,.11);
+  for(let j=0;j<18;j++){
+   const z=range(-2.41,.25);
+   const x=side*range(1.21,2.9);
+   stone([x,-.834,z],range(.14,.51),[.147,.32,.305]);
+  }
+  for(let j=0;j<105;j++){
+   const z=range(-2.95,1.26),x=side*range(.3,2.43);
+   stone([x,-.843,z],range(.009,.056),rnd()<.58?[.32,.483,.38]:[.119,.261,.262]);
+  }
+  cluster(side*1.545,.48,.75,6,[.075,.24,.155],false,.26);
+  cluster(side*1.3,1.25,.69,6,[.027,.171,.14],false,.15);
+  const save=seed;
+  cluster(side*1.26,1.58,side<0?.495:.738,7,[.056,.28,.214],false,.21);
+  cluster(side*2.98,-.78,1.56,12,[.074,.307,.233],false,.24);
+  for(let j=0;j<13;j++){
+   stone([side*range(1.37,2.74),-.84,range(.61,1.41)],range(.16,.493),[.051,.105,.125])
+  }
+  seed=save;
+ }
+ // The little dace follow a leader. Only the tails have a fast beat.
+ for(const [x,y,z,len] of [[-1.48,.68,-3.69,.24],[-1.91,.53,-3.82,.226],[-2.32,.85,-4.06,.274],[-2.22,.15,-3.09,.214],[-2.62,.61,-3.8,.18],[1.63,.52,-3.41,.29],[2.12,.38,-3.7,.215],[2.38,.22,-3.28,.156]]){
+  const dir=-Math.sign(x);
+  const fish=(a,b,v=1)=>paint([x+dir*a*len,y+b*len-.049,z],mul([.063,.227,.229],v),2,a<-.61?1:0,x,dir);
+  const eye=fish(.5,.02),top=fish(.07,.151),tail=fish(-.47,.0),base=fish(.06,-.132,1.49);
+  quad(eye,top,tail,base);
+  tri(fish(-.36,0),fish(-.68,.139),fish(-.64,-.119));
+  tri(top,fish(-.25,.2),fish(-.15,.045));
+ }
+ for(let i=0;i<230;i++){
+  const x=range(-1.3,1.3),y=range(0,1),s=range(.0011,.007),a=rnd();
+  const point=(u,v)=>paint([x,y,a],[.83,.94,.57],3,u,v,s);
+  quad(point(-1,-1),point(1,-1),point(1,1),point(-1,1));
+ }
+ return new Float32Array(vertices);
+}
+const lagoonVS=`#version 300 es
+precision highp float;
+layout(location=0) in vec3 pos;layout(location=1) in vec3 color;layout(location=2) in vec4 detail;
+uniform float t,aspect,angle;
+out vec4 light;out vec2 spark;
+void main(){
+ vec3 p=pos;float k=detail.x;
+ spark=vec2(0.);
+ float drift=sin(angle+.71);
+ if(k>2.5){
+  spark=detail.yz;
+  vec2 q=vec2(p.x+.124*drift*p.z+.044*sin(t*.4+p.x*8.+p.y*6.),fract(p.y+t*(.012+p.z*.008))-.5);
+  gl_Position=vec4(2.*(q+spark*detail.w)/vec2(aspect,1.),-.41,1.);
+  light=vec4(color,.43+.34*sin(t*1.2+p.z*25.));return;
+ }
+ if(k>.5&&k<1.5)p.x+=detail.y*(.72*sin(1.2*t+3.*detail.z+p.y)+.41*cos(2.*p.y-t*.73));
+ if(k>1.5){
+  p.xy+=vec2(.19*sin(.32*t+p.z*.61)*detail.w,.041*sin(1.43*t+detail.z*3.));
+  p.z+=detail.y*.087*sin(11.*t+detail.z);
+ }
+ p.x+=drift*(.10+.065*p.z);
+ float d=5.7-.286*p.y-.958*p.z;
+ vec2 q=vec2(p.x,.958*p.y-.286*p.z)*1.97/d;
+ q.x*=mix(.79,1.,smoothstep(.9,1.54,aspect))+max(0.,aspect-1.47)*.36;
+ q.y+=.03;
+ gl_Position=vec4(q*2./vec2(aspect,1.),-.06-p.z*.064,1.);
+ float depth=smoothstep(0.,10.,-p.z);
+ float near=1.-smoothstep(.02,1.36,p.z);
+ float q1=p.z*5.+2.*sin(p.y*3.4+p.x*6.+t*.7);
+ float m=.90+.16*sin(q1)+.16*pow(.5+.5*cos(p.x*8.+q1+t*.82),3.);
+ float fog=(1.-.91*depth)*(.83+.16*near);
+ if(k>.5&&k<1.5){
+  float fade=smoothstep(1.8,5.6,-p.z);
+  fog*=mix(1.,smoothstep(-.87,.58,p.y)*.59,fade);
+ }
+ if(k<.5)fog*=smoothstep(-.94,-.79,p.y);
+ vec3 c=color*m*(.54+.46*near);
+ c+=vec3(.06,.23,.225)*depth;
+ c+=vec3(.096,.145,.132)*smoothstep(.9,3.35,-p.z);
+ if(k>.5&&k<1.5)c+=vec3(.102,.075,.0)*smoothstep(.16,.64,p.y)*near;
+ if(k==0.)c+=vec3(.081,.123,.045)*smoothstep(-.8,-.55,p.y)*m;
+ c*=1.-.55*smoothstep(.31,.65,length(q/vec2(aspect,1.)));
+ if(k>1.5)c*=.63;
+ light=vec4(c,k>1.5?.76:fog);
+}`;
+const lagoonFS=`#version 300 es
+precision highp float;
+in vec4 light;in vec2 spark;out vec4 outColor;
+void main(){
+ float s=dot(spark,spark);
+ outColor=vec4(light.rgb,light.a*(1.-smoothstep(.0,1.,s)));
+}`;
+
+
 const faceVS=`#version 300 es
 precision highp float;
 layout(location=0)in vec3 pos;layout(location=1)in vec3 norm;
@@ -408,11 +589,17 @@ void main(){
  float gleam=pow(max(dot(n,normalize(key+V)),0.),mix(135.,7.,M.y));
  float water=pow(.5+.5*sin(P.x*12.+P.z*7.+2.*sin(8.*P.y+P.x*5.+t*.76)+t*.42),5.);
  vec3 base=pow(C,vec3(2.2));
- vec3 lit=base*(vec3(.45,.32,.36)+diffuse*vec3(.8,.83,.84)+water*.084*diffuse);
+ vec3 lit=base*(vec3(.28,.173,.235)+diffuse*vec3(.98,.91,.83)+water*.118*diffuse);
  lit+=vec3(1.,.92,.8)*gleam*(1.-M.y)*.39;
  lit+=vec3(.42,.96,1.)*rim*.45*max(0.,n.y+.33);
  lit+=vec3(.06,.21,.17)*max(0.,-.7*n.y)*C;
- lit*=.85+.15*smoothstep(-.65,.21,P.y);
+ lit*=.78+.22*smoothstep(-.65,.21,P.y);
+ float under=(1.-smoothstep(-.165,.24,P.y))*(1.-smoothstep(.26,.63,abs(P.x)));
+ float joint=smoothstep(-.72,-.25,P.z)*(1.-smoothstep(.39,.94,P.z));
+ lit*=1.-under*joint*.39;
+ lit+=vec3(.075,.23,.22)*max(-n.y,0.)*rim;
+ lit+=vec3(1.,.49,.27)*.58*pow(max(0.,dot(n,normalize(vec3(-.5,.8,-.44)))),3.);
+ lit+=vec3(.54,.96,1.)*pow(max(0.,dot(n,normalize(vec3(.8,.3,-.28)))),3.)*.29;
  lit+=M.z*C+vec3(1.,.6,.26)*max(1.-size,0.);
  outColor=vec4(pow(max(lit,vec3(0.)),vec3(1./2.2)),1.);
 }`;
@@ -431,7 +618,13 @@ export function mountPond(canvas,choices,reduce,lost){
   const u=Object.fromEntries(names.map(n=>[n,gl.getUniformLocation(pr,n)]));
   return {pr,set:(name,val)=>gl.uniform1f(u[name],val)};
  };
- const bg=program(bgVS,bgFS,['aspect','angle','t']);
+ const bg=program(bgVS,bgFS,['aspect','angle','t','tilt']);
+ const garden=program(lagoonVS,lagoonFS,['aspect','angle','t']);
+ const gardenMesh=lagoonMesh();
+ const plants=gl.createVertexArray(),bank=gl.createBuffer(),floraCount=gardenMesh.length/10;
+ gl.bindVertexArray(plants);gl.bindBuffer(gl.ARRAY_BUFFER,bank);
+ gl.bufferData(gl.ARRAY_BUFFER,gardenMesh,gl.STATIC_DRAW);
+ [0,12,24].forEach((offset,id)=>{gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,id===2?4:3,gl.FLOAT,false,40,offset)});
  const face=program(faceVS,faceFS,['aspect','angle','t','tilt','size','part']);
  const groups=pondModel().map((a,i)=>{
   const vao=gl.createVertexArray(),b=gl.createBuffer();
@@ -453,10 +646,16 @@ export function mountPond(canvas,choices,reduce,lost){
   if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
   gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
   const angle=rotation+.095*Math.sin(clock*.61);
-  for(const p of [bg,face]){
+  for(const p of [bg,garden,face]){
    gl.useProgram(p.pr);p.set('aspect',w/h);p.set('angle',angle);p.set('t',clock);
-   if(p===bg){gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);continue}
-   gl.enable(gl.DEPTH_TEST);p.set('tilt',elevation);
+   if(p===bg){p.set('tilt',elevation);gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3);continue}
+   gl.enable(gl.DEPTH_TEST);
+   if(p===garden){
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(plants);gl.drawArrays(gl.TRIANGLES,0,floraCount);
+    gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT);continue
+   }
+   p.set('tilt',elevation);
    groups.forEach((g,i)=>{
     const target=Number(i===0||choices.has(i));
     g.s=reduce.matches?target:Math.max(0,Math.min(1,g.s+(target?1:-1)*dt*3.8));
@@ -480,7 +679,7 @@ export function mountPond(canvas,choices,reduce,lost){
    if(e.key==='Home')reset();
    else if(e.key==='ArrowLeft'||e.key==='ArrowRight')rotation+=e.key==='ArrowRight'?-.24:.24;
    else elevation=clamp(elevation+(e.key==='ArrowUp'?.16:-.16));queue()
-  },webglcontextlost(){if(alive)lost()}
+  },webglcontextlost(){if(alive){alive=false;cancelAnimationFrame(frame);lost()}}
  };
  for(const [k,fn] of Object.entries(handlers))canvas.addEventListener(k,fn);
  const resize=new ResizeObserver(queue);resize.observe(canvas);
@@ -490,6 +689,7 @@ export function mountPond(canvas,choices,reduce,lost){
    document.removeEventListener('visibilitychange',queue);reduce.removeEventListener?.('change',queue);
    for(const [k,fn] of Object.entries(handlers))canvas.removeEventListener(k,fn);
    for(const g of groups){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.b)}
+   gl.deleteVertexArray(plants);gl.deleteBuffer(bank);gl.deleteProgram(garden.pr);
    gl.deleteProgram(face.pr);gl.deleteProgram(bg.pr);
    gl.getExtension('WEBGL_lose_context')?.loseContext()
  }};
