@@ -828,3 +828,68 @@ main .pill.primary:hover,#brief .pill.primary:hover{background:#ff352b}
 #brief textarea{border-color:#8c8580}
 @media(max-height:700px){.brief-in h2{margin-bottom:16px}#brief .notice{margin:10px 0}#brief textarea{height:5em;min-height:4.5em}#brief .pill.primary{margin-top:8px}}
 @media(scripting:none){.hero .inspect,#artifact,.start,.filters,[data-try],#mobile,.hero .inline-tools,.gallery .teaser-video{display:none!important}.gallery .project .project-open{transform:none!important}}
+
+/* The game instructions must stay legible on moving, brightly lit scenes.
+   Match the dark film-time badge, including the gold timing cue in Aether. */
+.game-screen .pool-label{
+ max-width:calc(100% - var(--pad)*2);
+ padding:5px 9px;border-radius:6px;background:#08080bd9;
+ text-shadow:none
+}
+.game-screen.scene-focus .pool-label{max-width:calc(100% - var(--safe-x)*2)}
+@media(max-width:580px),(max-height:480px){
+ .game-screen .expand-scene{width:44px;height:44px}
+}
+
+/* Text enlargement must wrap rather than clip the hero or push the menu
+   trigger outside the viewport. Normal-sized controls retain their footprint. */
+@media(max-width:480px){
+ header .logo{flex:none}
+ header .tools{min-width:0;flex:0 1 auto}
+ header .tools #lang,header .tools #mobile{flex:none}
+ header .tools .start{min-width:0;white-space:normal;text-align:center;overflow-wrap:anywhere}
+ .headline .actions{flex-wrap:wrap}
+ .headline .pill{max-width:100%;white-space:normal;text-align:center}
+ .hero-bottom .inline-tools{min-width:0}
+ .hero-bottom #separate{min-width:0;max-width:100%;white-space:normal;text-align:center}
+ .hero .scrub,.hero .pick-prompt,.hero .device-title{max-width:100%;white-space:normal;text-align:center}
+ .hero .pick-prompt span{min-width:0;overflow-wrap:anywhere}
+ .contact .email{max-width:100%;overflow-wrap:anywhere}
+ .section-top h2,.statement h2,.contact h2{overflow-wrap:anywhere}
+}
+.skip{max-width:calc(100% - 2rem);overflow-wrap:anywhere}
+@media(max-width:480px){
+ header .tools{gap:clamp(6px,2.5vw,14px)}
+ header .tools .start{padding-inline:clamp(7px,2.5vw,13px)}
+ header .tools .start .ico{width:1rem;height:1rem}
+ .contact .pill{max-width:100%;white-space:normal;text-align:center}
+}
+/* Hide the whole skip link, even when enlarged text adds another line. */
+.skip{top:0;transform:translateY(calc(-100% - 1rem))}
+.skip:focus{top:1rem;transform:none}
+@media(max-width:480px){
+ .orbit-reel,.gallery{container-type:inline-size}
+ /* The em-based condition measures the available space against the user's
+    actual text size. Only unusually large type enters the reflow layout. */
+ @container (max-width:17em){
+  .orbit-reel .hero{height:auto;min-height:100svh;padding-top:max(120px,6rem);padding-bottom:max(120px,5rem);justify-content:flex-start}
+  .gallery .game .caption{padding-right:0}
+  .gallery .game .try-game{position:relative;right:auto;bottom:auto;margin-left:auto}
+ }
+}
+@media(max-width:480px){
+ .projects .wrap{container-type:inline-size}
+ @container (max-width:17em){
+  .projects .section-top h2{flex-basis:100%}
+ }
+ #detail.game-screen:not(.scene-focus) .titles{height:auto;min-height:var(--bar);flex-wrap:wrap;padding-block:3px}
+ #detail.game-screen .titles h2{white-space:normal;min-width:0;overflow-wrap:anywhere}
+ #detail.game-screen .titles h2:before{flex:none}
+ #detail.game-screen .film-rail button{min-width:0}
+ #detail.game-screen .film-rail b{overflow-wrap:anywhere}
+ .game-screen .parts{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(27%,5em)),1fr))}
+ .game-screen .limb{min-width:0;white-space:normal;text-align:left}
+ .game-screen .limb i{flex:none}
+ .game-screen .limb span{overflow-wrap:anywhere}
+ .game-screen .pool-actions{flex-wrap:wrap}
+}
