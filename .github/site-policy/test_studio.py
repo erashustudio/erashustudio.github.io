@@ -35,6 +35,7 @@ class StudioTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for name in PAGES:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(fixture(name), encoding="utf-8")
         (self.root / "CNAME").write_text("erashustudio.com\n", encoding="utf-8")
 
@@ -49,15 +50,15 @@ class StudioTests(TestCase):
     def test_approved(self):
         findings, stats = check(self.root)
         self.assertEqual(findings, [])
-        self.assertEqual(stats, dict(pages=14, csp=14, referrer=14, canonical=14,
-                                     stylesheets=14, scripts=14, blank_links=14,
+        self.assertEqual(stats, dict(pages=15, csp=15, referrer=15, canonical=15,
+                                     stylesheets=15, scripts=15, blank_links=15,
                                      forms=2, inline_style_pages=0))
 
     def test_one_warning(self):
         for name in PAGES:
             self.rewrite(name, "style-src 'self'", "style-src 'self' 'unsafe-inline'")
         findings, stats = check(self.root)
-        self.assertEqual(stats["inline_style_pages"], 14)
+        self.assertEqual(stats["inline_style_pages"], 15)
         self.assertEqual([(f["id"], f["level"]) for f in findings], [("STUDIO_INLINE_STYLE", "warn")])
 
     def test_domain_and_inventory(self):

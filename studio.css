@@ -178,3 +178,34 @@
  #brief fieldset label>span{font-size:.8rem;padding:8px}
  #brief .brief-in{padding-inline:15px}
 }
+
+/* The playable project leads the gallery, apart from the trailer carousel. */
+.arcade-nav,.arcade-kicker{display:inline-flex;align-items:center;gap:.44em}
+.arcade-nav .ico,.arcade-kicker .ico{width:1.48em;height:1.48em}
+.arcade-nav .ico{color:#ff554e}
+.projects .section-top:has(+ .arcade-feature:not([hidden])){margin-bottom:clamp(25px,3vw,50px)}
+.arcade-feature{margin-bottom:clamp(78px,7.4vw,112px)}
+.arcade-feature a{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:clamp(28px,4.5vw,78px);align-items:center;border-radius:15px}
+.arcade-art{display:block;overflow:hidden;border-radius:15px;background:#1a132b}
+.arcade-art img{width:100%;aspect-ratio:40/21;object-fit:cover}
+.arcade-kicker{font-weight:700;font-size:clamp(.81rem,1.1vw,1rem);color:#d2bcff;letter-spacing:.08em;text-transform:uppercase}
+.arcade-feature h3{font-weight:685;letter-spacing:-.055em;font-size:clamp(2.15rem,3.7vw,4.25rem);margin-block:.21em .32em}
+.arcade-feature p{font-size:clamp(.98rem,1.21vw,1.18rem);line-height:1.55;letter-spacing:-.018em;color:#d1c9c4;max-width:40ch;text-wrap:pretty}
+.arcade-feature .pill{font-size:clamp(.9rem,1.08vw,1.14rem);margin-top:clamp(17px,2.2vw,34px);padding-inline:1.4em;max-width:100%;white-space:normal;text-align:center}
+.arcade-feature .pill .ico{width:.9em;height:.9em}
+@media(min-width:901px){
+ header{column-gap:24px}
+ header nav{min-width:0;flex-wrap:wrap;row-gap:4px;justify-content:center}
+ header nav a{white-space:nowrap}
+}
+@media(min-width:901px) and (max-width:1120px){header nav{column-gap:2vw}}
+@media(max-width:740px),(max-aspect-ratio:4/5) and (max-width:1050px){
+ .arcade-feature a{grid-template-columns:100%;gap:19px}
+ .arcade-feature h3{font-size:clamp(1.86rem,7.6vw,3.12rem)}
+ .arcade-feature p{max-width:52ch}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .arcade-art img{transition:transform .85s var(--ease)}
+ .arcade-feature a:hover img{transform:scale(1.045)}
+ .arcade-feature a:hover .pill{transform:translateY(-2px);box-shadow:0 7px 32px #ff211a4f}
+}

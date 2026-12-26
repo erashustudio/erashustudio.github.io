@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
+<title>10 Saniye Sonra • Erashu Arcade</title>
+<meta name="description" content="Zaman her 10 saniyede bir başa dönüyor. Kopyaların seni bekliyor. Erashu Arcade’in 12 bölümlük zaman bulmacasını telefonda veya bilgisayarda ücretsiz oyna.">
+<meta name="theme-color" content="#160a36">
+<link rel="canonical" href="https://erashustudio.com/arcade/index.html">
+<meta property="og:url" content="https://erashustudio.com/arcade/index.html">
+<meta property="og:title" content="10 Saniye Sonra • Erashu Arcade">
+<meta property="og:description" content="Geçmişteki kendinle iş birliği yap. Zamanı geri sar ve 12 geçidin ardındaki kristalleri topla.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://erashustudio.com/arcade/cover.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preload" href="zaman.webp" as="image">
+<link rel="stylesheet" href="arcade.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"10 Saniye Sonra","alternateName":"10 Seconds Later","url":"https://erashustudio.com/arcade/index.html","image":"https://erashustudio.com/arcade/cover.webp","inLanguage":["tr","en"],"genre":["Puzzle","Platform"],"gamePlatform":"Web","playMode":"SinglePlayer","isAccessibleForFree":true,"author":{"@type":"Organization","name":"Erashu Studio"}}</script>
+<script defer src="engine.js"></script>
+<script defer src="scene.js"></script>
+<script defer src="audio.js"></script>
+<script defer src="title.js"></script>
+<script defer src="game.js"></script>
+<script defer src="/stats.js?v=csp1"></script>
+</head>
+<body class="home">
+<canvas id="world" aria-hidden="true"></canvas>
+<main id="home">
+<header class="bar">
+<a class="brand" href="../index.html" data-studio aria-label="Erashu Studio">
+<img src="icon.svg" width="44" height="38" alt="">
+<span>ERASHU <b>ARCADE</b></span>
+</a>
+<div class="tools">
+<button data-action="sound" data-icon="volume" data-title="sound" class="square"></button>
+<button data-action="full" data-icon="fullscreen" data-title="full" class="square"></button>
+<button data-action="settings" data-icon="settings" data-title="settings" class="square"></button>
+</div></header>
+<div class="mainStack">
+<h1><canvas id="title" width="1120" height="516">10 Saniye Sonra</canvas></h1>
+<div class="choices">
+<button class="start" id="play" data-action="play"><i data-icon="play"></i><span data-text="play">Oyna</span></button>
+<div class="subChoice">
+<button data-action="levels" class="minor"><i data-icon="grid"></i><span data-text="levels">Bölümler</span></button>
+<button data-action="help" class="minor"><i data-icon="pad"></i><span data-text="help">Nasıl oynanır?</span></button>
+</div>
+</div>
+</div>
+<div class="base"><a data-studio href="../index.html"><i data-icon="back"></i><span data-text="studio">Stüdyoya dön</span></a>
+<button data-action="language"><i data-icon="globe"></i><span id="locale">TR</span><i data-icon="down"></i></button></div>
+</main>
+<section id="ingame" hidden>
+<div id="hud">
+<button class="levelInfo" data-action="pause"><span id="levelId"></span><strong id="levelName"></strong></button>
+<div id="clock" role="timer"><div><i data-icon="timer"></i><strong id="seconds">10.00</strong></div><div id="track"></div></div>
+<div class="tools">
+<div id="score"><span id="countWrap"><i data-icon="ghost"></i><b id="count">0</b></span><i id="gem" data-icon="gem"></i></div>
+<button data-action="zoom" data-icon="shrink" data-title="zoom" class="square zoom"></button>
+<button data-action="tip" data-icon="hint" data-title="hint" class="square"></button>
+<button data-action="pause" data-icon="pause" data-title="pause" class="square"></button></div>
+</div>
+<div id="guide" role="status"></div>
+<div id="notice" aria-live="polite"></div>
+<div class="deskKeys">
+<button data-action="keyleft"><kbd>←</kbd><kbd>→</kbd><span data-text="move"></span></button>
+<button data-action="keyjump"><kbd data-text="space"></kbd><span data-text="jump"></span></button>
+<button data-action="rewind"><kbd>R</kbd><span data-text="rewind"></span></button>
+<button data-action="undo"><kbd>Z</kbd><span data-text="undo"></span></button>
+<button data-action="pause"><kbd>Esc</kbd><span data-text="pause"></span></button>
+</div>
+<div id="pad">
+<div class="hand"><button data-hold="left" data-icon="left" data-title="left"></button><button data-hold="right" data-icon="right" data-title="right"></button></div>
+<div class="hand"><button data-action="undo" data-icon="undo" data-title="undo" class="undo"></button><button data-action="rewind" data-title="rewind" class="rew"><i data-icon="rewind"></i><small data-text="rewind"></small></button>
+<button data-hold="jump" class="jump" data-icon="up" data-title="jump"></button></div>
+</div>
+</section>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+<div class="panel">
+<button data-icon="close" data-title="close" data-action="close" id="close"></button>
+<div id="eyebrow"></div><h2 id="dialogTitle"></h2>
+<div id="panelBody"></div>
+<footer id="consent" hidden></footer>
+</div></dialog>
+<noscript>Oyunu açmak için JavaScript'i etkinleştir.</noscript>
+</body></html>

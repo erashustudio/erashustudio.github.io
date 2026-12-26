@@ -8,7 +8,7 @@ import stat
 
 DOMAIN = "erashustudio.com"
 HOME = {"index.html", "en.html"}
-PAGES = HOME | {"gizlilik.html", "privacy.html"} | {
+PAGES = HOME | {"gizlilik.html", "privacy.html", "arcade/index.html"} | {
     slug + ending for slug in ("aether-leap", "aks-a-lot", "hatirlatici", "parazit-yeni", "qr-menu")
     for ending in (".html", "-en.html")
 }
@@ -51,7 +51,7 @@ def _policy(value, home):
 
 
 def _local(value, ext):
-    # Yayındaki betik ve stil dosyalarının tümü kök klasördedir.
+    # Kaynaklar site kökünde veya ilgili HTML ile aynı klasörde bulunur.
     return bool(re.fullmatch(r"(?:/|\./)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\." + ext +
                              r"(?:\?[a-zA-Z0-9=&._-]+)?", value))
 
