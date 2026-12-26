@@ -71,6 +71,24 @@
 .ea-install::backdrop { background: #080408bc }
 .ea-install p { margin: 0 0 18px }
 .ea-install button { width: 100%; background-color: #c61530; color: white }
+.frame footer { flex-wrap: wrap }
+#device-check,.ea-check-actions a { min-height: 44px; color: #ffc5cc; text-decoration: underline; text-underline-offset: 4px }
+.ea-device { padding: clamp(16px,4vw,34px); background: radial-gradient(ellipse at top right,#92132635,transparent 54%) }
+.ea-device[hidden],#trial[hidden] { display: none }
+.ea-device .eyebrow { color: #ff6778 }
+.ea-check-head,.ea-check-actions,.ea-device dl div { display:flex; align-items:center; gap:12px; justify-content:space-between }
+.ea-check-head img { object-fit: contain; max-width: 32%; height: auto; filter: drop-shadow(0 8px 16px #b5042244) }
+.ea-device h1 { margin:5px 0; font-size:clamp(26px,6vw,46px); line-height:1.1; letter-spacing:-.05em }
+.ea-device p { color: #d4d1d6; line-height:1.5; font-size:15px; margin:12px 0 }
+.ea-check-actions { flex-wrap:wrap; margin-top:16px }
+.ea-check-actions button { flex:1 0 auto; max-width:100%; min-height:46px }
+.ea-device dl { margin:22px 0; font-size:14px; line-height:1.35 }
+.ea-device dl div { padding:11px 0; border-bottom:1px solid #ffffff17; flex-wrap:wrap; gap:5px }
+.ea-device dd { color:#b7b7c1; margin:0 }
+.ea-device [data-result=pass],.ea-device #outcome { color:#8ce6d1 }
+.ea-device [data-result=fail] { color:#ffa5af }
+.ea-device textarea { width:100%; min-height:235px; font:inherit; padding:10px }
+#trial .playbar { flex-wrap:wrap; gap:6px }
 @media (max-width: 730px) {
   #library footer [data-pwa] { flex: 1 0 100%; margin-top: 12px }
 }

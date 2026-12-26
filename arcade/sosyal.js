@@ -9,7 +9,14 @@ let en=url.searchParams.has('lang')?url.searchParams.get('lang')==='en':!!load('
 let model=null,room=null,selected='party',offline=null,stopGame=null,offset=0,offlineTimer;
 let sock,connected=false,opening=false,intent=null,loginDraft=null,retry,heartbeat,lastPong,delay=1000,noticeTimer;
 const key='ea.social.account.v1';
-let account=load(key)||load(key,true);
+const validAccount=a=>a&&typeof a.id==='string'&&/^[A-Z2-9]{8}$/.test(a.id)&&typeof a.secret==='string'&&/^[a-f0-9]{48}$/.test(a.secret);
+function storedAccount(persist=false){
+  const a=load(key,persist);
+  return validAccount(a)?a:null;
+}
+let account=storedAccount(),remembered=false;
+if(!account){account=storedAccount(true);remembered=!!account}
+let away=false,authTimer,lastRound='';
 const now=()=>Date.now()+offset;
 const T=(t,e)=>en?e:t;
 const title=id=>catalog[id][T('tr','en')];
@@ -39,18 +46,21 @@ const playerName=id=>esc(member(id)?.name||id);
 const dialog=$('sheet');
 let latestBoard=null,boardWait=null,inviteTimer;
 const alertsKey=()=>key+'.notify.'+account.id;
-const canAlert=()=>('Notification' in window)&&('serviceWorker' in navigator)&&window.isSecureContext;
-const alertsOn=()=>canAlert()&&Notification.permission==='granted'&&load(alertsKey(),true);
+function canAlert(){
+  try{return window.isSecureContext&&typeof window.Notification?.requestPermission==='function'&&typeof navigator.serviceWorker?.getRegistration==='function'&&typeof window.ServiceWorkerRegistration?.prototype?.showNotification==='function'}
+  catch{return false}
+}
+const alertsOn=()=>account&&canAlert()&&Notification.permission==='granted'&&load(alertsKey(),true);
 async function toggleAlerts(){
   if(!canAlert())return;
   const k=alertsKey();
   try{
-    if(alertsOn())save(k,null,true);
+    if(alertsOn()){if(!save(k,null,true))throw Error()}
     else {
       const allowed=await Notification.requestPermission();
       if(!account||alertsKey()!==k)return;
       if(allowed!=='granted')return say(T('Tarayıcı bildirim izni vermedi.','Browser notifications are disabled.'));
-      if(!save(k,true,true))throw Error();
+      if(!await navigator.serviceWorker.getRegistration()||!account||alertsKey()!==k||!save(k,true,true))throw Error();
     }
     showProfile();
   }catch{say(T('Bu cihazda bildirim açılamadı.','Notifications unavailable on this device.'))}
@@ -62,8 +72,9 @@ function updateInvites(old){
   if(!old||!active.some(i=>!old.some(j=>i.code===j.code&&i.expires===j.expires)))return;
   const label=T('Yeni oyun daveti var. Arkadaşlar bölümüne bak.','You have a new game invite. Check Friends.');
   say(label);
+  const recipient=account;
   if(document.hidden&&alertsOn())navigator.serviceWorker.getRegistration().then(reg=>{
-    if(reg&&account&&alertsOn()&&document.hidden)return reg.showNotification('Erashu Arcade',{body:label,tag:'arcade-invite',icon:'arcade-192.png'});
+    if(reg&&account===recipient&&connected&&alertsOn()&&document.hidden)return reg.showNotification('Erashu Arcade',{body:label,tag:'arcade-invite',icon:'arcade-192.png'});
   }).catch(()=>{});
 }
 const manageLabel=()=>T('Oyuncuları yönet','Manage players');
@@ -149,17 +160,35 @@ function problems(reason) {
   say(map[reason]||T('İşlem tamamlanamadı. Tekrar dene.','Could not complete. Try again.'));
 }
 function send(t,fields={}) {
-  if(sock?.readyState!==1){say(T('Bağlantı kurulamadı.','No connection.'));return false}
+  if(sock?.readyState!==1||(!connected&&t!=='login')){say(T('Bağlantı kurulamadı.','No connection.'));return false}
   sock.send(JSON.stringify({t,...fields}));return true;
+}
+function disconnect(){
+  clearTimeout(retry);clearTimeout(authTimer);clearInterval(heartbeat);
+  const old=sock;
+  sock=null;connected=opening=false;intent=loginDraft=null;
+  old?.close();
 }
 function forget(){
   clearTimeout(inviteTimer);clearTimeout(boardWait);latestBoard=null;if(account)save(alertsKey(),null,true);
-  clearTimeout(retry);clearInterval(heartbeat);
-  save(key,null);save(key,null,true);account=null;loginDraft=null;intent=null;
-  model=room=null;connected=false;dialog.close();sock?.close();paint();
+  disconnect();
+  save(key,null);
+  // Another tab may already have saved a different player's credentials.
+  if(remembered&&storedAccount(true)?.id===account?.id)save(key,null,true);
+  remembered=false;account=model=room=null;offset=0;
+  dialog.close();dialog.replaceChildren();$('emotes').replaceChildren();paint();
+}
+function checkSharedSession(){
+  if(!remembered||storedAccount(true)?.id===account?.id)return;
+  forget();say(T('Bu cihazdaki kayıtlı oturum kapandı.','The saved session on this device ended.'));
+}
+window.addEventListener('storage',event=>{if(event.key===key||event.key===null)checkSharedSession()});
+function expectAuth(socket){
+  clearTimeout(authTimer);
+  authTimer=setTimeout(()=>{if(sock===socket&&!connected)socket.close()},12000);
 }
 function openSocket(){
-  if(opening||sock?.readyState===1)return;
+  if(away||opening||sock?.readyState===1||(!account&&!loginDraft))return;
   clearTimeout(retry);
   if(!navigator.onLine){paint();return}
   const endpoint=new URL('/arcade/online/social-v1',location.href);
@@ -175,6 +204,7 @@ function openSocket(){
       if(s!==sock||s.readyState!==1)return;
       if(Date.now()-lastPong>70000)s.close();else s.send('ping');
     },25000);
+    expectAuth(s);
     if(account)send('login',{id:account.id,secret:account.secret});
     else if(loginDraft)s.send(JSON.stringify(loginDraft.msg));
   };
@@ -184,12 +214,13 @@ function openSocket(){
     if(e.data==='pong')return;
     const m=JSON.parse(e.data);
     if(m.t==='auth'){
-      connected=true;delay=1000;
+      clearTimeout(authTimer);connected=true;delay=1000;
       if(loginDraft){
         const {remember,msg}=loginDraft;
         account={id:m.id,secret:m.secret||msg.secret};
-        save(key,null);save(key,null,true);
+        save(key,null);
         const stored=save(key,account,remember);
+        remembered=remember&&stored;
         loginDraft=null;dialog.close();
         if(m.secret||!stored) showKey(!stored);
       }
@@ -206,7 +237,6 @@ function openSocket(){
         clearTimeout(boardWait);boardWait=setTimeout(()=>{if(dialog.open&&dialog.querySelector('[data-do="ranking"]'))send('board')},2700);
       }
       if(me().muted&&dialog.open&&!dialog.querySelector('details'))dialog.close();
-      if(intent && !intent.afterRoom && connected){const i=intent;intent=null;send(i.t,i.data)}
       paint();
     }else if(m.t==='reported'){
       say(T('Bildirimin inceleme için gönderildi.','Report submitted for review.'));
@@ -218,7 +248,14 @@ function openSocket(){
       if(friend){friend.online=m.online;drawFriends()}
     }else if(m.t==='room'){
       offset=m.now-Date.now();room=m.room;
-      if(room){if(intent?.afterRoom){const i=intent;intent=null;send(i.t,i.data)}selected=room.game;if(offline)endSolo()}
+      // An existing seat is restored after the social profile. Never join a
+      // second room or replay a pending invitation after a transport failure.
+      const pending=intent;intent=null;
+      if(room){
+        selected=room.game;if(offline)endSolo();
+        if(pending?.afterRoom&&host()&&room.phase==='lobby')send(pending.t,pending.data);
+        else if(pending&&!pending.afterRoom&&pending.data.code!==room.code)problems('seated');
+      }else if(pending&&!pending.afterRoom&&connected&&!me()?.muted)send(pending.t,pending.data);
       paint();
     }else if(m.t==='react'){
       if(!member(m.id))return;
@@ -228,18 +265,19 @@ function openSocket(){
     }else if(m.t==='sent')say(m.count?T('Davet gönderildi · ','Invited · ')+m.count:T('Yeni davet yok.','No new invitations.'));
     else if(m.t==='bye')forget();
     else if(m.t==='error'){
+      if(!connected)clearTimeout(authTimer);
       if(intent?.afterRoom)intent=null;
-      if(!connected && account && ['auth','devices'].includes(m.reason)){
-        delay=60000;
-        showKey();
-        sock.close();
+      if(!connected&&account){
+        if(m.reason==='auth'){forget();return problems('auth')}
+        delay=60000;sock.close();
       }
       loginDraft=null;problems(m.reason);
     }
   };
   s.onclose=e=>{
     if(s!==sock)return;
-    clearTimeout(timeout);clearInterval(heartbeat);
+    clearTimeout(timeout);clearTimeout(authTimer);clearInterval(heartbeat);
+    intent=null;
     opening=connected=false;sock=null;
     if(account&&navigator.onLine&&delay<60000){
       retry=setTimeout(openSocket,delay+Math.random()*500);
@@ -250,12 +288,21 @@ function openSocket(){
   };
 }
 window.addEventListener('online',()=>{delay=1000;if(account)openSocket();paint()});
-window.addEventListener('offline',()=>{sock?.close();paint()});
-window.addEventListener('pagehide',()=>sock?.close());
-window.addEventListener('pageshow',()=>{if(account)openSocket()});
+window.addEventListener('offline',()=>{disconnect();paint()});
+window.addEventListener('pagehide',()=>{away=true;disconnect()});
+window.addEventListener('pageshow',()=>{away=false;checkSharedSession();if(account)openSocket()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||away)return;
+  checkSharedSession();
+  if(account&&sock?.readyState===1&&Date.now()-lastPong>70000)disconnect();
+  if(account&&navigator.onLine&&delay<60000)openSocket();
+});
 function requireUser(t,data={}){
   if(me()&&connected)return send(t,data);
-  if(account){delay=1000;openSocket();say(T('Yeniden bağlanılıyor…','Reconnecting…'));return}
+  if(account){
+    if(!navigator.onLine)return say(T('Bağlantı kurulamadı.','No connection.'));
+    intent={t,data};delay=1000;openSocket();say(T('Yeniden bağlanılıyor…','Reconnecting…'));return;
+  }
   intent={t,data};access();
 }
 function access(mode='register'){
@@ -289,6 +336,11 @@ function showProfile(){
 }
 function drawFriends(){
   const box=$('friends');
+  if(account&&!connected){
+    box.innerHTML='<h2>'+icon('users')+T('Arkadaşlar','Friends')+'</h2><p>'+T('Bağlantı geri geldiğinde arkadaşlarının durumları yenilenecek.','Your friends’ status will refresh after reconnecting.')+'</p>'+
+      btn('profile',T('Oyuncu kartı','Player card'));
+    return;
+  }
   if(!me()){
     box.innerHTML='<h2>'+icon('users')+T('Arkadaşlar','Friends')+'</h2><div class="welcome">'+avatar(0)+'<h3>'+T('Ekibini topla','Bring your crew')+'</h3><p>'+T('Tek kodla buluşun. Oyun değişse de odanız açık kalsın.','Meet with one code. Change games and keep the room.')+'</p>'+btn('access',icon('plus')+T('Hesap oluştur','Create account'),'register','primary')+btn('access',T('Giriş yap','Sign in'),'login','text')+'</div>';
     return;
@@ -394,11 +446,12 @@ function paint(){
   $('profile').innerHTML=avatar(me()?.skin)+'<span>'+esc(me()?.name||T('Giriş','Sign in'))+'</span>';
   $('profile').setAttribute('aria-label',me()?.name||T('Giriş','Sign in'));
   $('network').hidden=navigator.onLine&&(!account||connected);
-  $('network').textContent=!navigator.onLine?T('Çevrimdışısın. Son Tren ve Karanlık Koridor antrenmanları açık.','Offline. Last Train and Dark Corridor practice available.'):T('Sosyal sunucuya yeniden bağlanılıyor…','Reconnecting to the social server…');
+  $('network').textContent=$('network').hidden?'':!navigator.onLine?T('Çevrimdışısın. Son Tren ve Karanlık Koridor antrenmanları açık.','Offline. Last Train and Dark Corridor practice available.'):T('Sosyal sunucuya yeniden bağlanılıyor…','Reconnecting to the social server…');
   if(account&&!connected&&delay>=60000&&navigator.onLine)$('network').innerHTML= T('Sosyal sunucuya ulaşılamadı. ','Server unavailable. ')+btn('retry',T('Tekrar dene','Retry'));
   stopGame?.();stopGame=null;
   const playing=!!(offline||room?.match||room?.spectating);
   $('app').classList.toggle('playing',playing);
+  document.body.classList.toggle('in-match',playing);
   if(room?.spectating) spectator();
   else if(playing) play();
   else if(room) $('stage').innerHTML=lobby()+emoteRow();
@@ -415,6 +468,13 @@ function paint(){
   drawFriends();
   $('catalog').innerHTML=Object.keys(catalog).map(id=>'<button data-do="select" data-v="'+id+'" aria-pressed="'+(id===selected)+'"'+(room&&(!host()||room.members.length>catalog[id].max||room.tournament&&!room.tournament.finished&&catalog[id].coop)?' disabled':'')+'><span class="scene '+id+'"></span><span class="label">'+title(id)+'<small>'+range(id)+'</small></span></button>').join('');
   drawJourney();
+  const current=offline||room?.match||room?.feed;
+  const round=current&&!current.finished?current.id+'-'+current.startAt+'-'+current.round:'';
+  if(round&&round!==lastRound&&innerWidth<=960&&!dialog.open){
+    const timer=$('board')?.querySelector('[data-timer]')?.getBoundingClientRect();
+    if(timer&&(timer.top<0||timer.bottom>innerHeight))$('board').scrollIntoView({block:'start'});
+  }
+  lastRound=round;
 }
 
 function joinForm(code=''){
@@ -440,7 +500,7 @@ document.addEventListener('click',async e=>{
       try{send('classic',{data:takeClassic(localStorage)})}catch{say(T('Depolama alanı açılamadı.','Storage unavailable.'))}
       break;
     case 'logout':promptConfirm(T('Çıkış yap','Sign out'),T('Anahtarını kaydettiğinden emin ol. Bu cihazın kayıtlı anahtarı kaldırılacak.','Save your key first. Signing out removes the saved key from this device.'),'logoutConfirmed');break;
-    case 'logoutConfirmed':if(connected)send('logout');else forget();break;
+    case 'logoutConfirmed':if(connected)send('logout');forget();break;
     case 'deletePrompt':modal(T('Hesabı sil','Delete account'),'<p>'+T('Arkadaşların, profilin ve tüm sosyal ilerlemen kalıcı olarak silinecek.','Friends, profile and social progress will be permanently deleted.')+'</p><form data-form="delete"><label>'+T('Doğrulamak için gizli anahtarını gir','Enter your secret key to confirm')+'<input type="password" autocomplete="off" required name="secret" minlength="48" maxlength="48"></label><button class="danger">'+T('Kalıcı olarak sil','Delete permanently')+'</button></form>');break;
     case 'add':manageFriends();break;
     case 'groups':groups();break;
@@ -487,7 +547,7 @@ document.addEventListener('click',async e=>{
       break;
     case 'remove':promptConfirm(T('Arkadaşlıktan çıkar','Unfriend'),T('Bu oyuncu özel gruplarından da çıkarılacak.','This player will also leave your lists.'),'removeConfirmed',v);break;
     case 'removeConfirmed':case 'decline':case 'accept':case 'ungroup':dialog.close();send(a==='removeConfirmed'?'remove':a,{id:v});break;
-    case 'solo':endSolo();offline=start(v,['solo'],Date.now());soloStep();break;
+    case 'solo':intent=null;endSolo();offline=start(v,['solo'],Date.now());soloStep();break;
     case 'soloEnd':endSolo();paint();break;
   }
 });
@@ -502,7 +562,7 @@ dialog.addEventListener('submit',e=>{
     if(loginDraft)return;
     const msg=t==='login'?{t,id,secret:read('secret')}:{t,name:read('name')};
     loginDraft={msg,remember:f.has('remember')};say(T('Bağlanıyor…','Connecting…'));
-    if(sock?.readyState===1)sock.send(JSON.stringify(msg));else openSocket();
+    if(sock?.readyState===1){expectAuth(sock);sock.send(JSON.stringify(msg))}else openSocket();
     return;
   }
   if(t==='delete')return send(t,{secret:read('secret')});
@@ -514,8 +574,14 @@ dialog.addEventListener('submit',e=>{
 });
 paint();
 if(account)openSocket();
-if(/^#oda=[A-Z2-9]{6}$/.test(location.hash)){
-  const code=location.hash.slice(5);
+function followInvite(){
+  if(!/^#oda=/i.test(location.hash))return;
+  const code=location.hash.slice(5).toUpperCase();
   history.replaceState(null,'',url.pathname+url.search);
+  if(!/^[A-Z2-9]{6}$/.test(code))return problems('room');
+  if(room)return room.code===code?undefined:problems('seated');
+  if(dialog.open||offline)return say(T('Önce açık işlemi bitir. Oda kodu ','Finish your current action first. Room code ')+code);
   joinForm(code);
 }
+window.addEventListener('hashchange',followInvite);
+followInvite();

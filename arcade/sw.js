@@ -2,7 +2,7 @@
    running match on update. The previous worker lives until its last tab closes. */
 'use strict';
 const prefix = 'erashu-arcade:';
-const release = prefix + 'social-1b80c10876a3';
+const release = prefix + 'social-743bb8ff60b3';
 const scope = self.registration.scope;
 const absolute = path => new URL(path, scope).href;
 self.addEventListener('notificationclick', event => {
@@ -25,7 +25,7 @@ const shell = new Set([
   ...pages, 'arcade.webmanifest', 'icon.svg', 'arcade-180.png', 'arcade-192.png',
   'arcade-512.png', 'pwa.css', 'pwa.js', 'salon.css', 'salon.js', 'oyuncu.js',
   'kariyer.css', 'kariyer.js', 'odalar.js', 'arcade.css', 'engine.js', 'scene.js',
-  'audio.js', 'title.js', 'game.js', 'sosyal.js', 'sosyal.css', 'games.js', 'games.css',
+  'audio.js', 'title.js', 'game.js', 'basla.js', 'cihaz.js', 'sosyal.js', 'sosyal.css', 'games.js', 'games.css',
   'zaman.webp', 'shu.webp', 'scenes.webp', 'shu-rozet.svg',
   'klasik.js', ...games.map(game => game + '.js')
 ].map(absolute));
@@ -83,11 +83,31 @@ self.addEventListener('activate', event => {
   })());
 });
 
+// Report the active version only. A waiting worker's partial cache is not a
+// guarantee that this tab can reopen offline.
+self.addEventListener('message', event => {
+  if (event.data !== 'arcade:ready' || !event.ports?.[0]) return;
+  const reply = ok => event.ports[0].postMessage(ok);
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(release);
+      const keys = new Set((await cache.keys()).map(request => request.url));
+      reply([...shell].every(path => keys.has(path)));
+    } catch { reply(false); }
+  })());
+});
+
 async function serve(url, request) {
   const cache = await caches.open(release);
   const hit = await cache.match(url);
   if (hit) return hit;
-  if (!artwork.has(url)) return fetch(request);
+  if (shell.has(url)) {
+    // Recover a browser-evicted public resource when it is next used.
+    // Never write a personalized request or an error page to the offline shell.
+    const response = await publicAsset(url);
+    await cache.put(url, response.clone()).catch(() => {});
+    return response;
+  }
   try {
     const response = await publicAsset(url);
     await cache.put(url, response.clone()).catch(() => {});

@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  if (!isSecureContext || !('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  const supported = isSecureContext && 'serviceWorker' in navigator && location.protocol !== 'file:';
 
   const root = document.documentElement;
   const footer = document.querySelector('#library footer');
@@ -17,7 +17,7 @@
   function update() {
     root.toggleAttribute('data-ea-offline', !navigator.onLine);
     if (!mount) return;
-    install.hidden = installed;
+    install.hidden = installed || !supported;
     install.title = t('Ana ekrana ekle', 'Add to home screen');
     install.setAttribute('aria-label', install.title);
     install.lastChild.textContent = t('Uygulamayı yükle', 'Install app');
@@ -119,18 +119,39 @@
   window.addEventListener('offline', update);
   update();
 
+  function announce(ok) {
+    cached = ok === true;
+    root.dataset.eaCache = cached ? 'ready' : 'unavailable';
+    update();
+    window.dispatchEvent(new Event('arcade-cache'));
+  }
+  function check(worker) {
+    if (!worker) return announce(false);
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => { channel.port1.close(); announce(false); }, 6000);
+    channel.port1.onmessage = event => {
+      clearTimeout(timer);
+      channel.port1.close();
+      announce(event.data);
+    };
+    worker.postMessage('arcade:ready', [channel.port2]);
+  }
   async function register() {
+    if (!supported) return announce(false);
     try {
-      await navigator.serviceWorker.register('./sw.js', {scope: './', updateViaCache: 'none'});
-      await navigator.serviceWorker.ready;
-      cached = true;
-      update();
+      const sw = navigator.serviceWorker;
+      if (navigator.onLine) await sw.register('./sw.js', {scope: './', updateViaCache: 'none'});
+      const reg = await sw.getRegistration('./');
+      if (!reg) return announce(false);
+      if (reg.waiting || reg.active) return check(reg.active);
+      const limit = new Promise(resolve => setTimeout(resolve, 25000));
+      check((await Promise.race([sw.ready, limit]))?.active);
     } catch {
       // Storage limits, private browsing and a missing network should never block play.
-      cached = false;
-      update();
+      announce(false);
     }
   }
+  window.addEventListener('online', () => { if (!cached) register(); });
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, {once: true});
 })();
