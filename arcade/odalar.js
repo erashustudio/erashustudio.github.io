@@ -59,7 +59,7 @@ class MatchRoom{
     return
    }
    if(!hello)return;
-   if(m.t==='pong'){this.events.ping(Math.max(1,Date.now()-m.n));return}
+   if(m.t==='pong'){this.events.ping(Math.max(1,Date.now()-(m.n||this.lastPing)));return}
    if(m.t==='data'&&m.round===this.round&&this.round){
     this.events.receive(m.d);return
    }
@@ -83,7 +83,7 @@ class MatchRoom{
   if(this.dead)return;
   const n=Date.now();
   if(n-this.lastSeen>25500){this.reconnect();return}
-  if(n-this.lastPing>=11000){this.lastPing=n;this.send({t:'ping',n})}
+  if(n-this.lastPing>=15500){this.lastPing=n;this.send({t:'pulse'})}
  }
  reconnect(){
   if(this.dead)return;

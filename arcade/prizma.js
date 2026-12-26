@@ -71,7 +71,9 @@ Arcade.register({
  const rec=a.load('stars',[]), stars=boards.map((_,i)=>between(+rec?.[i]||0,0,3)),total=()=>stars.reduce((i,j)=>i+j,0);
  const num=n=>String(n).padStart(2,'0');
  let time=0,idx,A,mask,route,angles,undo,cursor=-1,focus=false,hint=-1,flash=0,phase='play',result=0,dust=[],next=0;
+ let reward=null;
  function select(n){
+   reward=null;a.progress?.start('prizma');
    idx=n;A=boards[idx];mask=A.mask;route=trace(A,mask);undo=[];phase='play';focus=false;cursor=hint=-1;flash=0;dust=[];result=0;
    angles=A.M.map((_,i)=>PI/4-(mask>>i&1)*PI/2);a.save('room',n);
  }
@@ -92,7 +94,7 @@ Arcade.register({
    if(route.won){
      phase='solved';next=idx===29?0.98:1.26;
      result=undo.length<=A.par?3:undo.length<=A.par+2?2:1;
-     stars[idx]=Math.max(stars[idx],result);a.save('stars',stars);
+     stars[idx]=Math.max(stars[idx],result);a.save('stars',stars);reward=a.progress?.finish(true);
      a.save('room',idx<29?idx+1:0);
    }
  }
@@ -280,6 +282,7 @@ Arcade.register({
      rect(0,0,w,h,0,'#040920aa');
      rect(85,269,470,304,35,'#112741','#7ee7fe',2.2);
      txt(t('Oda aydınlandı','Chamber lit'),320,320,34);
+       if(reward)txt('+'+reward.xp+' XP'+(typeof reward.league==='number'?'   ·   +'+reward.league+t(' lig puanı',' league points'):''),320,549,17,'#8bffcd');
      for(let i=0;i<3;i++){if(i<result)glow(258+62*i,378,50,'#ffb627',.36);star(258+62*i,378,26,result>i)}
      txt(t('Hamle ','Moves ')+undo.length+'   ·   '+t('Hedef ','Target ')+A.par,320,427,22,'#bcd5f8');
      rect(112,458,112,70,18,'#2a406a');txt(t('Tekrar','Retry'),168,494,21);

@@ -46,7 +46,7 @@ Arcade.register({
  const turnOf=()=>fighters[turn],enemy=()=>fighters[1-turn],human=()=>net?turn===net.seat:duo||turn===0;
  // Both devices integrate the same fixed time steps. Wind must not depend on
  // how often either device draws the background or spawns particles.
- let weather=net?.seed>>>0,serial=0,unacked=null,queued=null,lastRemote=-1,retry=0,sightTimer=0,sentAim='';
+ let weather=net?.seed>>>0,serial=0,unacked=null,queued=null,lastRemote=-1,retry=0,sightTimer=0,sentAim='',sight=null;
  function windRandom(){
   if(!net)return rand();
   weather=(Math.imul(weather,1664525)+1013904223)>>>0;
@@ -72,7 +72,8 @@ Arcade.register({
    return
   }
   const f=turnOf();if(human()||!f.ammo[m.type])return;
-  f.angle=m.angle;f.speed=m.speed;f.type=m.type;
+  if(m.op==='sight'){sight=m;f.type=m.type;return}
+  sight=null;f.angle=m.angle;f.speed=m.speed;f.type=m.type;
   if(m.op==='volley'){
    lastRemote=m.seq;fire();acknowledge(m.seq)
   }
@@ -200,7 +201,7 @@ Arcade.register({
   wind=shots===0&&roundNo===0?0:round((windRandom()-.5)*(116+roundNo*17));
   turnOf().type=0;
   if(net){
-   sentAim='';sightTimer=0;
+   sentAim='';sightTimer=0;sight=null;
    if(human())a.sfx('bell',1.2);
    const next=queued;queued=null;if(next)receive(next)
   }else if(!human()){plan();wait=1.45}
@@ -251,7 +252,13 @@ Arcade.register({
   if(state==='intro'){if((wait-=dt)<=0)beginTurn();return}
   if(state==='aim'){
    if(!human()){
-    if(net)return;
+    if(net){
+     if(sight&&sight.seq===serial){
+      const f=turnOf(),k=1-Math.exp(-dt*22);
+      f.angle+=(sight.angle-f.angle)*k;f.speed+=(sight.speed-f.speed)*k
+     }
+     return
+    }
     wait-=dt;const k=clamp(1-wait/.98,0,1),f=turnOf();
     f.angle=cpuAngle+(cpuTarget.angle-cpuAngle)*k;f.speed=cpuPower+(cpuTarget.speed-cpuPower)*k;
     if(wait<=0)fire();return
@@ -260,8 +267,8 @@ Arcade.register({
    const up=Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown')),right=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
    if(up||right){aimed=true;f.angle=clamp(f.angle+up*dt*.47,-.17,1.25);f.speed=clamp(f.speed+right*dt*152,410,790)}
    if(net&&(sightTimer-=dt)<=0){
-    const aim=[f.angle,f.speed,f.type].join('/');
-    if(aim!==sentAim){sentAim=aim;sightTimer=.1;net.send(parameters('sight'))}
+    const aim=[Math.round(f.angle*100),Math.round(f.speed/4),f.type].join('/');
+    if(aim!==sentAim){sentAim=aim;sightTimer=.18;net.send(parameters('sight'))}
    }
    return
   }

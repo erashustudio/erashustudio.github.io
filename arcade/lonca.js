@@ -177,7 +177,7 @@ Arcade.register({
    const winner=diff>0?0:1;let title=diff===0?t('Berabere','Draw'):hot?hero(winner)+t(' kazandı',' wins'):diff>0?t('Lonca zaferi','Guild victory'):t('Lonca düştü','Guild defeated');
    if(net&&diff!==0)title=winner===view?t('Lonca zaferi','Guild victory'):t('Rakip kazandı','Rival wins');
    const text=hero(0)+'  '+Math.max(0,pair[0].hp)+'    ·    '+hero(1)+'  '+Math.max(0,pair[1].hp)+'    ·    '+t('Tur ','Round ')+round;
-   a.end({title,text,won:net?(diff===0||winner===view):hot||diff>=0,score:hot?undefined:diff>0?(mode+1)*(pair[0].hp*10+20*(13-round)):0})
+   a.end({title,text,draw:diff===0,won:net?(diff===0||winner===view):hot||diff>=0,score:hot?undefined:diff>0?(mode+1)*(pair[0].hp*10+20*(13-round)):0})
  }
  function update(dt){
    clock+=dt;timer-=dt;

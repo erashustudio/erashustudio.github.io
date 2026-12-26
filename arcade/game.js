@@ -160,7 +160,7 @@ function winPanel(){
  if(justUnlocked)msg=T('Ayna Evreni açıldı! Bu kez bölümler ters ve kristaller geçidin anahtarı.','Mirror World unlocked! Each room is reversed. Shards now unlock the portals.');
  sub(end?'end':'win',justUnlocked?T('Ayna Evreni','Mirror World'):end?T('Zaman yeniden akıyor','Time flows again'):T('Geçit açıldı!','Portal cleared!'),
  '<p class="winNote">'+msg+'</p><div class="result">'+stat(wd('time'),num(elapsed))+stat(wd('copy'),scene.loops)+stat(wd('gem'),end?lamp()+' / '+levels.length:scene.shard?'1 / 1':'0 / 1')+'</div>'+
- '<p class="small">'+T('En iyi süre','Best time')+' · '+num(records[idx].best)+(saved?'':' · '+T('Kayıt yapılamadı','Unable to save'))+'</p>'+
+ '<p class="small">'+T('En iyi süre','Best time')+' · '+num(records[idx].best)+(saved?'':' · '+T('Kayıt yapılamadı','Unable to save'))+'</p>'+(window.ArcadePlayer?.receipt(en)||'')+
  (justUnlocked?button('dimension',T('Ayna Evreni’ne gir','Enter Mirror World'),'gem',true):'')+
  (end?button('levels',wd('levels'),'grid',!justUnlocked):button('next',wd('next'),'right',!justUnlocked))+
  row(button('restart',wd('again'),'restart'),button('home',wd('home'),'home')),fmt(idx+1)+'    /    '+name(idx))
@@ -171,6 +171,7 @@ function home(){
 }
 function go(n){
  if(!Number.isInteger(n)||n<0||n>highest())return;
+ window.ArcadePlayer?.start('zaman-kapak');
  dismiss();idx=n;scene=EchoEngine.create(n,mirror);justUnlocked=false;elapsed=0;deathCount=0;flash=.4;active=false;stageTime=0;delay=0;winAt=0;
  $('home').hidden=true;$('ingame').hidden=false;document.body.classList.remove('home');
  $('notice').textContent='';toastUntil=0;
@@ -225,6 +226,7 @@ function event(ev,from){
  }
  if(ev==='shard'){audio.play('shard');Valley.burst(scene.level.shard.x,scene.level.shard.y,'shard',22);return}
  if(ev==='win'){
+  window.ArcadePlayer?.finish(true);
   const was=unlocked();checkpoint(idx===levels.length-1?0:Math.max(highest(),idx+1));
   let prior=records[idx];records[idx]={clear:true,gem:!!(prior?.gem||scene.shard),best:Math.min(elapsed,prior?.best||Infinity)};
   justUnlocked=!was&&unlocked();write();audio.play(idx===levels.length-1?'finish':'win');

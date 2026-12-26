@@ -99,6 +99,7 @@ Arcade.register({
  const queued=[];
  let ticks=0,lastPost=-15,seq=0,seen=-1,remoteDir=0,expiry=0,sendActions=0,previousDir=0;
  let targetFrame=null,frameAge=0,jumpSeq=0,kickSeq=0;
+ let adaptive=false,sentPhase='',sentDirection=0;
  function sound(name,pitch=1){
   a.sfx(name,pitch);
   if(host&&queued.length<16)queued.push([cues.indexOf(name),pitch])
@@ -117,6 +118,11 @@ Arcade.register({
  const held=(p,act)=>[...pressed.values()].some(b=>b.i===p.i&&b.act===act);
  function action(p,act){
   if(guest){
+   // Only queue an action the host can use. Direction changes and releases
+   // are independent, so an ineligible shot never interferes with steering.
+   if(phase==='goal')return;
+   if(act==='kick'&&p.cool>0)return;
+   if(act==='up'&&p.y<floor-75&&p.vy<0)return;
    if(act==='up'){sendActions|=1;jumpSeq=seq+1}
    if(act==='kick'){sendActions|=2;kickSeq=seq+1}
   }
@@ -282,19 +288,34 @@ Arcade.register({
   B.vx=clamp(B.vx,-1110,1110);B.vy=clamp(B.vy,-940,940);
   if(++steps%2===0){trail.push({x:B.x,y:B.y});if(trail.length>11)trail.shift()}
  }
- // 120 / 7 = 17.14 frames per second. Pack only data needed to draw a scene.
- // A bounded input lease prevents movement persisting after a dropped connection.
+ // Prefer full snapshots on contact or a change of direction. In open play the
+ // listener can project the same arcs locally. A v1 guest still needs 120/7 Hz.
+ function due(impact){
+  const elapsed=ticks-lastPost;
+  if(phase!==sentPhase)return true;
+  if(!adaptive)return elapsed>=7;
+  if(phase!=='play')return elapsed>=48;
+  if(impact&&elapsed>=3)return true;
+  if(queued.length&&elapsed>=5)return true;
+  if(elapsed>=8&&sentDirection!==movement(P[0]))return true;
+  return elapsed>=(Math.abs(B.vx)>440||Math.abs(B.vy)>535?9:13)
+ }
  function postState(){
-  const pack=v=>v.map(x=>Math.round(x*1000)/1000);
-  lastPost=ticks;
+  const tenth=x=>Math.round(x*10)/10,cent=x=>Math.round(x*100)/100;
+  lastPost=ticks;sentPhase=phase;sentDirection=movement(P[0]);
   net.send({k:'f',n:++seq,ack:seen,phase,lead,ot:overtime,
-   clock:pack([remain,freeze]),p:P.map(o=>pack([o.x,o.y,o.vx,o.vy,o.kick,o.energy,o.goals,o.step])),
-   b:pack([B.x,B.y,B.vx,B.vy,B.rot,B.hot]),cues:queued.splice(0)})
+   dir:sentDirection,clock:[cent(remain),cent(Math.max(freeze,0))],
+   p:P.map(o=>[tenth(o.x),tenth(o.y),tenth(o.vx),tenth(o.vy),cent(Math.max(0,o.kick)),tenth(o.energy),o.goals,cent(o.step)]),
+   b:[tenth(B.x),tenth(B.y),tenth(B.vx),tenth(B.vy),cent(B.rot),cent(Math.max(0,B.hot))],cues:queued.splice(0)})
  }
  function postInput(force=false){
   const dir=movement(P[1]),since=ticks-lastPost;
-  if(!force&&(since<7||(!sendActions&&dir===previousDir&&(!dir||since<36))))return;
-  net.send({k:'i',n:++seq,dir,act:sendActions});
+  if(seq&&!force){
+   if(phase==='goal'||phase==='kickoff'&&freeze>.22)return;
+   // Both host versions expire held inputs after 84 ticks.
+   if(since<7||(!sendActions&&dir===previousDir&&(!dir||since<48)))return
+  }
+  net.send({k:'i',n:++seq,dir,act:sendActions,v:2});
   sendActions=0;previousDir=dir;lastPost=ticks
  }
  function validVec(v,n){return Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<1000000)}
@@ -302,7 +323,7 @@ Arcade.register({
   if(!net||phase==='end'||!m||!Number.isSafeInteger(m.n)||m.n<=seen)return;
   if(host){
    if(m.k!=='i'||![-1,0,1].includes(m.dir)||!Number.isInteger(m.act)||m.act<0||m.act>3)return;
-   seen=m.n;remoteDir=m.dir;expiry=ticks+84;
+   seen=m.n;remoteDir=m.dir;expiry=ticks+84;adaptive=m.v===2;
    if(m.act&1)action(P[1],'up');
    if(m.act&2)action(P[1],'kick');
    return
@@ -314,6 +335,7 @@ Arcade.register({
     o[1]<120||o[1]>floor||o[5]<0||o[5]>100||!Number.isInteger(o[6])||o[6]<0||o[6]>5)||
    m.clock[0]<0||m.clock[0]>60||m.phase==='goal'&&m.lead<0)return;
   const entering=m.phase!==phase||!targetFrame;
+  if(entering){sendActions=0;jumpSeq=kickSeq=0}
   seen=m.n;targetFrame=m;frameAge=0;
   phase=m.phase;lead=m.lead;overtime=m.ot;[remain,freeze]=m.clock;
   if(entering)trail.length=0;
@@ -342,18 +364,26 @@ Arcade.register({
  function present(dt){
   // Smooth between states and coast briefly through jitter, never predict a goal.
   // The guest avatar alone responds immediately to its own direction and jump.
-  if(!targetFrame||phase!=='play')return;
+  if(!targetFrame)return;
+  if(phase!=='play'){freeze=Math.max(0,freeze-dt);return}
   const f=targetFrame;
   frameAge+=dt;
-  const age=Math.min(.085,frameAge),coast=frameAge<=.085?dt:0;
+  const age=Math.min(.26,frameAge),coast=frameAge<=.26?dt:0;
+  remain=Math.max(0,remain-coast);
   const blend=(n,v,to,r=34)=>Math.abs(n-to)>100?to:n+v*coast+(to-n-v*coast)*(1-Math.exp(-dt*r));
   for(const o of P){
    const [x,y,vx,vy]=f.p[o.i];
-   o.kick-=dt;o.cool-=dt;
+   o.kick-=dt;o.cool-=dt;o.step+=Math.abs(o.vx)*coast*.067;
    if(o.i===0){
-    o.vx=vx;o.vy=vy;
-    o.x=clamp(blend(o.x,vx,x+vx*age),61,899);
-    o.y=Math.min(floor,blend(o.y,vy,y+vy*age+945*age*age));
+    // Predict acceleration up to the host's target speed. Older snapshots
+    // lack a direction, so continue at the observed velocity for those.
+    const delta=[-1,0,1].includes(f.dir)?342*f.dir-vx:0;
+    const ramp=Math.min(age,Math.abs(delta)/2250);
+    o.vx=vx+Math.sign(delta)*2250*ramp;
+    const predictedX=x+vx*age+(o.vx-vx)*(age-ramp*.5);
+    o.vy=vy+1890*age;
+    o.x=clamp(blend(o.x,o.vx,predictedX),61,899);
+    o.y=Math.min(floor,blend(o.y,o.vy,y+vy*age+945*age*age));
    }else{
     const goalV=342*movement(o);
     o.vx+=clamp(goalV-o.vx,-2250*dt,2250*dt);
@@ -370,9 +400,11 @@ Arcade.register({
    }
   }
   const [x,y,vx,vy,rot]=f.b;
-  B.x=clamp(blend(B.x,vx,x+vx*age),line-8,W-line+8);
-  B.y=clamp(blend(B.y,vy,y+vy*age+630*age*age),86,floor-R);
-  B.rot=blend(B.rot,vx/R,rot+vx/R*age);
+  const travel=vx*age*(1-.084*age);
+  B.x=clamp(blend(B.x,vx,x+travel),line-8,W-line+8);
+  B.y=clamp(blend(B.y,vy+1260*age,y+vy*age+630*age*age),86,floor-R);
+  B.rot=blend(B.rot,vx/R,rot+travel/R);
+  B.hot=Math.max(0,B.hot-coast);
   if(coast&&++steps%2===0){trail.push({x:B.x,y:B.y});if(trail.length>11)trail.shift()}
  }
  function resumeNet(){
@@ -387,8 +419,9 @@ Arcade.register({
   updateEffects(dt);ticks++;
   if(guest){postInput();present(dt);return}
   if(host&&ticks>=expiry)remoteDir=0;
+  const vx=B.vx,vy=B.vy;
   physics(dt);
-  if(host&&phase!=='end'&&ticks-lastPost>=7)postState()
+  if(host&&phase!=='end'&&due(Math.abs(B.vx-vx)+Math.abs(B.vy-vy)>190))postState()
  }
  function kit(p){
   const fox=!p.i,col=p.col,f=fox?'#fe8833':'#8583b9',shade=fox?'#b73932':'#403365',mask=fox?'#ffc056':'#241f47';

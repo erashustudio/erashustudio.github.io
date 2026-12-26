@@ -253,6 +253,7 @@ function showNetResult(){
  const {title,text}=netResult,m=room.status,s=room.seat;
  const voted=room.voted===played||m.votes[s];
  roomBox(escape(title),'<p>'+escape(text)+'</p>'+
+  (window.ArcadePlayer?.receipt(en)||'')+
   (m.votes[1-s]?'<div class="best">'+T('Arkadaşın rövanş istiyor!','Rematch requested!')+'</div>':'')+
   (voted?'<p class="pending">'+T('Rövanş için arkadaşın bekleniyor.','Waiting for your friend to accept.')+'</p>':'')+
   '<div class="actions">'+(voted?'':act('againRoom','restart',T('Rövanş iste','Rematch'),true))+act('home','grid',T('Salona dön','Arcade'))+'</div>',false)
@@ -281,15 +282,16 @@ function pause(leave=false){
 function resume(){
  state='run';panel.close();unlock();playTrack(selected.id);canvas.focus({preventScroll:true});last=0;remain=0;
 }
-function end({title,text,score,won=true}){
+function end({title,text,score,won=true,draw=false}){
  if(state!=='run'&&!(room&&state==='pause'))return;state='result';song?.pause();held.clear();contacts.clear();
+ window.ArcadePlayer?.finish(won&&!draw);
  if(room){netResult={title,text};askingExit=false;room.control('done');sfx(won?'win':'fail');showNetResult();return}
  let top='';if(Number.isFinite(score)){
  const key='top.'+selected.id,best=Math.max(get(key,score),score);set(key,best);
  top='<div class="best">'+icon('cup')+T('Puan','Score')+' '+score+' · '+T('Rekor','Best')+' '+best+'</div>'
  }
  sfx(won?'win':'fail');
- box('<div class="copy"><span class="eyebrow">'+L(selected.title)+'</span><h2 id="panel-title">'+escape(title)+'</h2>'+top+'<p>'+escape(text)+'</p><div class="actions">'+act('retry','restart',T('Tekrar oyna','Play again'),true)+act('modes','left',T('Oyun menüsü','Game menu'))+act('home','grid',T('Salona dön','Arcade'))+'</div></div>')
+ box('<div class="copy"><span class="eyebrow">'+L(selected.title)+'</span><h2 id="panel-title">'+escape(title)+'</h2>'+top+'<p>'+escape(text)+'</p>'+(window.ArcadePlayer?.receipt(en)||'')+'<div class="actions">'+act('retry','restart',T('Tekrar oyna','Play again'),true)+act('modes','left',T('Oyun menüsü','Game menu'))+act('home','grid',T('Salona dön','Arcade'))+'</div></div>')
 }
 let last=0,remain=0;
 function fit(){
@@ -327,7 +329,9 @@ function start(m,net=null){
  $('#now').textContent=L(selected.title);$('#turn').textContent=orientationPrompt();canvas.setAttribute('aria-label',L(selected.title));canvas.width=w;canvas.height=h;
  unlock();playTrack(id);fit();
  const ns='game.'+id+'.';
+ if(id!=='prizma')window.ArcadePlayer?.start(id,!!net,!net&&selected.duo&&mode===selected.modes.length-1);
  instance=selected.create({net,ctx,w,h,t:T,en,sfx,keys:held,touch:matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0,
+ progress:window.ArcadePlayer,
  load:(k,f)=>get(ns+k,f),save:(k,v)=>set(ns+k,v),end},mode);
  canvas.focus({preventScroll:true});last=0;remain=0;paint()
 }
