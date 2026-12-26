@@ -2,7 +2,7 @@
    running match on update. The previous worker lives until its last tab closes. */
 'use strict';
 const prefix = 'erashu-arcade:';
-const release = prefix + 'social-743bb8ff60b3';
+const release = prefix + 'social-16d536f7c238';
 const scope = self.registration.scope;
 const absolute = path => new URL(path, scope).href;
 self.addEventListener('notificationclick', event => {
