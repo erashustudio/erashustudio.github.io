@@ -54,10 +54,17 @@ class ResponsePolicyTests(TestCase):
                 self.assertIn("style-src-attr 'none'", page.csp[0])
                 self.assertIn("script-src-attr 'none'", page.csp[0])
                 header = values(0 if name in HOME else 1)['Content-Security-Policy']
-                self.assertEqual(header, page.csp[0] + "; frame-ancestors 'none'")
+                if name == 'arcade/sosyal.html':
+                    self.assertEqual(page.csp[0], "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'")
+                    self.assertNotIn('/stats.js', data)
+                    self.assertNotIn('googletagmanager', data)
+                    self.assertIn("frame-ancestors 'none'", header)
+                else:
+                    self.assertEqual(header, page.csp[0] + "; frame-ancestors 'none'")
                 self.assertEqual('https://formsubmit.co' in header, name in HOME)
                 self.assertIn('https://www.googletagmanager.com', header)
-                self.assertIn('src="/stats.js?', data)
+                if name != 'arcade/sosyal.html':
+                    self.assertIn('src="/stats.js?', data)
 
     def test_style_compatibility(self):
         for path in ROOT.glob('*.js'):

@@ -1,0 +1,22 @@
+{
+  "id": "./oyunlar.html",
+  "name": "Erashu Arcade",
+  "short_name": "Arcade",
+  "lang": "tr",
+  "description": "Arkadaşlarınla aynı odada oyna veya tek kişilik oyunlara çevrimdışı devam et.",
+  "scope": "./",
+  "start_url": "./oyunlar.html",
+  "display": "standalone",
+  "background_color": "#0c0b0d",
+  "theme_color": "#110f12",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {"src": "arcade-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "arcade-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "arcade-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Arkadaş odaları", "url": "./sosyal.html"},
+    {"name": "10 Saniye Sonra", "url": "./index.html"}
+  ]
+}

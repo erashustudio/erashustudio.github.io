@@ -247,3 +247,63 @@ footer{gap:10px;flex-wrap:wrap}
  .group-seats li svg{display:none}
 }
 #panel .primary:hover{transform:none}
+
+/* Keep the social entry separate from the legacy carousel and career bar. */
+#social-link {
+  display: flex;
+  justify-content: flex-start;
+  gap: 16px;
+  margin-bottom: 19px;
+  padding: 0 22px 0 0;
+  border: 1px solid #fa35454a;
+  border-radius: 19px;
+  overflow: hidden;
+  background: radial-gradient(ellipse 55% 220% at 0% 100%, #590d1b9c, transparent),
+              linear-gradient(112deg, #1b0f12, #120e10 63%, #310911);
+}
+#social-link img {
+  width: clamp(116px, 14vw, 190px);
+  height: 86px;
+  object-fit: cover;
+  object-position: 77% center;
+  mask-image: linear-gradient(90deg,#000 70%,transparent);
+}
+#social-link > span { padding: 10px 0 }
+#social-link strong { display: block; font-size: clamp(19px,1.75vw,24px); font-weight: 850; letter-spacing: -.04em }
+#social-link small { display: block; font-size: 14px; font-weight: 540; color: #f3cbd0 }
+#social-link b {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  background: linear-gradient(#eb1c3b,#c20b2c);
+  border: 1px solid #ff466480;
+  color: white;
+  font-size: 15px;
+  font-weight: 790;
+  padding: 12px 18px;
+  border-radius: 13px;
+  box-shadow: 0 5px 22px #e902293b;
+}
+#social-link svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
+#social-link:focus-visible { outline-color: #ff788c }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #social-link img,#social-link svg { transition: transform .32s ease }
+  #social-link:hover { border-color: #ff465c }
+  #social-link:hover img { transform: scale(1.07) }
+  #social-link:hover svg { transform: translateX(3px) }
+}
+@media (max-width:680px) {
+  #social-link { margin-bottom: 13px; padding-right: 12px; gap: 6px; border-radius: 16px }
+  #social-link img { width: 80px; height: 80px; object-position: 72% center; align-self: stretch; min-height: 100% }
+  #social-link strong { font-size: 17px }
+  #social-link small { font-size: 12px; line-height: 1.35 }
+  #social-link b { padding: 9px; font-size: 14px }
+  #social-link b span { display: none }
+}
+@media (max-width:355px) {
+  #social-link img { width: 60px }
+  #social-link b { padding: 7px }
+  #social-link strong { font-size: 15px }
+}

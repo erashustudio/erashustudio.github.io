@@ -8,7 +8,7 @@ import stat
 
 DOMAIN = "erashustudio.com"
 HOME = {"index.html", "en.html"}
-PAGES = HOME | {"gizlilik.html", "privacy.html", "arcade/index.html", "arcade/oyunlar.html"} | {
+PAGES = HOME | {"gizlilik.html", "privacy.html", "arcade/index.html", "arcade/oyunlar.html", "arcade/sosyal.html"} | {
     slug + ending for slug in ("aether-leap", "aks-a-lot", "hatirlatici", "parazit-yeni", "qr-menu")
     for ending in (".html", "-en.html")
 }

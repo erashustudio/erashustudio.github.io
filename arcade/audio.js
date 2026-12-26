@@ -31,7 +31,7 @@
   }
 
   async function loadScore() {
-    if (loading || nativeTrack || !settings.music || settings.muted || hidden) return;
+    if (loading || nativeTrack || !settings.music || settings.muted || hidden || navigator.onLine === false) return;
     if (!ctx || scoreURL.protocol === 'file:') return useNativeTrack();
     loading = true;
     try {

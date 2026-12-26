@@ -193,6 +193,7 @@ Arcade.register({
  const key=(k,down)=>{if(down&&(k==='Space'||k==='Enter'))use()};
  function pointer(kind,px,py,id){
   if(kind==='up'||kind==='cancel'){touches.delete(id);return}
+  if(kind!=='down'&&!touches.has(id))return;
   if(px>790&&py>380){if(kind==='down')use();touches.set(id,'power')}
   else touches.set(id,px>655&&py>380?'brake':px<132?'l':px<310?'r':px<480?'l':'r')
  }

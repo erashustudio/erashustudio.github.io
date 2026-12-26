@@ -50,15 +50,15 @@ class StudioTests(TestCase):
     def test_approved(self):
         findings, stats = check(self.root)
         self.assertEqual(findings, [])
-        self.assertEqual(stats, dict(pages=16, csp=16, referrer=16, canonical=16,
-                                     stylesheets=16, scripts=16, blank_links=16,
+        self.assertEqual(stats, dict(pages=17, csp=17, referrer=17, canonical=17,
+                                     stylesheets=17, scripts=17, blank_links=17,
                                      forms=2, inline_style_pages=0))
 
     def test_one_warning(self):
         for name in PAGES:
             self.rewrite(name, "style-src 'self'", "style-src 'self' 'unsafe-inline'")
         findings, stats = check(self.root)
-        self.assertEqual(stats["inline_style_pages"], 16)
+        self.assertEqual(stats["inline_style_pages"], 17)
         self.assertEqual([(f["id"], f["level"]) for f in findings], [("STUDIO_INLINE_STYLE", "warn")])
 
     def test_domain_and_inventory(self):

@@ -72,6 +72,7 @@ function change(){window.dispatchEvent(new Event('arcade-player'))}
 window.addEventListener('storage',e=>{if(!e.key||[key,keyLeague].includes(e.key))change()});
 function call(action,options={},auth=token()){
  const task=async()=>{
+  if(globalThis.navigator?.onLine===false)throw Error('offline');
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),7200);
   try{
    const r=await fetch('/arcade/online/league',{method:'POST',mode:'same-origin',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...options,...(auth?{token:auth}:{})})});
@@ -89,6 +90,7 @@ async function edit(alias,avatar){
 }
 async function enter(){
  if(!available||!crypto.randomUUID)throw Error('storage');
+ if(globalThis.navigator?.onLine===false)throw Error('offline');
  const p=player(),auth=token()||crypto.randomUUID();
  // Keep a recovery key even if a successful response gets interrupted.
  if(!persist(keyLeague,auth))throw Error('storage');

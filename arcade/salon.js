@@ -6,7 +6,11 @@ function get(k,f){try{const s=localStorage.getItem('ea2.'+k);if(s!==null)return 
 function set(k,v){vault[k]=v;try{localStorage.setItem('ea2.'+k,JSON.stringify(v))}catch{}}
 let en=qs.has('lang')?qs.get('lang')==='en':get('en',false),T=(tr,english)=>en?english:tr,L=q=>T(...q);
 document.documentElement.lang=en?'en':'tr';
-const games=new Map(), fav=new Set(get('favorites',[])), audioPrefs={music:.45,sound:.6,mute:false,...get('volume',{})};
+const favorites=get('favorites',[]),prefs=get('volume',null);
+const level=(v,fallback)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;
+const games=new Map(), fav=new Set(Array.isArray(favorites)?favorites:[]);
+const audioPrefs={music:level(prefs?.music,.45),sound:level(prefs?.sound,.6),mute:prefs?.mute===true};
+function bestScore(id){const score=get('top.'+id,null);return Number.isFinite(score)?score:null}
 window.Arcade={register(game){games.set(game.id,game)}};
 const icons={
  copy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4q-2 0-2-2V5q0-3 3-3h9q2 0 2 2v1"/>',
@@ -40,7 +44,11 @@ function volume(){
  if(song){song.volume=audioPrefs.music*.88;song.muted=audioPrefs.mute||!audioPrefs.music}
  label($('#mute'),audioPrefs.mute?'mute':'sound',audioPrefs.mute?T('Sesi aç','Unmute'):T('Sesi kapat','Mute'))
 }
-function playTrack(id){if(id!==musicId){stopTrack();const theme={kart:'asfalt',platform:'kovan',sabotaj:'lonca',gece:'resif',kale:'hisar'}[id]||id;song=new Audio(theme+'.mp3');song.loop=true;musicId=id}volume();song.play().catch(()=>{})}
+function playTrack(id){
+ if(audioPrefs.mute||!audioPrefs.music||navigator.onLine===false){song?.pause();return}
+ if(id!==musicId){stopTrack();const theme={kart:'asfalt',platform:'kovan',sabotaj:'lonca',gece:'resif',kale:'hisar'}[id]||id;song=new Audio(theme+'.mp3');song.loop=true;musicId=id}
+ volume();song.play().catch(()=>{})
+}
 function stopTrack(){if(song){song.pause();song.removeAttribute('src');song.load();song=null;musicId=''}}
 const sounds={tap:[480,295,.06],pop:[390,730,.105],hit:[186,53,.13,'triangle',.2],boom:[124,32,.34,'sine',.38],score:[465,895,.21],coin:[898,1320,.125],win:[338,1024,.48],fail:[340,83,.45,'triangle'],step:[120,65,.055,'sine',.16],jump:[233,644,.16],swish:[500,130,.18,'noise',.18],laser:[775,160,.107,'triangle'],bell:[908,900,.37],bounce:[214,441,.13],splash:[448,121,.29,'noise',.35],slide:[330,128,.22,'noise',.24],boost:[87,313,.26,'triangle',.27],card:[780,298,.13,'noise',.3],click:[980,503,.034],alert:[536,460,.17,'triangle']};
 function sfx(name,pitch=1){
@@ -62,9 +70,29 @@ const old=id=>id==='zaman-kapak';
 const path=id=>old(id)?'index.html?lang='+(en?'en':'tr'):'oyunlar.html'+(id?'?game='+id+(en?'&lang=en':''):(en?'?lang=en':''));
 const linkStudio=()=>location.protocol==='file:'?'https://erashustudio.com/'+(en?'en.html':''):'../'+(en?'en':'index')+'.html';
 const uName=()=>T('Oyun salonu','Arcade');
+function socialLink(){
+ const social=$('#social-link');
+ social.href='sosyal.html?lang='+(en?'en':'tr');
+ if(navigator.onLine===false){
+  social.querySelector('strong').textContent=T('Çevrimdışı oyunlar','Offline games');
+  social.querySelector('small').textContent=T('Son Tren ve Karanlık Koridor','Last Train and Dark Corridor');
+  social.querySelector('b span').textContent=T('Oyunları aç','Open games');
+  return
+ }
+ social.querySelector('strong').textContent=T('Arkadaş odaları','Friend rooms');
+ social.querySelector('small').textContent=T('SHU Party ve 5 oyun daha aynı odada.','Play SHU Party and 5 more games in one room.');
+ social.querySelector('b span').textContent=T('Lobiye gir','Open lobby');
+}
+window.addEventListener('online',socialLink);
+window.addEventListener('offline',socialLink);
 function mainHeader(){
  document.documentElement.lang=en?'en':'tr';
  document.title='Erashu Arcade • '+uName();
+ socialLink();
+ const description=T('Erashu Arcade’de ücretsiz oyna. Arkadaşlarınla özel oda kur, SHU Party’den SHU Royale’e aynı odada geç veya tek kişilik oyunlara çevrimdışı devam et.',
+   'Play for free on Erashu Arcade. Invite friends to a private room, switch from SHU Party to SHU Royale together, or keep playing solo games offline.');
+ $('meta[name="description"]').content=$('meta[property="og:description"]').content=description;
+ $('meta[property="og:title"]').content=document.title;
  $('#studio').innerHTML='Erashu Studio '+icon('ext');$('#studio').href=linkStudio();$('#back').innerHTML=icon('arrow')+' Erashu Studio';$('#back').href=linkStudio();
  $('#brand').href=path();$('#language').innerHTML=icon('globe')+(en?'EN':'TR');$('#language').title=T('Switch to English','Türkçeye geç');
  label($('#options'),'gear',T('Ses ayarları','Sound settings'));label($('#exit'),'arrow',uName());label($('#pause'),'pause',T('Duraklat','Pause'));label($('#expand'),'full',T('Tam ekran','Fullscreen'));
@@ -99,7 +127,7 @@ const act=(key,i,s,primary=false)=>'<button class="'+(primary?'primary':'soft')+
 let room=null,played=0,netResult=null,invite='',askingExit=false,waitAction=false,latestControl=0;
 const supportsRooms=()=>location.protocol!=='file:'&&window.MatchRoom&&onlineGame(selected);
 const validInvite=code=>/^[A-HJ-NP-Z2-9]{8}$/.test(code);
-const cleanCode=v=>String(v).toUpperCase().replace(/[\s-]/g,'').slice(0,8);
+const cleanCode=v=>String(v).toUpperCase().replace(/[\s-]/g,'');
 const paired=()=>room?.status?.online.every(Boolean);
 function onlineDoor(g){
  if(!onlineGame(g)||location.protocol==='file:'||!window.MatchRoom)return '';
@@ -186,6 +214,10 @@ function netWaiting(retry=false){
  '<p class="pending">'+(retry?T('Bağlantın yenileniyor. Bu sekmeyi açık tut.','Restoring your session. Keep this tab open.'):T('Arkadaşının dönmesi için en fazla 40 saniye beklenir.','Waiting up to 40 seconds for your friend.'))+'</p><div class="actions">'+act('home','grid',T('Salona dön','Leave room'))+'</div>',false)
 }
 function connectRoom(code){
+ if(navigator.onLine===false){
+  $('#codeStatus').textContent=T('Özel odaya girmek için internete bağlan.','Connect to the internet to join a private room.');
+  return
+ }
  const count=Number($('#roomSize')?.value||2),track=Number($('#trackChoice')?.value||0);
  unlock();releaseRoom();state='lobby';
  roomBox(T('Bağlanıyor','Connecting'),'<p class="pending">'+T('Oyun odası hazırlanıyor…','Preparing the room…')+'</p>');
@@ -270,14 +302,14 @@ function detail(g,push=true){
  if(push){previous=document.activeElement;scrollYHome=window.scrollY;history.pushState({ea:true},'',path(g.id))}
  state='detail';selected=g;
  document.title=L(g.title)+' • Erashu Arcade';
- const best=get('top.'+g.id,null);
+ const best=bestScore(g.id);
  box('<div class="jacket"><img src="'+g.id+'.webp" alt=""><div><span>'+L(g.genre)+(onlineGame(g)?' · '+(g.id==='platform'?'1–8':g.id==='sabotaj'?'4–8':'1–2')+T(' kişi',' players'):'')+'</span><h2 id="panel-title">'+L(g.title)+'</h2></div></div>'+closeBtn()+
  '<div class="copy">'+(best===null?'':'<div class="best">'+icon('cup')+T('Rekor','Best')+' '+best+'</div>')+'<p>'+escape(L(g.pitch))+'</p>'+onlineDoor(g)+steps()+'<div class="modes'+(g.modes.length>2?' many-modes':'')+'">'+g.modes.map((m,i)=>'<button class="'+(i?'soft':'primary')+'" data-mode="'+i+'">'+icon(i&&g.duo&&i===g.modes.length-1?'people':'play')+(g.duo&&i===g.modes.length-1?T('Aynı ekran','Local duo'):escape(L(m)))+'</button>').join('')+'</div></div>','detail')
 }
 function settings(){
  box(closeBtn()+'<div class="copy"><h2 id="panel-title">'+T('Ses ayarları','Sound settings')+'</h2>'+['music','sound'].map((k,i)=>'<label class="volume"><span>'+(i?T('Efektler','Effects'):T('Müzik','Music'))+'</span><input type="range" min="0" max="100" value="'+Math.round(100*audioPrefs[k])+'" data-slider="'+k+'"></label>').join('')+'<div class="modes">'+act('silent',audioPrefs.mute?'mute':'sound',audioPrefs.mute?T('Sesi aç','Unmute'):T('Sessize al','Mute'))+act('back','left',T('Geri','Back'),true)+'</div></div>','audio')
 }
-function silent(){audioPrefs.mute=!audioPrefs.mute;volume();set('volume',audioPrefs);if(panel.open)settings()}
+function silent(){audioPrefs.mute=!audioPrefs.mute;volume();set('volume',audioPrefs);if(state==='run')playTrack(selected.id);if(panel.open)settings()}
 function pause(leave=false){
  if(room){pauseRoom(leave);return}
  if(state==='run'){state='pause';resetInput();song?.pause()}
@@ -293,7 +325,7 @@ function end({title,text,score,won=true,draw=false}){
  window.ArcadePlayer?.finish(won&&!draw);
  if(room){netResult={title,text};askingExit=false;room.control('done');sfx(won?'win':'fail');showNetResult();return}
  let top='';if(Number.isFinite(score)){
- const key='top.'+selected.id,best=Math.max(get(key,score),score);set(key,best);
+ const key='top.'+selected.id,best=Math.max(bestScore(selected.id)??score,score);set(key,best);
  top='<div class="best">'+icon('cup')+T('Puan','Score')+' '+score+' · '+T('Rekor','Best')+' '+best+'</div>'
  }
  sfx(won?'win':'fail');

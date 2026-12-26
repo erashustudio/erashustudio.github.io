@@ -1,0 +1,79 @@
+[data-pwa] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  vertical-align: middle;
+}
+[data-pwa] [hidden], [data-ea-offline] .net-door, [data-ea-offline] #tiles .duo,
+[data-pwa] .ea-offline-ready:empty, [data-pwa]:empty { display: none !important }
+[data-pwa] button, .ea-install button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0 10px;
+  color: #fff3f5;
+  background: #19171b;
+  border: 1px solid #ffffff24;
+  border-radius: 13px;
+  font: 700 13px/1.35 Inter, sans-serif;
+  touch-action: manipulation;
+}
+[data-pwa] button:hover, [data-pwa] button[aria-pressed=true],
+.ea-install button:hover { color: #ff9199; background-color: #3e151d; border-color: #ff465846 }
+[data-pwa] button:focus-visible, .ea-install button:focus-visible {
+  outline: 3px solid #ff6674;
+  outline-offset: 3px;
+}
+[data-pwa] svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  fill: none;
+}
+[data-pwa] .ea-offline-ready { display: none }
+[data-pwa] button span { display: none }
+#library footer [data-pwa] { flex-wrap: wrap }
+#library footer [data-pwa] button span { display: inline }
+#library footer .ea-offline-ready {
+  display: inline;
+  font: 600 12px/1.35 Inter, sans-serif;
+  color: #8ce6d1;
+  margin-right: 6px;
+}
+[data-ea-offline] #library footer .ea-offline-ready { color: #ff9ca4 }
+#library .ea-offline-note {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px solid #ff61713b;
+  background: #35111a;
+  color: #ffdbe0;
+  border-radius: 14px;
+  font: 600 14px/1.5 Inter, sans-serif;
+}
+.ea-install {
+  max-width: min(390px, 90vw);
+  padding: 24px;
+  background: #161417;
+  color: #fff5f6;
+  font: 550 15px/1.6 Inter, sans-serif;
+  border-radius: 21px;
+  border: 1px solid #ffffff24;
+  box-shadow: 0 20px 80px #0302148c;
+}
+.ea-install::backdrop { background: #080408bc }
+.ea-install p { margin: 0 0 18px }
+.ea-install button { width: 100%; background-color: #c61530; color: white }
+@media (max-width: 730px) {
+  #library footer [data-pwa] { flex: 1 0 100%; margin-top: 12px }
+}
+@media (max-width: 520px) {
+  #library footer [data-pwa] .ea-offline-ready { text-align: center; width: 100% }
+}

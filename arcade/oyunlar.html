@@ -6,22 +6,27 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
 <title>Erashu Arcade • Oyun salonu</title>
-<meta name="description" content="Telefonda ve bilgisayarda 16 ücretsiz, reklamsız oyun. Sekiz çevrimiçi oyunda arkadaşlarına özel oda kur. SHU Kart’ta yarış, Son Platform’da sekiz kişiye kadar oyna.">
+<meta name="description" content="Erashu Arcade’de ücretsiz oyna. Arkadaşlarınla özel oda kur, SHU Party’den SHU Royale’e aynı odada geç veya tek kişilik oyunlara çevrimdışı devam et.">
 <link rel="canonical" href="https://erashustudio.com/arcade/oyunlar.html">
 <meta name="theme-color" content="#0d0e1c">
 <meta property="og:title" content="Erashu Arcade • Oyun salonu">
-<meta property="og:description" content="16 özgün oyun. Arkadaşlarınla 2–8 kişilik çevrimiçi odalar ve haftalık lig.">
+<meta property="og:description" content="Arkadaşlarını özel odana davet et. SHU Party ve beş oyun daha aynı odada seni bekliyor. Tek kişilik oyunlara çevrimdışı devam et.">
 <meta property="og:url" content="https://erashustudio.com/arcade/oyunlar.html">
 <meta property="og:image" content="https://erashustudio.com/arcade/kart.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="salon.css?v=16">
+<link rel="manifest" href="arcade.webmanifest">
+<link rel="apple-touch-icon" href="arcade-180.png">
+<meta name="apple-mobile-web-app-title" content="Erashu Arcade">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="salon.css?v=17">
 <link rel="stylesheet" href="kariyer.css?v=2">
-<script defer src="oyuncu.js?v=16"></script>
+<link rel="stylesheet" href="pwa.css">
+<script defer src="oyuncu.js?v=18"></script>
 <script defer src="odalar.js?v=16"></script>
-<script defer src="salon.js?v=16"></script>
+<script defer src="salon.js?v=18"></script>
 <script defer src="kariyer.js?v=16"></script>
-<script defer src="kart.js?v=16"></script>
+<script defer src="kart.js?v=18"></script>
 <script defer src="platform.js?v=16"></script>
 <script defer src="gece.js?v=16"></script>
 <script defer src="kale.js?v=16"></script>
@@ -36,6 +41,7 @@
 <script defer src="ray.js"></script>
 <script defer src="prizma.js?v=2"></script>
 <script defer src="hisar.js"></script>
+<script defer src="pwa.js"></script>
 <script defer src="/stats.js?v=arc16"></script>
 </head>
 <body>
@@ -45,6 +51,11 @@
 <button id="language"></button><button id="options" class="ico"></button>
 </nav></header>
 <main>
+<a id="social-link" href="sosyal.html">
+<img src="shu.webp" width="1536" height="433" alt="">
+<span><strong>Arkadaş odaları</strong><small>SHU Party ve 5 oyun daha aynı odada.</small></span>
+<b><span>Lobiye gir</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12h14m-6-6 6 6-6 6"/></svg></b>
+</a>
 <section id="spot" aria-labelledby="feature-title"></section>
 <section id="shelf">
 <div class="sectionhead"><h1></h1><div id="filter"></div></div>
