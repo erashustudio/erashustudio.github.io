@@ -21,7 +21,7 @@ const ico={
 };
 function icon(n){const fill=['play','pause','grid','rewind'].includes(n);return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="'+(fill?'currentColor':'none')+'" stroke="currentColor" stroke-width="'+(fill?.5:2.05)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+ico[n]+'"/></svg>'}
 const words={
- zoom:['Alanı genişlet','View all'],focus:['Yakınlaş','Zoom in'],play:['Oyna','Play'],again:['Tekrar oyna','Play again'],go:['Devam et','Continue'],levels:['Bölümler','Levels'],help:['Nasıl oynanır?','How to play'],studio:['Stüdyoya dön','Back to studio'],music:['Müzik','Music'],sfx:['Efektler','Effects'],sound:['Sesi kapat','Mute'],unmute:['Sesi aç','Unmute'],full:['Tam ekran','Fullscreen'],leave:['Tam ekrandan çık','Exit fullscreen'],settings:['Ayarlar','Settings'],close:['Kapat','Close'],move:['Hareket','Move'],jump:['Zıpla','Jump'],rewind:['Geri sar','Rewind'],undo:['Geri al','Undo'],pause:['Duraklat','Pause'],space:['Boşluk','Space'],left:['Sol','Left'],right:['Sağ','Right'],hint:['İpucu','Hint'],home:['Ana menü','Main menu'],reset:['Bölümü tekrarla','Restart level'],next:['Sonraki bölüm','Next level'],time:['Süre','Time'],copy:['Kopya','Echoes'],gem:['Kristal','Shard'],resume:['Oyuna dön','Resume'],level:['Bölüm','Level']
+ zoom:['Alanı genişlet','View all'],focus:['Yakınlaş','Zoom in'],play:['Oyna','Play'],again:['Tekrar oyna','Play again'],go:['Devam et','Continue'],levels:['Bölümler','Levels'],help:['Nasıl oynanır?','How to play'],studio:['Oyun salonu','All games'],music:['Müzik','Music'],sfx:['Efektler','Effects'],sound:['Sesi kapat','Mute'],unmute:['Sesi aç','Unmute'],full:['Tam ekran','Fullscreen'],leave:['Tam ekrandan çık','Exit fullscreen'],settings:['Ayarlar','Settings'],close:['Kapat','Close'],move:['Hareket','Move'],jump:['Zıpla','Jump'],rewind:['Geri sar','Rewind'],undo:['Geri al','Undo'],pause:['Duraklat','Pause'],space:['Boşluk','Space'],left:['Sol','Left'],right:['Sağ','Right'],hint:['İpucu','Hint'],home:['Ana menü','Main menu'],reset:['Bölümü tekrarla','Restart level'],next:['Sonraki bölüm','Next level'],time:['Süre','Time'],copy:['Kopya','Echoes'],gem:['Kristal','Shard'],resume:['Oyuna dön','Resume'],level:['Bölüm','Level']
 };
 let saved=false;
 function read(){try{return JSON.parse(localStorage.getItem('erashu.arcade.10.v1'))||{}}catch{return {}}}
@@ -61,7 +61,7 @@ function localise(){
  all('[data-text]').forEach(x=>x.textContent=wd(x.dataset.text));
  all('[data-icon]').forEach(x=>x.innerHTML=icon(x.dataset.icon));
  all('[data-title]').forEach(x=>{x.title=wd(x.dataset.title);x.setAttribute('aria-label',x.title)});
- all('[data-studio]').forEach(x=>x.href='../'+(en?'en':'index')+'.html');
+ all('[data-studio]').forEach(x=>x.href='oyunlar.html?lang='+(en?'en':'tr'));
  $('play').lastElementChild.textContent=wd(completed()?'again':highest()?'go':'play');
  document.querySelector('[data-action=language]').setAttribute('aria-label',T('Dil seç','Select language'));
  updateFull();updateSound();
