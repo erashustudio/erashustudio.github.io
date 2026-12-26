@@ -6,24 +6,25 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.googletagmanager.com; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
 <title>Erashu Arcade • Oyun salonu</title>
-<meta name="description" content="Gece Vitesi, Pati Kupası, 10 Saniye Sonra ve daha fazlasını telefonda veya bilgisayarda oyna. Tek başına veya aynı ekranda iki kişi, ücretsiz ve reklamsız.">
+<meta name="description" content="Telefonda ve bilgisayarda 11 ücretsiz, reklamsız oyun. Tek başına oyna, ekranı paylaş veya Pati Kupası, Rüzgâr Yayı ve Kadim Lonca’da arkadaşını özel bir odaya davet et.">
 <link rel="canonical" href="https://erashustudio.com/arcade/oyunlar.html">
 <meta name="theme-color" content="#0d0e1c">
 <meta property="og:title" content="Erashu Arcade • Oyun salonu">
-<meta property="og:description" content="11 özgün oyun. Tek kişilik maceralar ve aynı ekranda düellolar.">
+<meta property="og:description" content="11 özgün oyun. Tek kişilik maceralar ve çevrimiçi düellolar.">
 <meta property="og:url" content="https://erashustudio.com/arcade/oyunlar.html">
 <meta property="og:image" content="https://erashustudio.com/arcade/asfalt.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="salon.css">
-<script defer src="salon.js"></script>
+<link rel="stylesheet" href="salon.css?v=room1">
+<script defer src="odalar.js"></script>
+<script defer src="salon.js?v=room1"></script>
 <script defer src="asfalt.js"></script>
-<script defer src="kupa.js"></script>
+<script defer src="kupa.js?v=room1"></script>
 <script defer src="tezgah.js"></script>
 <script defer src="resif.js"></script>
-<script defer src="okcu.js"></script>
+<script defer src="okcu.js?v=room1"></script>
 <script defer src="kovan.js"></script>
-<script defer src="lonca.js"></script>
+<script defer src="lonca.js?v=room1"></script>
 <script defer src="ray.js"></script>
 <script defer src="prizma.js"></script>
 <script defer src="hisar.js"></script>
@@ -45,7 +46,7 @@
 <footer><a href="../index.html" id="back"></a><span>© Erashu Studio</span></footer>
 </div>
 <section id="cabinet" hidden>
-<header id="rack"><button id="exit" class="ico"></button><strong id="now"></strong>
+<header id="rack"><button id="exit" class="ico"></button><strong id="now"></strong><small id="latency" hidden></small>
 <div><button id="mute" class="ico"></button><button id="expand" class="ico"></button><button id="pause" class="ico"></button></div></header>
 <div id="screen"><canvas id="surface" width="960" height="600" tabindex="0"></canvas></div>
 <p id="turn"></p>

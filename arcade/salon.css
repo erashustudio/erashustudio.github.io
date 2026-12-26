@@ -164,3 +164,43 @@ footer{gap:10px;flex-wrap:wrap}
  .detail .jacket{position:sticky;top:0;align-self:start;height:91dvh}
 }
 @media(max-width:355px){.detail .jacket{height:112px}.jacket h2{font-size:22px!important}.detail .copy{padding:9px 17px 19px}.detail .modes{gap:8px}}
+
+/* Private online rooms */
+.net-door{width:100%;margin:18px auto 0;background:linear-gradient(105deg,#153c40,#1d2c46);border:1px solid #4ef1c65c;box-shadow:inset 0 1px #ffffff0d;border-radius:14px;justify-content:flex-start;text-align:left;font-size:17px;font-weight:810;padding:12px 16px;line-height:1.35;color:#77f9cf;gap:13px}
+.net-door:hover{background:#235058;border-color:#64e6ae}.net-door svg:last-child{margin-left:auto;width:18px}
+.net-door small{display:block;font-size:13px;color:#c3dae4;font-weight:510}
+.netbox{width:min(92vw,488px)}.netbox .copy{padding:29px}
+.netbox h2{margin-bottom:13px!important}.netbox .eyebrow{font-size:13px;color:#70f0cf;letter-spacing:.05em}
+.netbox .copy p{font-size:15px}
+.netbox .rules{margin:18px auto 6px;color:#e4e5f7;font-size:14px}
+.rules summary{cursor:pointer;color:#ffcd94;min-height:30px}
+.netbox .data-note{display:block;font-size:13px!important;color:#b8b8d0;line-height:1.48;font-weight:480;margin-top:10px}
+.netbox .entry-label{display:block;margin:25px 0 9px;font-size:14px;color:#dbdae5}
+.entry,.invite-actions{display:flex;align-items:center;justify-content:center;gap:10px}
+.entry input,.manual{flex:1;min-width:0;max-width:100%;padding:12px;border:1px solid #ffffff38;border-radius:13px;background:#101322;color:#fff;line-height:1.2;font-size:18px;font-weight:750;font-family:monospace;letter-spacing:.125em;text-transform:uppercase;height:50px;text-align:center}
+.entry input::placeholder{color:#8888a3}
+.entry button{flex:none}
+.entry input:focus,.manual:focus{outline:2px solid #7ffedd;outline-offset:0}
+.netbox .error-line,.netbox .problem{color:#ffb8a8!important;font-size:14px!important;margin:7px 0}
+.netbox .error-line:empty{display:none}
+.code-box{text-align:center;margin:19px auto 10px;background:linear-gradient(135deg,#213441,#1e253d);border:1px solid #60efc158;border-radius:16px;padding:14px 6px 9px;display:grid;place-items:center}
+.code-box small{letter-spacing:.19em;font-size:11px;color:#7ce3d4}
+#roomCode{font:850 clamp(22px,6.5vw,33px)/1.4 monospace;letter-spacing:.1em;color:#fff}
+#roomCode svg{width:.7em;color:#86dabd}
+.invite-actions button{padding:10px;flex:auto;min-height:44px;font-size:14px}
+#copied{font-size:13px;text-align:center;color:#83ffda;margin-top:7px}
+.manual{font:500 14px Inter,Arial,sans-serif;letter-spacing:0;width:100%;height:35px;text-transform:none}
+.seats{padding:0;margin:15px 0 0}
+.seats li{display:flex;gap:8px;justify-content:space-between;color:#b6b9d4;padding:9px 0;margin:0;border-bottom:1px solid #ffffff12}
+.seats li b{display:flex;align-items:center;gap:9px;color:#e6e7fe}
+.seats li:before{display:none}
+.seats .joined span{color:#86edc6}
+.pending{color:#ffcc87!important;margin-top:19px!important;font-size:15px;text-align:center}
+.pending:before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#ffc786;margin:0 8px 1px 0;box-shadow:0 0 12px #ff956a}
+.netbox .quit{display:flex;margin:12px auto 0;font-size:14px;color:#c6c3dc;padding:9px 17px}
+#latency{white-space:nowrap;color:#7bf8cd;font-size:12px;letter-spacing:0;align-self:center;font-variant-numeric:tabular-nums}
+#latency.slow{color:#ffc691}
+.duo{font-size:10px;letter-spacing:0}
+@media(max-width:680px){.netbox .copy{padding:22px 18px}.net-door{padding:11px;margin-top:12px;font-size:15px}.net-door small{font-size:12px}.netbox #panel-title{font-size:23px}.entry .primary,.entry .soft{padding:10px 13px}.netbox .copy p{font-size:14px}.entry input{font-size:16px;letter-spacing:.08em;padding:9px}.duo{font-size:9px;padding:5px;gap:3px}.invite-actions button{font-size:13px;padding:8px}.duo svg{width:14px;height:13px}}
+@media(max-width:390px){.duo{font-size:8px}.duo svg{display:none}#rack{gap:7px}#latency{font-size:10px}#now{font-size:14px}}
+@media(orientation:landscape) and (max-height:580px){#latency{font-size:10px}.net-door{font-size:14px;padding:9px 12px;margin-top:9px}.net-door small{display:none}.netbox .copy{padding:18px 22px}.netbox .seats{margin-top:6px}.netbox .actions{margin-top:12px}.netbox .eyebrow{display:none}.netbox .code-box{padding:5px;margin:10px auto}.netbox #panel-title{font-size:21px;margin-bottom:5px!important}#roomCode{font-size:23px}.seats li{padding:5px 0}}

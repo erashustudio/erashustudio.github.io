@@ -4,6 +4,12 @@ Arcade.register({
  id:'kupa',w:960,h:580,title:['Pati Kupası','Paw Cup'],genre:['Futbol','Football'],duo:true,accent:'#39ffdc',
  pitch:['Tilki ve rakun sahada! Şutunu alevlendir, son saniyeye kadar kaleni savun.','Fox vs raccoon! Charge your super shot and defend your goal to the final whistle.'],
  modes:[['Kupa turu','Cup run'],['İki kişi','2 players']],
+ onlineHelp:[
+ ['Odayı açan soldaki tilki, katılan sağdaki rakun. Kendi oyuncun SEN etiketiyle işaretli.','The host plays the fox on the left. The guest plays the raccoon on the right. Look for YOU.'],
+ ['Ekrandaki oklarla koş ve zıpla, şuta dokun. Klavyede A / D veya ← → ile koş, W veya ↑ ile zıpla. Boşluk veya Enter ile vur.','Use the on-screen arrows and kick button. On a keyboard, move with A / D or ← →, jump with W or ↑ and kick with Space or Enter.'],
+ ['Havadayken şut çekerek topu yere çak. Enerjin dolunca sonraki isabetli şut alev alır.','Kick in midair to spike the ball. A full energy bar sets your next clean shot on fire.'],
+ ['60 saniye sonunda önde ol veya 5 gole ulaş. Eşitlikte ilk golü atan kazanır.','Lead after 60 seconds or be the first to five goals. If tied, the next goal wins.']
+ ],
  help:[
  ['Soldaki tilki sensin. A / D ile koş, W ile zıpla, boşlukla şut çek. Telefonda yön ve hareket tuşlarını kullan.','Control the fox on the left. A / D to run, W to jump, Space to shoot. On mobile use the on-screen controls.'],
  ['İki kişilik maçta sağdaki rakun için ← → ↑ ve Enter kullan. Tek ekranda iki taraftaki tuşlarla da oynayabilirsin.','In a local duel use ← → ↑ and Enter for the raccoon. You can also use the on-screen buttons on each side.'],
@@ -12,6 +18,7 @@ Arcade.register({
  ],
  create(a,mode) {
  const {w:W,h:H,t}=a, duel=!!mode, floor=437, R=21, post=302, line=72;
+ const net=duel&&a.net,seat=net?net.seat:0,guest=seat===1,host=!!net&&!guest;
  const rank=duel?0:Math.min(2,Math.max(0,Number(a.load('stage',0))||0))|0;
  const cups=Number(a.load('cups',0))||0, stage=[t('Çeyrek final','Quarterfinal'),t('Yarı final','Semifinal'),t('Final','Final')][rank];
  const art=document.createElement('canvas'); art.width=W*2;art.height=H*2;
@@ -86,6 +93,16 @@ Arcade.register({
  const trail=[],fx=[],pressed=new Map();
  const names=[t('TİLKİ','FOX'),t('RAKUN','RACCOON')];
  let think=0,target=480,steps=0,rest=0;
+ // Only seat 0 resolves collisions, the clock and random ball launches.
+ // The other device sends its controls, never scores, coordinates or elapsed time.
+ const cues=['swish','jump','boost','hit','bounce','bell','alert'];
+ const queued=[];
+ let ticks=0,lastPost=-15,seq=0,seen=-1,remoteDir=0,expiry=0,sendActions=0,previousDir=0;
+ let targetFrame=null,frameAge=0,jumpSeq=0,kickSeq=0;
+ function sound(name,pitch=1){
+  a.sfx(name,pitch);
+  if(host&&queued.length<16)queued.push([cues.indexOf(name),pitch])
+ }
  function reset(){
   for(const p of P)Object.assign(p,{x:p.i?701:259,y:floor,vx:0,vy:0,kick:0,cool:0,wind:0,jump:0});
   Object.assign(B,{x:480,y:150,vx:0,vy:0,hot:0});trail.length=0;think=0;target=701;rest=0;
@@ -95,12 +112,16 @@ Arcade.register({
  function controls(base,i){
   ['left','right','up','kick'].forEach((act,j)=>buttons.push({x:base+j*101,y:530,r:40,i,act}))
  }
- if(duel){controls(59,0);controls(598,1)}
- else {controls(69,0);buttons[2].x=789;buttons[3].x=891}
+ if(duel&&!net){controls(59,0);controls(598,1)}
+ else {controls(69,seat);buttons[2].x=789;buttons[3].x=891}
  const held=(p,act)=>[...pressed.values()].some(b=>b.i===p.i&&b.act===act);
  function action(p,act){
+  if(guest){
+   if(act==='up'){sendActions|=1;jumpSeq=seq+1}
+   if(act==='kick'){sendActions|=2;kickSeq=seq+1}
+  }
   if(act==='up')p.jump=.14;
-  if(act==='kick'&&p.cool<=0){p.kick=.23;p.cool=.4;if(phase==='play')a.sfx('swish',.9)}
+  if(act==='kick'&&p.cool<=0){p.kick=.23;p.cool=.4;if(phase==='play'&&!guest)sound('swish',.9)}
  }
  function pointer(type,x,y,id){
   if(type==='up'||type==='cancel'){pressed.delete(id);return}
@@ -111,12 +132,18 @@ Arcade.register({
  }
  function key(code,down){
   if(!down)return;
-  const p=P[duel&&['ArrowUp','Enter','NumpadEnter'].includes(code)?1:0];
+  const p=P[net?seat:duel&&['ArrowUp','Enter','NumpadEnter'].includes(code)?1:0];
   if(code==='KeyW'||code==='ArrowUp')action(p,'up');
   if(code==='Space'||code==='Enter'||code==='NumpadEnter')action(p,'kick');
  }
  function movement(p){
   const K=a.keys;
+  if(net){
+   if(p.i!==seat)return remoteDir;
+   const left=held(p,'left')||K.has('KeyA')||K.has('ArrowLeft');
+   const right=held(p,'right')||K.has('KeyD')||K.has('ArrowRight');
+   return Number(right)-Number(left)
+  }
   let l=held(p,'left')||(!p.i&&K.has('KeyA'))||((p.i||!duel)&&K.has('ArrowLeft'));
   let r=held(p,'right')||(!p.i&&K.has('KeyD'))||((p.i||!duel)&&K.has('ArrowRight'));
   return Number(!!r)-Number(!!l);
@@ -141,7 +168,7 @@ Arcade.register({
   const speed=bot?224+44*rank:342;
   p.vx+=clamp(dir*speed-p.vx,-2250*dt,2250*dt);
   p.x=clamp(p.x+p.vx*dt,61,899);p.step+=Math.abs(p.vx)*dt*.067;
-  if(p.jump>0&&p.y>=floor){p.vy=-745;p.jump=0;a.sfx('jump',1.13)}
+  if(p.jump>0&&p.y>=floor){p.vy=-745;p.jump=0;sound('jump',1.13)}
   p.vy+=1890*dt;p.y+=p.vy*dt;
   if(p.y>floor){p.y=floor;p.vy=0}
   p.energy=Math.min(100,p.energy+2.6*dt)
@@ -160,7 +187,7 @@ Arcade.register({
    B.vx=d*((hot?970:675)+Math.max(0,p.vx*d)*.34);
    B.vy=air?clamp((350-B.y)*2.3,80,420):dy<-72?-240:-425;
    B.hot=hot?1.25:0;p.energy=hot?0:Math.min(100,p.energy+23);
-   a.sfx(hot?'boost':'hit',hot?.82:1.14);shake=hot?8:3;flash=hot?.13:0;
+   sound(hot?'boost':'hit',hot?.82:1.14);shake=hot?8:3;flash=hot?.13:0;
    burst(B.x,B.y,hot?gold:p.col,17);return
   }
   for(const [y,r] of [[p.y-62,33],[p.y-23,23]]){
@@ -173,43 +200,53 @@ Arcade.register({
     const impulse=Math.max(100,-1.71*rel);
     B.vx+=impulse*nx;B.vy+=impulse*ny;
     if(ny>.12&&B.y>floor-40)B.vy=Math.min(-178,B.vy);
-    if(hitDelay<=0&&rel<-70){a.sfx('bounce',1.12);hitDelay=.1;p.energy=Math.min(100,p.energy+7)}
+    if(hitDelay<=0&&rel<-70){sound('bounce',1.12);hitDelay=.1;p.energy=Math.min(100,p.energy+7)}
    }
   }
  }
  function goal(i){
-  lead=i;P[i].goals++;P[1-i].energy=Math.min(100,P[1-i].energy+27);phase='goal';freeze=1.85;shake=6;goalPulse=1;a.sfx('score');
+  lead=i;P[i].goals++;P[1-i].energy=Math.min(100,P[1-i].energy+27);phase='goal';freeze=1.85;celebrate()
+ }
+ function celebrate(){
+  shake=6;goalPulse=1;a.sfx('score');
   for(const col of [gold,aqua,pink,white])for(let x of [180,780])burst(x,221,col,16,1.55,true);
  }
  function finish(){
   phase='end';const i=P[0].goals>P[1].goals?0:1;
-  const win=duel||i===0;
+  if(host)postState();
+  const win=net?i===seat:duel||i===0;
   if(!duel&&win){a.save('stage',(rank+1)%3);if(rank===2)a.save('cups',cups+1)}
   const result=P[0].goals+' – '+P[1].goals;
+  if(net){
+   a.end({won:win,title:win?t('Kazandın!','You won!'):t('Rakibin kazandı','Your rival won'),
+    text:names[0]+'   '+result+'   '+names[1]+(overtime?t('  ·  Altın gol','  ·  Golden goal'):'')});
+   return
+  }
   const title=duel?names[i]+t(' KAZANDI!',' WINS!'):win?(rank===2?t('Kupa senin!','Cup champion!'):t('Tur atladın!','Stage clear!')):t('Rövanş vakti','Rematch?');
   const txt=duel?t('Aynı sahada yeni bir düello?','Another local derby?'):win?(rank===2?t('Toplam kupa ','Cups won ')+(cups+1):t('Tekrar oyna ve sıradaki maça çık.','Play again for the next stage.')):t('Bu turdan devam edebilirsin.','Try again from this stage.');
   a.end({won:win,title,text:result+'  ·  '+txt})
  }
- function update(dt){
+ function updateEffects(dt){
   time+=dt;shake=Math.max(0,shake-dt*26);flash=Math.max(0,flash-dt);goalPulse=Math.max(0,goalPulse-dt);
   for(let i=fx.length-1;i>=0;i--){
    let f=fx[i];f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=500*dt;f.ttl-=dt;f.angle+=dt*9;
    if(f.ttl<=0)fx.splice(i,1)
   }
-  if(phase==='end')return;
+ }
+ function physics(dt){
   if(phase!=='play'){
    freeze-=dt;if(freeze>0)return;
    if(phase==='goal'){
     if(overtime||P[lead].goals===5||(remain<=0&&P[0].goals!==P[1].goals))return finish();
     reset();phase='kickoff';freeze=1.1;return
    }
-   phase='play';B.vx=(rand()<.5?1:-1)*(45+rand()*40);a.sfx('bell')
+   phase='play';B.vx=(rand()<.5?1:-1)*(45+rand()*40);sound('bell')
   }
   if(!overtime){
    remain=Math.max(0,remain-dt);
    if(remain===0){
     if(P[0].goals!==P[1].goals)return finish();
-    overtime=true;a.sfx('alert')
+    overtime=true;sound('alert')
    }
   }
   hitDelay-=dt;B.hot-=dt;
@@ -223,7 +260,7 @@ Arcade.register({
   B.x+=B.vx*dt;B.y+=B.vy*dt;
   hit(l);hit(r);
   if(B.y>=floor-R){B.y=floor-R;B.vy=-Math.abs(B.vy)*.765;B.vx*=.965;
-   if(B.vy<-145&&hitDelay<=0){a.sfx('bounce',.8);hitDelay=.1}
+   if(B.vy<-145&&hitDelay<=0){sound('bounce',.8);hitDelay=.1}
   }
   if(B.y<86){B.y=86;B.vy=Math.abs(B.vy)*.85}
   for(const right of [0,1]){
@@ -232,7 +269,7 @@ Arcade.register({
    if(dst<R+6){
     let nx=bx/dst,ny=by/dst,s=B.vx*nx+B.vy*ny;
     B.x=X+nx*(R+6);B.y=post+ny*(R+6);
-    if(s<0){B.vx-=1.85*s*nx;B.vy-=1.85*s*ny;if(hitDelay<=0){a.sfx('bell',1.15);hitDelay=.2}}
+    if(s<0){B.vx-=1.85*s*nx;B.vy-=1.85*s*ny;if(hitDelay<=0){sound('bell',1.15);hitDelay=.2}}
    }
    if(B.y<=post&&d*(B.x-X)<0){B.x=X;B.vx=d*Math.max(185,Math.abs(B.vx)*.83)}
    if(B.y>post&&d*(B.x-X)<-9){goal(1-right);return}
@@ -240,10 +277,118 @@ Arcade.register({
   rest=Math.abs(B.vx)<27&&B.y>floor-42?rest+dt:0;
   if(rest>1.5){
    B.vy=-756;B.vx=(rand()<.5?1:-1)*290;B.hot=1;rest=0;
-   burst(B.x,B.y,gold,12);a.sfx('boost',1.18);
+   burst(B.x,B.y,gold,12);sound('boost',1.18);
   }
   B.vx=clamp(B.vx,-1110,1110);B.vy=clamp(B.vy,-940,940);
   if(++steps%2===0){trail.push({x:B.x,y:B.y});if(trail.length>11)trail.shift()}
+ }
+ // 120 / 7 = 17.14 frames per second. Pack only data needed to draw a scene.
+ // A bounded input lease prevents movement persisting after a dropped connection.
+ function postState(){
+  const pack=v=>v.map(x=>Math.round(x*1000)/1000);
+  lastPost=ticks;
+  net.send({k:'f',n:++seq,ack:seen,phase,lead,ot:overtime,
+   clock:pack([remain,freeze]),p:P.map(o=>pack([o.x,o.y,o.vx,o.vy,o.kick,o.energy,o.goals,o.step])),
+   b:pack([B.x,B.y,B.vx,B.vy,B.rot,B.hot]),cues:queued.splice(0)})
+ }
+ function postInput(force=false){
+  const dir=movement(P[1]),since=ticks-lastPost;
+  if(!force&&(since<7||(!sendActions&&dir===previousDir&&(!dir||since<36))))return;
+  net.send({k:'i',n:++seq,dir,act:sendActions});
+  sendActions=0;previousDir=dir;lastPost=ticks
+ }
+ function validVec(v,n){return Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<1000000)}
+ function receive(m){
+  if(!net||phase==='end'||!m||!Number.isSafeInteger(m.n)||m.n<=seen)return;
+  if(host){
+   if(m.k!=='i'||![-1,0,1].includes(m.dir)||!Number.isInteger(m.act)||m.act<0||m.act>3)return;
+   seen=m.n;remoteDir=m.dir;expiry=ticks+84;
+   if(m.act&1)action(P[1],'up');
+   if(m.act&2)action(P[1],'kick');
+   return
+  }
+  if(m.k!=='f'||!['kickoff','play','goal','end'].includes(m.phase)||
+   !Number.isSafeInteger(m.ack)||![-1,0,1].includes(m.lead)||typeof m.ot!=='boolean'||
+   !validVec(m.clock,2)||!validVec(m.b,6)||!Array.isArray(m.p)||m.p.length!==2||
+   !Array.isArray(m.cues)||m.cues.length>16||m.p.some(o=>!validVec(o,8)||o[0]<60||o[0]>900||
+    o[1]<120||o[1]>floor||o[5]<0||o[5]>100||!Number.isInteger(o[6])||o[6]<0||o[6]>5)||
+   m.clock[0]<0||m.clock[0]>60||m.phase==='goal'&&m.lead<0)return;
+  const entering=m.phase!==phase||!targetFrame;
+  seen=m.n;targetFrame=m;frameAge=0;
+  phase=m.phase;lead=m.lead;overtime=m.ot;[remain,freeze]=m.clock;
+  if(entering)trail.length=0;
+  for(const o of P){
+   const [x,y,vx,vy,kick,energy,goals,step]=m.p[o.i];
+   if(entering)Object.assign(o,{x,y,vx,vy,jump:0,cool:0});
+   if(o.i===0||kickSeq<=m.ack||entering)o.kick=kick;
+   o.energy=energy;o.goals=goals;o.step=step
+  }
+  const [x,y,vx,vy,rot,hot]=m.b;
+  if(entering)Object.assign(B,{x,y,rot});
+  Object.assign(B,{vx,vy,hot});
+  if(entering&&phase==='goal')celebrate();
+  for(const event of m.cues){
+   if(!validVec(event,2)||!Number.isInteger(event[0]))continue;
+   const [j,rate]=event;if(j<0||j>=cues.length)continue;
+   a.sfx(cues[j],clamp(rate,.5,2));
+   if(cues[j]==='boost'||cues[j]==='hit'){
+    const spicy=cues[j]==='boost';
+    shake=spicy?8:3;flash=spicy?.13:0;
+    burst(x,y,spicy?gold:vx>0?aqua:pink,17)
+   }
+  }
+  if(phase==='end')finish()
+ }
+ function present(dt){
+  // Smooth between states and coast briefly through jitter, never predict a goal.
+  // The guest avatar alone responds immediately to its own direction and jump.
+  if(!targetFrame||phase!=='play')return;
+  const f=targetFrame;
+  frameAge+=dt;
+  const age=Math.min(.085,frameAge),coast=frameAge<=.085?dt:0;
+  const blend=(n,v,to,r=34)=>Math.abs(n-to)>100?to:n+v*coast+(to-n-v*coast)*(1-Math.exp(-dt*r));
+  for(const o of P){
+   const [x,y,vx,vy]=f.p[o.i];
+   o.kick-=dt;o.cool-=dt;
+   if(o.i===0){
+    o.vx=vx;o.vy=vy;
+    o.x=clamp(blend(o.x,vx,x+vx*age),61,899);
+    o.y=Math.min(floor,blend(o.y,vy,y+vy*age+945*age*age));
+   }else{
+    const goalV=342*movement(o);
+    o.vx+=clamp(goalV-o.vx,-2250*dt,2250*dt);
+    o.x=clamp(blend(o.x,o.vx,x+vx*age,12),61,899);
+    if(o.jump>0&&o.y>=floor-2){o.jump=0;o.vy=-745}
+    o.jump-=dt;
+    if(jumpSeq>f.ack){
+     o.vy+=1890*coast;o.y=Math.min(floor,o.y+o.vy*coast)
+    }else{
+     o.vy=vy+1890*age;
+     const to=Math.min(floor,y+vy*age+945*age*age);
+     o.y=Math.min(floor,blend(o.y,o.vy,to,19))
+    }
+   }
+  }
+  const [x,y,vx,vy,rot]=f.b;
+  B.x=clamp(blend(B.x,vx,x+vx*age),line-8,W-line+8);
+  B.y=clamp(blend(B.y,vy,y+vy*age+630*age*age),86,floor-R);
+  B.rot=blend(B.rot,vx/R,rot+vx/R*age);
+  if(coast&&++steps%2===0){trail.push({x:B.x,y:B.y});if(trail.length>11)trail.shift()}
+ }
+ function resumeNet(){
+  if(!net)return;
+  remoteDir=previousDir=0;sendActions=0;pressed.clear();
+  for(const p of P)p.jump=0;
+  if(host)postState();
+  else{targetFrame=null;jumpSeq=kickSeq=0;postInput(true)}
+ }
+ function update(dt){
+  if(phase==='end')return;
+  updateEffects(dt);ticks++;
+  if(guest){postInput();present(dt);return}
+  if(host&&ticks>=expiry)remoteDir=0;
+  physics(dt);
+  if(host&&phase!=='end'&&ticks-lastPost>=7)postState()
  }
  function kit(p){
   const fox=!p.i,col=p.col,f=fox?'#fe8833':'#8583b9',shade=fox?'#b73932':'#403365',mask=fox?'#ffc056':'#241f47';
@@ -322,7 +467,7 @@ Arcade.register({
   for(let i=0;i<2;i++){
    let p=P[i],x=i?668:38;
    box(x,13,254,54,ink,17,p.col,2);label(names[i],x+57,31,18,p.col);
-   label(i?(duel?'P2':'CPU'):'P1',x+220,31,17,white);
+   label(net?(i===seat?t('SEN','YOU'):t('RAKİP','RIVAL')):i?(duel?'P2':'CPU'):'P1',x+220,31,17,white,0,58);
    box(x+17,47,218,9,'#4e4476',4);box(x+17,47,2+216*p.energy/100,9,p.energy===100?gold:p.col,4);
    if(p.energy>=100)label('SUPER',x+149,31,17,gold);
    label(p.goals,i?588:372,40,38,p.col);
@@ -344,7 +489,10 @@ Arcade.register({
    }
    c.restore()
   }
-  if(!duel){
+  if(net){
+   label(t('SEN  ·  ','YOU  ·  ')+names[seat],480,513,23,P[seat].col);
+   label(a.touch?t('Yönler  /  Zıpla  /  Şut','Move  /  Jump  /  Kick'):t('A D   •   W   •   BOŞLUK','A D   •   W   •   SPACE'),480,549,19,white)
+  }else if(!duel){
    label(stage.toUpperCase()+'  ·  '+(rank+1)+'/3',480,513,22,gold);
    label(a.touch?t('Yönler  /  Zıpla  /  Şut','Move  /  Jump  /  Kick'):t('A D   •   W   •   BOŞLUK','A D   •   W   •   SPACE'),480,549,19,white)
   }else{label('VS',480,518,25,gold);label('1  /  2',480,548,17,white)}
@@ -380,7 +528,7 @@ Arcade.register({
    label(word,0,3,56,scored?P[lead].col:white,0,342);c.restore()
   }
  }
- return {update,draw,pointer,key};
+ return {update,draw,pointer,key,receive,resumeNet};
  }
 });
 })();

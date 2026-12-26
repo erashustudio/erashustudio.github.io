@@ -10,14 +10,19 @@ Arcade.register({
  ['1 / 2 / 3 veya düğmelerle ok seç. Her tur bir üçlü, bir delici okun var.','Select arrows with 1 / 2 / 3 or the buttons. Each round grants one split and one piercing arrow.'],
  ['İki turu kazan. İki kişilik modda sırayla aynı cihazdan ateş et.','Win two rounds. In two-player mode, take turns using the same device.']
  ],
+ onlineHelp:[
+ ['SEN yazan okçu senin. Parlayan çerçeve sıranın kimde olduğunu gösterir. İki tur kazanan düelloyu alır.','Control the archer marked YOU. The lit frame shows whose turn it is. First to win two rounds takes the duel.'],
+ ['Okçunun önünde basılı tut. Uzaklaştıkça güç artar. Atmak için bırak. Klavyede ok tuşlarıyla nişan al, boşlukla at.','Hold in front of your archer, drag farther for more power and release. Or use the arrows to aim and Space to fire.'],
+ ['Rüzgârı takip et. Baş isabeti iki, gövde bir can götürür. Düğmelerle veya 1–3 ile ok seç. Her tur bir üçlü ve bir delici okun var.','Watch the wind. Head hits cost two hearts, body hits one. Choose arrows with buttons or 1–3. You get one split and one piercing shot each round.']
+ ],
  modes:[['Çırak','Apprentice'],['Usta','Master'],['İki kişi','2 players']],duo:true,accent:'#96f5bb',
  create(a,mode){
  let c=a.ctx;const {w,h,t}=a,{hypot,cos,sin,PI,abs,max,min,atan2,round,floor}=Math;
  const clamp=(x,l,u)=>max(l,min(u,x)), rad=PI/180,tau=PI*2;
  let seed=3951;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const duo=mode===2,hard=mode===1;
- const names=[duo?t('OYUNCU 1','PLAYER 1'):t('İZCİ','SCOUT'),duo?t('OYUNCU 2','PLAYER 2'):hard?t('USTA','MASTER'):t('ÇIRAK','APPRENTICE')];
+ const net=a.net,duo=mode===2,hard=mode===1;
+ const names=net?[0,1].map(i=>i===net.seat?t('SEN','YOU'):t('RAKİP','RIVAL')):[duo?t('OYUNCU 1','PLAYER 1'):t('İZCİ','SCOUT'),duo?t('OYUNCU 2','PLAYER 2'):hard?t('USTA','MASTER'):t('ÇIRAK','APPRENTICE')];
  const mint='#8bf5bc',gold='#ffda83',ink='#102935',red='#fc6556';
  function path(...p){c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1])}
  function poly(k,...p){path(...p);c.closePath();c.fillStyle=k;c.fill()}
@@ -38,7 +43,41 @@ Arcade.register({
  let bg,stones,roundNo=0,turn=0,shots=0,marks=0,damage=0,wind=0,state='intro',wait=1,time=0,drag=null,notice='',noticeT=0,shake=0,victor=-1,aimed=false;
  let arrows=[],particles=[],dust=[],fallen=[],cpuAngle=0,cpuPower=0,cpuTarget;
  const fighters=[0,1].map(n=>({n,x:126+n*708,y:0,face:n?-1:1,color:n?gold:mint,rounds:0,hit:0}));
- const turnOf=()=>fighters[turn],enemy=()=>fighters[1-turn],human=()=>duo||turn===0;
+ const turnOf=()=>fighters[turn],enemy=()=>fighters[1-turn],human=()=>net?turn===net.seat:duo||turn===0;
+ // Both devices integrate the same fixed time steps. Wind must not depend on
+ // how often either device draws the background or spawns particles.
+ let weather=net?.seed>>>0,serial=0,unacked=null,queued=null,lastRemote=-1,retry=0,sightTimer=0,sentAim='';
+ function windRandom(){
+  if(!net)return rand();
+  weather=(Math.imul(weather,1664525)+1013904223)>>>0;
+  return weather/4294967296
+ }
+ function parameters(op){
+  const {angle,speed,type}=turnOf();
+  return {op,match:net.seed,seq:serial,angle,speed,type}
+ }
+ function acknowledge(seq){net.send({op:'ack',match:net.seed,seq})}
+ function receive(m){
+  if(!net||!m||m.match!==net.seed||!Number.isSafeInteger(m.seq)||m.seq<0||state==='over')return;
+  if(m.op==='ack'){
+   if(unacked?.seq===m.seq)unacked=null;
+   return
+  }
+  if(m.op!=='sight'&&m.op!=='volley')return;
+  if(m.seq===lastRemote&&m.op==='volley'){acknowledge(m.seq);return}
+  if(m.seq!==serial||!Number.isFinite(m.angle)||m.angle<-.17||m.angle>1.25||
+    !Number.isFinite(m.speed)||m.speed<410||m.speed>790||!Number.isInteger(m.type)||m.type<0||m.type>2)return;
+  if(state!=='aim'){
+   if(m.op==='volley'&&!queued)queued=m;
+   return
+  }
+  const f=turnOf();if(human()||!f.ammo[m.type])return;
+  f.angle=m.angle;f.speed=m.speed;f.type=m.type;
+  if(m.op==='volley'){
+   lastRemote=m.seq;fire();acknowledge(m.seq)
+  }
+ }
+ function resumeNet(){drag=null;sentAim='';retry=sightTimer=0}
  const launchPoint=p=>({x:p.x+p.face*20,y:p.y-54});
  function pine(x,y,d,k){
   const b=d*(.13+rand()*.1);
@@ -115,7 +154,8 @@ Arcade.register({
  const gravity=425;
  function launch(f,angle,speed){
   const b=launchPoint(f);
-  return {x:b.x,y:b.y,vx:f.face*cos(angle)*speed,vy:-sin(angle)*speed,type:f.type,tail:[],life:0,pierce:f.type===2,clear:null}
+  const vx=f.face*cos(angle)*speed,vy=-sin(angle)*speed;
+  return {x:b.x,y:b.y,vx:net?round(vx*1e6)/1e6:vx,vy:net?round(vy*1e6)/1e6:vy,type:f.type,tail:[],life:0,pierce:f.type===2,clear:null}
  }
  function step(b,d){
   b.x+=b.vx*d+.5*wind*d*d;b.y+=b.vy*d+.5*gravity*d*d;b.vx+=wind*d;b.vy+=gravity*d;b.life+=d
@@ -157,13 +197,22 @@ Arcade.register({
  }
  function beginTurn(){
   state='aim';noticeT=0;aimed=false;damage=0;drag=null;
-  wind=shots===0&&roundNo===0?0:round((rand()-.5)*(116+roundNo*17));
+  wind=shots===0&&roundNo===0?0:round((windRandom()-.5)*(116+roundNo*17));
   turnOf().type=0;
-  if(!human()){plan();wait=1.45}
+  if(net){
+   sentAim='';sightTimer=0;
+   if(human())a.sfx('bell',1.2);
+   const next=queued;queued=null;if(next)receive(next)
+  }else if(!human()){plan();wait=1.45}
  }
  function fire(){
   if(state!=='aim')return;
   const f=turnOf();
+  if(net){
+   const packet=human()?parameters('volley'):null;
+   serial++;
+   if(packet){unacked=packet;retry=.85;net.send(packet)}
+  }
   for(let d of (f.type===1?[-.06,0,.06]:[0]))arrows.push(launch(f,f.angle+d,f.speed));
   f.ammo[f.type]--;state='flight';shots++;drag=null;a.sfx('swish',f.type===2?.71:1.19)
  }
@@ -190,6 +239,7 @@ Arcade.register({
  }
  function update(dt){
   time+=dt;noticeT-=dt;shake-=dt;
+  if(unacked&&(retry-=dt)<=0){retry=.85;net.send(unacked)}
   for(const f of fighters){f.hit-=dt;if(!f.hp)f.drop=min(1,f.drop+dt*2)}
   for(const mote of dust){
    mote.x+=(wind*.32+cos(mote.o+time*1.5)*8)*dt;mote.y+=(10*mote.z+3)*dt;
@@ -201,6 +251,7 @@ Arcade.register({
   if(state==='intro'){if((wait-=dt)<=0)beginTurn();return}
   if(state==='aim'){
    if(!human()){
+    if(net)return;
     wait-=dt;const k=clamp(1-wait/.98,0,1),f=turnOf();
     f.angle=cpuAngle+(cpuTarget.angle-cpuAngle)*k;f.speed=cpuPower+(cpuTarget.speed-cpuPower)*k;
     if(wait<=0)fire();return
@@ -208,6 +259,10 @@ Arcade.register({
    const f=turnOf(),keys=a.keys;
    const up=Number(keys.has('ArrowUp'))-Number(keys.has('ArrowDown')),right=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
    if(up||right){aimed=true;f.angle=clamp(f.angle+up*dt*.47,-.17,1.25);f.speed=clamp(f.speed+right*dt*152,410,790)}
+   if(net&&(sightTimer-=dt)<=0){
+    const aim=[f.angle,f.speed,f.type].join('/');
+    if(aim!==sentAim){sentAim=aim;sightTimer=.1;net.send(parameters('sight'))}
+   }
    return
   }
   if(state==='flight'){
@@ -222,11 +277,14 @@ Arcade.register({
    return
   }
   if(state==='settle'&&(wait-=dt)<=0){
+   if(unacked)return;
    if(enemy().hp){turn=1-turn;beginTurn();return}
    if(fighters[victor].rounds===2){
     state='over';
     const wins=Number(a.load('wins'+mode,0))+(victor===0?1:0);if(!duo)a.save('wins'+mode,wins);
-    const result={won:duo||victor===0,title:names[victor]+t(' KAZANDI',' WINS'),text:fighters[0].rounds+'  —  '+fighters[1].rounds+(duo?'':t('  •  Galibiyet ','  •  Wins ')+wins)};
+    const won=net?victor===net.seat:duo||victor===0;
+    const title=net?(won?t('Düello senin!','Duel won!'):t('Rakibin kazandı','Rival wins')):names[victor]+t(' KAZANDI',' WINS');
+    const result={won,title,text:net?names[0]+'  '+fighters[0].rounds+' — '+fighters[1].rounds+'  '+names[1]:fighters[0].rounds+'  —  '+fighters[1].rounds+(duo?'':t('  •  Galibiyet ','  •  Wins ')+wins)};
     if(!duo)result.score=marks*100+(victor===0?(hard?800:400):0);
     a.end(result)
    }else{roundNo++;newRound();a.sfx('bell')}
@@ -328,7 +386,7 @@ Arcade.register({
    stroke('#fff9',1,r-25,0,r+25,0);stroke('#fff9',1,r,-25,r,25)
   }
   c.restore();
-  if(!human())return;
+  if(!human()&&!net)return;
   const length=mode===0?1.22:hard?.51:.76;
   for(let j=1;j<=250;j++){
    step(b,.01);
@@ -381,8 +439,10 @@ Arcade.register({
     text([t('Düz','Basic'),t('Üçlü','Split'),t('Delici','Pierce')][j],x,568,17,k)
    }
    panel(670,503,222,73,16,'#112839eb');
-   text(names[turn],781,533,19,color);
-   text(!human()?t('Nişan alıyor…','Aiming…'):drag!==null?t('Bırak ve at','Release to fire'):aimed?t('Boşluk ile at','Space to fire'):t('Basılı tut ve nişan al','Hold to aim'),781,558,17,'#fff')
+   text(net&&human()?t('SIRA SENDE','YOUR TURN'):names[turn],781,533,19,color);
+   text(!human()?t('Nişan alıyor…','Aiming…'):drag!==null?t('Bırak ve at','Release to fire'):aimed&&!a.touch?t('Boşluk ile at','Space to fire'):t('Basılı tut ve nişan al','Hold to aim'),781,558,17,'#fff')
+  }else if(unacked&&state==='settle'&&wait<=0){
+   panel(300,503,360,55,16,'#112839eb');text(t('Atış eşitleniyor…','Syncing shot…'),480,537,19,gold)
   }
   if(state==='intro'||noticeT>0){
    const str=state==='intro'?t('TUR ','ROUND ')+(roundNo+1):notice;
@@ -415,6 +475,7 @@ Arcade.register({
   for(let v of particles)box(v.x,v.y,v.r,v.r,v.color);
   c.restore();drawHud()
  }
+ if(net)return {update,draw,pointer,key,receive,resumeNet};
  return {update,draw,pointer,key}
  }
 });

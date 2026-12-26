@@ -74,8 +74,13 @@ Arcade.register({
  ['İlk hamle her tur el değiştirir. Rakibi sıfıra indir veya 12 tur sonunda daha çok cana sahip ol.','First move alternates. Reduce rival guild health to zero or lead after 12 rounds.'],
  ['Klavye için 1–4 ile kart, oklarla cephe seç. Boşluk ile onayla. İki kişilik oyunda cihazı sırayla kullan.','Use 1–4 to pick, arrows to aim and Space to confirm. Pass the device between turns in 2-player.']
  ],
+ onlineHelp:[
+ ['Senin kartların hep altta. Bir kart seç, sonra kendi sırandaki bir cepheye dokun. Klavyede 1–4, yön tuşları ve boşluk kullan.','Your hand stays at the bottom. Pick a card and tap a lane on your row. Or use 1–4, arrow keys and Space.'],
+ ['Her tur iki hamleden sonra yaratıklar çarpışır. Kılıç saldırıyı, kalkan canı gösterir. Fazla hasar loncaya gider.','After both moves creatures clash. Sword means attack, shield means health. Excess damage hits the guild.'],
+ ['İlk hamle her tur el değiştirir. Rakibin canını sıfırla veya 12 tur sonunda önde ol. Rakibin düşünürken kartlarını inceleyebilirsin.','First move alternates. Defeat your rival or lead after 12 rounds. Inspect cards while you wait.']
+ ],
  create(a,mode){
- const {ctx:c,t,w,h}=a,hot=mode===2;
+ const {ctx:c,t,w,h,net}=a,hot=mode===2;
  const skills=[
    t('Rakip loncaya doğrudan 2 hasar verir.','Deal 2 damage directly to the enemy guild.'),
    t('Karşısındaki yaratık bu tur 2 güç kaybeder.','Weaken the opposite beast by 2 this round.'),
@@ -86,15 +91,45 @@ Arcade.register({
    t('Komşu cephelerdeki düşmanlara 2 hasar verir.','Deal 2 to enemies in both adjacent lanes.'),
    t('Karşısı boşsa rakip loncaya 1 hasar verir.','If unopposed, deal 1 to the enemy guild.')
  ];
- const hero=i=>hot?t('Oyuncu ','Player ')+(i+1):i?(mode===1?t('Usta','Master'):t('Çırak','Apprentice')):t('Sen','You');
- const pair=[0,1].map(()=>{const deck=shuffled();return {deck,hand:deck.splice(0,4),lane:[null,null,null],hp:24}});
+ const hero=i=>net?(i===net.seat?t('Sen','You'):t('Rakip','Rival')):hot?t('Oyuncu ','Player ')+(i+1):i?(mode===1?t('Usta','Master'):t('Çırak','Apprentice')):t('Sen','You');
+ // Hands and draw piles stay entirely on their owner's device. Only a played
+ // creature and its lane are revealed. Both clients resolve the same clashes.
+ const pair=[0,1].map(i=>{const deck=net&&i!==net.seat?[]:shuffled();return {deck,hand:deck.splice(0,4),lane:[null,null,null],hp:24}});
  const palette=['#5ee9d9','#ff8467'];
  const rounds=12;
- let round=1,actor=0,view=0,first=true,phase='play',timer=0,clock=0,slot=-1,lane=-1,blink=[],effect=[],last=null,lunge=-1,inspect=null;
+ let round=1,actor=0,view=net?.seat||0,first=true,phase=view?'watch':'play',timer=0,clock=0,slot=-1,lane=-1,blink=[],effect=[],last=null,lunge=-1,inspect=null;
+ let serial=0,unacked=null,lastRemote=-1,queued=null,retry=0;
+ const opening=new Set();
+ function acknowledge(seq){net.send({op:'ack',match:net.seed,seq})}
+ function receive(m){
+   if(!net||!m||m.match!==net.seed||!Number.isSafeInteger(m.seq)||m.seq<0||phase==='end')return;
+   if(m.op==='ack'){
+     if(unacked?.seq===m.seq)unacked=null;
+     return
+   }
+   if(m.op!=='cast')return;
+   if(m.seq===lastRemote){acknowledge(m.seq);return}
+   if(m.seq!==serial||!Number.isInteger(m.id)||m.id<0||m.id>=book.length||
+      !Number.isInteger(m.x)||m.x<0||m.x>=3)return;
+   if(phase!=='watch'){
+     if(phase!=='play'&&!queued)queued=m;
+     return
+   }
+   // The first five summons come from one eight-card deck without repeats.
+   if(actor===view||round<=5&&opening.has(m.id))return;
+   if(round<=5)opening.add(m.id);
+   lastRemote=m.seq;
+   play(-1,m.x,m.id);acknowledge(m.seq)
+ }
+ function resumeNet(){retry=0}
  const name=id=>t(...book[id].slice(0,2));
  function change(){
    slot=lane=-1;inspect=null;last=null;
-   if(hot){phase='pass';view=actor}
+   if(net){
+     phase=actor===view?'play':'watch';
+     if(actor===view)a.sfx('bell',1.19);
+     const next=queued;queued=null;if(next)receive(next)
+   }else if(hot){phase='pass';view=actor}
    else if(actor===1){phase='think';timer=.94}
    else phase='play'
  }
@@ -112,13 +147,20 @@ Arcade.register({
      g.lane.forEach((v,j)=>{const old=prev[i].lane[j];if(old&&!v)burst(lineX(j),yLane(i),book[old.id][4])})
    })
  }
- function play(p,x){
-   const g=pair[actor],id=g.hand[p],prev=copy(pair);slot=-1;lane=-1;inspect=null;
+ function play(p,x,revealed){
+   const g=pair[actor],remote=net&&actor!==view,id=remote?revealed:g.hand[p],prev=copy(pair);slot=-1;lane=-1;inspect=null;
+   if(net){
+     const seq=serial++;
+     if(!remote){unacked={op:'cast',match:net.seed,seq,id,x};retry=.85;net.send(unacked)}
+   }
    last={x,id,actor};phase='cast';timer=.93;
    cast(g,pair[1-actor],id,x);flash(prev);
-   if(!g.deck.length)g.deck=shuffled();
-   let j=g.deck.findIndex(k=>!g.hand.includes(k));if(j<0)j=g.deck.length-1;
-   g.hand[p]=g.deck.splice(j,1)[0];a.sfx('card',1+id*.04);
+   if(!remote){
+     if(!g.deck.length)g.deck=shuffled();
+     let j=g.deck.findIndex(k=>!g.hand.includes(k));if(j<0)j=g.deck.length-1;
+     g.hand[p]=g.deck.splice(j,1)[0]
+   }
+   a.sfx('card',1+id*.04);
    burst(lineX(x),yLane(actor),book[id][4],26)
  }
  function battle(){
@@ -133,16 +175,19 @@ Arcade.register({
  function end(){
    phase='end';let diff=Math.max(0,pair[0].hp)-Math.max(0,pair[1].hp);
    const winner=diff>0?0:1;let title=diff===0?t('Berabere','Draw'):hot?hero(winner)+t(' kazandı',' wins'):diff>0?t('Lonca zaferi','Guild victory'):t('Lonca düştü','Guild defeated');
+   if(net&&diff!==0)title=winner===view?t('Lonca zaferi','Guild victory'):t('Rakip kazandı','Rival wins');
    const text=hero(0)+'  '+Math.max(0,pair[0].hp)+'    ·    '+hero(1)+'  '+Math.max(0,pair[1].hp)+'    ·    '+t('Tur ','Round ')+round;
-   a.end({title,text,won:hot||diff>=0,score:hot?undefined:diff>0?(mode+1)*(pair[0].hp*10+20*(13-round)):0})
+   a.end({title,text,won:net?(diff===0||winner===view):hot||diff>=0,score:hot?undefined:diff>0?(mode+1)*(pair[0].hp*10+20*(13-round)):0})
  }
  function update(dt){
    clock+=dt;timer-=dt;
+   if(unacked&&(retry-=dt)<=0){retry=.85;net.send(unacked)}
    effect=effect.filter(v=>{v.x+=v.vx*dt;v.y+=v.vy*dt;v.vy+=dt*175;v.l-=dt;return v.l>0});
    blink=blink.filter(v=>{v.l-=dt;v.y-=dt*25;return v.l>0});
    if(timer>0)return;
    if(phase==='think')play(...brain(pair,first,mode===1));
    else if(phase==='cast'){
+     if(unacked){timer=0;return}
      if(first){actor=1-actor;first=false;change()}
      else{phase='clash';last=null;battle()}
    }else if(phase==='clash')battle();
@@ -155,11 +200,11 @@ Arcade.register({
  function pointer(type,x,y){
    if(type!=='down')return;
    if(phase==='pass'){if(x>130&&x<570&&y>480&&y<609){phase='play';a.sfx('card')}return}
-   if(phase!=='play')return;
+   if(phase!=='play'&&phase!=='watch')return;
    if(y>=655&&x>=10&&x<690){select(Math.floor((x-10)/170));return}
    const j=Math.floor((x-50)/200);
    if(j>=0&&j<3&&y>=66&&y<=490){
-     if(y>280&&slot>=0){play(slot,j);return}
+     if(phase==='play'&&y>280&&slot>=0){play(slot,j);return}
      const card=pair[y>280?view:1-view].lane[j];
      if(card){inspect=card;slot=-1;a.sfx('tap');return}
    }
@@ -169,9 +214,9 @@ Arcade.register({
    if(!down)return;
    const ok=code==='Enter'||code==='Space';
    if(phase==='pass'&&ok){pointer('down',355,560);return}
-   if(phase!=='play')return;
+   if(phase!=='play'&&phase!=='watch')return;
    if(/^Digit[1-4]$/.test(code))select(Number(code[5])-1);
-   if(slot>=0){
+   if(slot>=0&&phase==='play'){
      if(code==='ArrowLeft')lane=lane<0?0:(lane+2)%3;
      if(code==='ArrowRight')lane=lane<0?2:(lane+1)%3;
      if(ok)play(slot,lane<0?1:lane)
@@ -278,7 +323,7 @@ Arcade.register({
    rect(222,y+23,210,18,9,'#080c17','#a18b6b');
    rect(223,y+24,Math.max(0,pair[i].hp/24)*208,16,8,k);
    label(Math.max(0,pair[i].hp),448,y+33,26,k,'left');
-   label(i!==view?t('Tur ','Round ')+round+' / '+rounds:phase==='play'?t('Senin hamlen','Your move'):t('Lonca','Guild'),674,y+32,22,'#fff0c5','right',168)
+   label(i!==view?t('Tur ','Round ')+round+' / '+rounds:phase==='play'?t('Senin hamlen','Your move'):phase==='watch'?t('Rakibin sırası','Rival’s move'):t('Lonca','Guild'),674,y+32,22,'#fff0c5','right',168)
  }
  function draw(){
    c.lineCap=c.lineJoin='round';table();
@@ -319,10 +364,17 @@ Arcade.register({
      }else{
        title=t('Bir kart seç','Choose a card');description=t('Sonra kendi sırandaki üç alandan birine dokun.','Then tap one of the three slots on your row.')
      }
+   }else if(phase==='watch'){
+     if(slot>=0||inspect){
+       id=inspect?inspect.id:pair[view].hand[slot];title=name(id)+'   ·   '+t('Çağrı etkisi','Summon effect');description=skills[id]
+     }else{
+       title=t('Rakibin hamlesi bekleniyor…','Waiting for your rival…');
+       description=t('Etkisini görmek için bir karta dokun.','Tap a card to inspect its ability.')
+     }
    }else if(phase==='think'){
      title=t('Rakip düşünüyor…','Opponent is thinking…');description=t('Kalkan canı, kılıç saldırı gücünü gösterir.','Shield is health. Sword is attack.')
    }else if(phase==='cast'){
-     id=last.id;title=hero(last.actor)+'   ·   '+name(id);description=skills[id]
+     id=last.id;title=hero(last.actor)+'   ·   '+name(id);description=unacked&&timer<=0?t('Hamle eşitleniyor…','Syncing move…'):skills[id]
    }else{
      title=t('Cepheler çarpışıyor','Clash');description=t('Savunmayı aşan hasar loncaya yansır.','Excess damage hits the opposing guild.')
    }
@@ -331,6 +383,7 @@ Arcade.register({
    for(let v of effect){c.globalAlpha=Math.min(1,v.l*4);circ(v.x,v.y,2+v.l*3,v.k)}c.globalAlpha=1;
    for(let b of blink){rect(b.x,b.y-18,57,36,11,'#261c31');label(b.s,b.x+28,b.y,25,b.k)}
  }
+ if(net)return {draw,update,pointer,key,receive,resumeNet};
  return {draw,update,pointer,key}
  }
 });
