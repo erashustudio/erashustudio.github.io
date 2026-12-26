@@ -3,6 +3,11 @@
 // Local progression is independent of the optional weekly competition.
 const key='ea2.player.v1',keyLeague='ea2.league.v1';
 const games={
+ kart:['SHU Kart','SHU Kart','Damalı bayrak','Chequered flag'],
+ platform:['Son Platform','Last Platform','Gökyüzü hakimi','Sky champion'],
+ gece:['Gece Vardiyası','Night Watch','Gün doğumu','Daybreak'],
+ kale:['Kale Kuşatması','Castle Siege','Başkomutan','Commander'],
+ sabotaj:['Kim Sabotajcı?','Hidden Saboteur','Yörüngedeki sır','Orbital secret'],
  kupa:['Pati Kupası','Paw Cup','Tribünlerin yıldızı','Crowd favourite'],
  tezgah:['Nori Sokağı','Nori Alley','Baş şef','Head chef'],
  resif:['Derin Yankı','Deep Echo','Fener bekçisi','Beacon keeper'],
@@ -54,9 +59,11 @@ function badges(p){
  ['streak','fire','Seri peşinde','On fire','Üst üste üç kez kazan.','Win 3 in a row.',p.best,3],
  ['ten','medal','Temponu bul','Find your rhythm','10 oyun bitir.','Finish 10 games.',p.plays,10],
  ['online','globe','Uzak bağlantı','Across the map','10 çevrimiçi maç bitir.','Complete 10 online matches.',p.online,10],
- ['all','crown','Tam kadro','Full set','11 oyunun her birini bitir.','Finish all 11 games.',p.different,11],
+ ['all','crown','Tam kadro','Full set','11 farklı oyun bitir.','Finish 11 different games.',p.different,11],
+ ['galaxy','globe','Tüm evren','Whole universe','16 oyunun hepsini bitir.','Complete all 16 games.',p.different,16],
+ ['circle','medal','Takım ruhu','Team spirit','8 farklı oyunda çevrimiçi maç bitir.','Play 8 different games online.',Object.values(p.history).filter(h=>h.online>0).length,8],
  ['veteran','gem','Salon efsanesi','Arcade legend','50 kez kazan.','Win 50 times.',p.wins,50],
- ...Object.entries(games).map(([id,[tr,en,t,e]])=>[id,'cup',t,e,tr+' oyununda kazan.', 'Win in '+en+'.',p.history[id].wins,1])
+ ...Object.entries(games).map(([id,[tr,en,t,e]])=>[id,'cup',t,e,id==='sabotaj'?'Kim Sabotajcı? oyununda çevrimiçi kazan.':tr+' oyununda kazan.', 'Win in '+en+(id==='sabotaj'?' online.':'.'),p.history[id].wins,1])
  ];
  return list.map(([id,icon,tr,en,desc,eng,n,goal])=>({id,icon,tr,en,desc,eng,n:Math.min(n,goal),goal,date:p.unlocked[id]||0}))
 }

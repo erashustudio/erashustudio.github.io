@@ -33,7 +33,7 @@ svg{width:1.34em;height:1.34em;flex:none}h1,h2,p{margin:0}img{display:block;user
 #feature-title{font-weight:1000;font-size:clamp(54px,5.45vw,84px);line-height:1.03;letter-spacing:-.042em;color:white;transform:skew(-10deg);margin-left:6px;text-shadow:0 4px #4c396e,1px 7px 0 #160e2e70}
 #feature-title span{display:block;color:var(--tint);text-shadow:0 4px #623751,1px 7px #130c2260}
 #spot[data-name="asfalt"] #feature-title span{color:#ff9954;text-shadow:0 4px #ac3554,1px 7px #1b1233}
-#feature-title span:after{display:inline-block;content:"";width:.34em;height:.7em;margin-left:.17em;transform:skew(-12deg);border-right:.09em solid currentColor;border-left:.09em solid currentColor;background:linear-gradient(90deg,transparent 33%,currentColor 34% 66%,transparent 67%);opacity:.83}
+
 .hero-copy p{max-width:375px;width:96%;font-size:clamp(14px,1.12vw,17px);font-weight:510;color:#eceaf8;margin:19px 0 22px;text-wrap:pretty}
 .hero-cta{gap:12px}
 .primary,.soft{min-height:49px;padding:11px 21px;border-radius:14px;font-size:15px;font-weight:820}
@@ -121,7 +121,7 @@ li:before{content:counter(item);position:absolute;left:0;top:1px;font-size:12px;
  .flag{font-size:10px;letter-spacing:.12em;position:absolute;top:16px;left:15px;background:#110a27ce;border-radius:10px;padding:6px 10px;gap:6px}
  .flag svg{width:14px;height:14px}
  #feature-title{font-size:clamp(31px,8vw,50px);line-height:1;margin-left:2px;text-shadow:1px 3px 0 #322350}
- #feature-title span{display:inline}#feature-title span:after{display:none}
+ #feature-title span{display:inline}
  .hero-copy p{font-size:13px;margin:11px 0 14px;width:100%;max-width:450px;line-height:1.4}
  .hero-cta{gap:8px}.hero-cta .primary{min-height:43px;padding:10px 15px;font-size:14px;border-radius:12px}.hero-cta .heart{width:43px;height:43px;font-size:15px}
  .pager{border:0;bottom:24px;right:9px;background:none}
@@ -204,3 +204,46 @@ footer{gap:10px;flex-wrap:wrap}
 @media(max-width:680px){.netbox .copy{padding:22px 18px}.net-door{padding:11px;margin-top:12px;font-size:15px}.net-door small{font-size:12px}.netbox #panel-title{font-size:23px}.entry .primary,.entry .soft{padding:10px 13px}.netbox .copy p{font-size:14px}.entry input{font-size:16px;letter-spacing:.08em;padding:9px}.duo{font-size:9px;padding:5px;gap:3px}.invite-actions button{font-size:13px;padding:8px}.duo svg{width:14px;height:13px}}
 @media(max-width:390px){.duo{font-size:8px}.duo svg{display:none}#rack{gap:7px}#latency{font-size:10px}#now{font-size:14px}}
 @media(orientation:landscape) and (max-height:580px){#latency{font-size:10px}.net-door{font-size:14px;padding:9px 12px;margin-top:9px}.net-door small{display:none}.netbox .copy{padding:18px 22px}.netbox .seats{margin-top:6px}.netbox .actions{margin-top:12px}.netbox .eyebrow{display:none}.netbox .code-box{padding:5px;margin:10px auto}.netbox #panel-title{font-size:21px;margin-bottom:5px!important}#roomCode{font-size:23px}.seats li{padding:5px 0}}
+
+/* Arcade private-room setup and multi-seat lobby */
+.room-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#d8def5;font-size:14px;line-height:1.32;margin:14px 0}
+.room-choice select{font:inherit;font-size:16px;font-weight:730;color:#82ffdf;background:#1b303d;border:1px solid #5ce8d573;min-height:44px;max-width:64%;border-radius:12px;padding:7px 10px}
+.room-choice select:focus-visible{outline:3px solid #ffb95c;outline-offset:2px}
+.group-seats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+.group-seats li{flex-direction:column;align-items:flex-start;background:#dbe8ff08;padding:9px 12px;gap:0;border-radius:10px;line-height:1.45;font-size:13px;min-width:0}
+.group-seats li.joined{background:#37ecc10d}
+.group-seats li b{gap:5px}.group-seats li svg{width:15px;height:15px}
+.group-seats li span{padding-left:20px;font-size:12px}
+.group-seats+.actions{margin-top:12px}
+#panel:has(.group-seats){width:min(94vw,550px)}
+#panel:has(.group-seats) .copy{padding-block:19px}
+#panel:has(.group-seats) .code-box{margin-top:10px;padding:8px}
+#panel:has(.group-seats) h2{font-size:23px;padding-right:27px}
+.detail .many-modes{display:flex;flex-flow:row wrap;gap:9px}
+.detail .many-modes button{flex:1 1 28%;padding:10px;font-size:14px;width:auto}
+#spot[data-name="sabotaj"] #feature-title{font-size:clamp(38px,4.5vw,65px)}
+#spot[data-name="platform"] #feature-title,#spot[data-name="kale"] #feature-title,#spot[data-name="gece"] #feature-title{font-size:clamp(38px,4.6vw,67px)}
+@media(max-width:680px){
+ #spot[data-name] #feature-title{font-size:clamp(27px,7.8vw,38px)}
+ #spot[data-name] .hero-copy p{font-size:13px;line-height:1.4}
+ .group-seats li{padding:6px 9px}
+ .detail .many-modes button{font-size:13px;flex-basis:32%;padding:8px 6px}
+ .netbox .group-seats+.actions button{min-height:40px}
+}
+@media(max-width:435px){
+ #filter button:not(.roll){font-size:12px;padding-inline:9px;gap:4px}
+ #filter button:not(.roll) svg{display:none}
+ #rack #now{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;min-width:0}
+}
+@media(max-width:360px){
+ #filter button:not(.roll){font-size:11px;padding-inline:7px}
+ .detail .many-modes button{flex-basis:29%;font-size:12px}
+ .group-seats li svg{display:none}.group-seats li span{padding:0}
+}
+@media(orientation:landscape) and (max-height:580px){
+ #panel:has(.group-seats){width:min(94vw,700px)}
+ .group-seats{grid-template-columns:repeat(4,1fr)}
+ .group-seats li{padding:4px 6px}.group-seats li span{padding:0}
+ .group-seats li svg{display:none}
+}
+#panel .primary:hover{transform:none}

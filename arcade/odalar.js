@@ -2,7 +2,8 @@
 'use strict';
 // The invite identifies a lobby. Only this tab holds the reconnect token.
 class MatchRoom{
- constructor(game,events){
+ constructor(game,events,count=2,track=0){
+  this.count=count;this.track=track;
   this.game=game;this.events=events;this.code='';this.token='';this.seat=-1;
   this.round=0;this.dead=false;this.unavailable=0;this.attempt=0;
   this.lastSeen=Date.now();this.lastPing=0;this.socket=null;this.lastMove=null;
@@ -20,9 +21,8 @@ class MatchRoom{
  }
  frame(d){
   if(this.dead)return;
-  // Cache only the final authoritative football snapshot for recovery if either
-  // connection drops at the instant the last goal is scored.
-  if(d?.k==='f'&&d.phase==='end')this.lastMove=d;
+  // Retain the final snapshot until all participants acknowledge the result.
+  if((d?.k==='f'&&d.phase==='end')||d?.final===true)this.lastMove=d;
   this.send({t:'data',round:this.round,d})
  }
  connect(code='',resume=false){
@@ -31,6 +31,7 @@ class MatchRoom{
   url.protocol=location.protocol==='https:'?'wss:':'ws:';
   url.searchParams.set('action',resume?'resume':code?'join':'create');
   url.searchParams.set('game',this.game);if(code)url.searchParams.set('code',code);
+  if(!code){url.searchParams.set('count',this.count);url.searchParams.set('track',this.track)}
   let s;
   try{s=new WebSocket(url);this.socket=s}catch{this.fail('connection');return}
   this.lastSeen=Date.now();
@@ -61,7 +62,7 @@ class MatchRoom{
    if(!hello)return;
    if(m.t==='pong'){this.events.ping(Math.max(1,Date.now()-(m.n||this.lastPing)));return}
    if(m.t==='data'&&m.round===this.round&&this.round){
-    this.events.receive(m.d);return
+    this.events.receive(m.d,m.from);return
    }
    if(m.t!=='state')return;
    if(m.round!==this.round){this.round=m.round;this.lastMove=null;this.closedRound=0;this.voted=0}
@@ -70,7 +71,7 @@ class MatchRoom{
    this.status=m;
    if(m.phase==='lobby'&&this.ready&&!m.ready[this.seat])this.control('ready');
    if(this.round>0&&(recovered||returnOfPeer)){
-    if(this.lastMove&&!m.done[1-this.seat])this.frame(this.lastMove);
+    if(this.lastMove&&m.done.some((x,i)=>i!==this.seat&&!x))this.frame(this.lastMove);
     if(this.closedRound===this.round&&!m.done[this.seat])this.control('done');
     if(this.voted===this.round&&!m.votes[this.seat])this.control('rematch')
    }

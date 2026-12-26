@@ -1,7 +1,6 @@
 (() => {
   const id = 'G-G8SHN9Y3F2', key = 'studioAnalytics', days = 90 * 86400;
-  const tr = document.documentElement.lang.startsWith('tr');
-  const label = tr ? 'Analiz tercihi' : 'Analytics preferences';
+  let tr;
   function read() {
     try {
       const {until, allow} = JSON.parse(localStorage.getItem(key));
@@ -26,7 +25,6 @@
     cursor: 'pointer',
     padding: '6px'
   });
-  open.textContent = label;
   (document.querySelector('footer .wrap,footer:not(:has(.wrap))') || document.body).append(open);
   const box = document.createElement('dialog');
   Object.assign(box.style, {
@@ -42,14 +40,10 @@
     borderRadius: '20px',
     font: '16px/1.55 system-ui'
   });
-  box.setAttribute('aria-label',label);
   document.body.append(box);
   const status = document.createElement('strong');
   const info = document.createElement('p');
-  info.textContent = tr ? 'İzin verirsen Google Analytics, ziyaretleri ölçmek için 90 günlük çerezler kullanır. Sayfa ve cihaz bilgileri Google’a iletilir ve yurt dışında işlenebilir. Tercihini buradan değiştirebilirsin.' : 'With consent, Google Analytics uses 90-day cookies to measure visits. Page and device details go to Google and may be processed abroad. Change your choice here anytime.';
   const link = document.createElement('a');
-  link.href = tr ? '/gizlilik.html' : '/privacy.html';
-  link.textContent = tr ? 'Gizlilik' : 'Privacy';
   Object.assign(link.style, {
     display: 'block',
     color: '#cfc3ff',
@@ -64,7 +58,6 @@
   for (const allow of [false,true]) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = allow ? (tr?'İzin ver':'Allow') : (tr?'Reddet':'Decline');
     Object.assign(button.style, {
       width: '48%',
       margin: '1%',
@@ -84,6 +77,19 @@
     };
     box.append(button);
   }
+  function localize() {
+    tr = document.documentElement.lang.startsWith('tr');
+    open.textContent = tr ? 'Analiz tercihi' : 'Analytics preferences';
+    box.setAttribute('aria-label',open.textContent);
+    info.textContent = tr ? 'İzin verirsen Google Analytics, ziyaretleri ölçmek için 90 günlük çerezler kullanır. Sayfa ve cihaz bilgileri Google’a iletilir ve yurt dışında işlenebilir. Tercihini buradan değiştirebilirsin.' : 'With consent, Google Analytics uses 90-day cookies to measure visits. Page and device details go to Google and may be processed abroad. Change your choice here anytime.';
+    link.href = tr ? '/gizlilik.html' : '/privacy.html';
+    link.textContent = tr ? 'Gizlilik' : 'Privacy';
+    const [decline,allow] = box.querySelectorAll('button');
+    decline.textContent = tr ? 'Reddet' : 'Decline';
+    allow.textContent = tr ? 'İzin ver' : 'Allow';
+  }
+  localize();
+  new MutationObserver(localize).observe(document.documentElement, {attributes:true,attributeFilter:['lang']});
   addEventListener('storage',e=>{if(e.key===key || !e.key) location.reload()});
   addEventListener('pageshow',e=>{if(e.persisted) location.reload()});
   if (!read()) {clear();return;}
