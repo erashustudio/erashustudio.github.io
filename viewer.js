@@ -1,5 +1,5 @@
 "use strict";
-window.ErashuScene=(()=>{
+self.ErashuScene=(()=>{
 const {mesh}=(()=>{
 // Position, unit normal, separation vector, sRGB, metallic, roughness, emission.
 const stride = 15, tau = Math.PI * 2
@@ -1859,7 +1859,7 @@ function station(){
 
 return {station};
 })();
-const {renderer}=(()=>{
+const {renderer,packMesh}=(()=>{
 // Perspective studio with an offscreen light-space depth pass for contact shadows.
 // A fixed light relative to the product keeps the shadow map stable during drags.
 const space=`
@@ -2129,7 +2129,8 @@ function webgl(canvas,gl){
    }
  }
  function upload(g){
-   const {bytes,indices}=packMesh(g.data);
+   const {bytes,indices}=g.packed||packMesh(g.data);
+   g.packed=null;
    g.index=null;g.vao=null;
    if(indices.BYTES_PER_ELEMENT===2||gl.getExtension('OES_element_index_uint')){
      g.buffer=buffer(bytes);
@@ -2361,7 +2362,7 @@ function renderer(canvas,forceCPU=false) {
   };
 }
 
-return {renderer};
+return {renderer,packMesh};
 })();
 const {pick}=(()=>{
 // Immutable vertex buffers, 15 floats/vertex, three vertices/triangle.
@@ -2638,7 +2639,7 @@ function keycap(g,variant=0) {
 
 return {keycap};
 })();
-const {makeScene,makeSwitches}=(()=>{
+const {makeScene,makeSwitches,prepareDock}=(()=>{
 
 
 
@@ -2746,6 +2747,31 @@ function bounds(groups,r){
  return [maxU-minU,maxV-minV,(maxU+minU)*.5,(maxV+minV)*.5]
 }
 
+// Build the dock and its GPU buffers off the main thread on phones. Transfer
+// ownership of the typed arrays so the large vertex data is never cloned.
+if(typeof window==='undefined'){
+ const groups=station(),buffers=[];
+ for(const g of groups){
+   g.points=cloud(g.data);
+   g.packed=packMesh(g.data);
+   buffers.push(g.data.buffer,g.points.buffer,g.packed.bytes.buffer,g.packed.indices.buffer)
+ }
+ self.postMessage(groups,buffers);
+}
+function prepareDock(){
+ return new Promise(resolve=>{
+   let worker;
+   function finish(model){
+     worker?.terminate();
+     resolve(model)
+   }
+   try{
+     worker=new Worker(import.meta.url,{type:'module'});
+     worker.onmessage=e=>finish(e.data);
+     worker.onerror=worker.onmessageerror=()=>finish(null)
+   }catch{finish(null)}
+ })
+}
 function makeScene(host,dialog,controls) {
  let canvas=host.querySelector('canvas'), theater=dialog.querySelector('#scene');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2767,11 +2793,11 @@ function makeScene(host,dialog,controls) {
  let raf=0,last=0,dirty=true,visible=true,paused=false,phase=0,still=false,held=false;
  let pinchDistance=0,pinchZoom=1,recent=0,slowFrames=0,settled=false;
  let width=0,height=0,pixelRatio=1,resize=true;
- const lit=()=>fast&&!reduced.matches&&!settled&&!held&&!dialog.open&&dock===0&&!subject&&!still;
+ const lit=()=>fast&&!controls.mobile.matches&&!reduced.matches&&!settled&&!held&&!dialog.open&&dock===0&&!subject&&!still;
  const over=()=>hover&&!held&&!reduced.matches;
  let accent=0,lastHover=0;
- let lost=false;
- const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
+ let lost=false,rendered=false;
+ const allowIdle=()=>fast&&!controls.mobile.matches&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
  const active=()=>!lost&&!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
  function inFrame(){
@@ -2781,7 +2807,7 @@ function makeScene(host,dialog,controls) {
  }
  function wake(){
    dirty=true;
-   if(!visible&&!dialog.open)visible=inFrame();
+   if(!visible&&!dialog.open&&!('IntersectionObserver' in window))visible=inFrame();
    schedule()
  }
  function sync(){
@@ -2794,13 +2820,14 @@ function makeScene(host,dialog,controls) {
  function setSize(){
    const w=canvas.clientWidth,h=canvas.clientHeight;
    if(!w||!h)return false;
-   pixelRatio=Math.min(Math.max(1.3,devicePixelRatio||1),fast?2:1.25,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
+   const maxRatio=!fast?1.25:controls.mobile.matches&&!dialog.open?1.5:2;
+   pixelRatio=Math.min(Math.max(1.3,devicePixelRatio||1),maxRatio,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
    width=Math.round(w*pixelRatio);height=Math.round(h*pixelRatio);
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    resize=false;return true;
  }
  function travel(value){
-   if(!Number.isFinite(value))return;
+   if(!fast||!Number.isFinite(value))return;
    const next=clamp(value,0,1);
    if(next===rail)return;
    rail=next;
@@ -2914,6 +2941,9 @@ function makeScene(host,dialog,controls) {
      if(!dialog.open||stage<1)assign(rack,tray,1);else visibleGroups=front;
      assign(front,detail,zoom);
    }else assign(groups,whole,zoom);
+   // The poster shows the initial pose. Keep its projected hit targets live
+   // without drawing over it while the user is just reading or scrolling.
+   if(controls.mobile.matches&&!dialog.open&&!still&&!open&&!held&&!hover&&!rendered)return;
    const before=performance.now(),primary=visibleGroups[0].projection;
    // Share the keyboard's camera transform with the transparent character.
    // Fold SHU away when the rack opens or the visitor looks behind it.
@@ -2928,6 +2958,7 @@ function makeScene(host,dialog,controls) {
    }
    const key=railDock+'|'+subject+'|'+flight+'|'+parts;
    pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime+arc*1.3,Math.max(flash,wakeLevel*.67),railDock,key);
+   if(!rendered){host.classList.add('ready');rendered=true}
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
    if(lit()||allowIdle()||lighting||autoplay||inTransit()||zoomGoal!==zoom||(!held&&(vx||vy))||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
  }
@@ -2996,11 +3027,12 @@ function makeScene(host,dialog,controls) {
    else if(id===0)toggle()
  }
  function setZoom(v){if(!dialog.open)return;zoomGoal=clamp(v,.58,2.6);sync();wake()}
- function select(id){
+ function select(id,model){
    if(current===id){reset();return}
-   groups=presets[id].build();
-   for(const g of groups)g.points=cloud(g.data);
+   groups=model||presets[id].build();
+   for(const g of groups)g.points??=cloud(g.data);
    pass.setModel(groups);
+   if(!fast)for(const g of groups)g.packed=null;
    current=id;host.dataset.active=id;
    zoom=1;flight=parts=dock=0;
    x=y=0;reset()
@@ -3013,7 +3045,7 @@ function makeScene(host,dialog,controls) {
    // Reparenting a canvas can drop a queued animation frame or deliver an
    // intersection for its old parent. Measure and paint the new viewport now.
    cancelAnimationFrame(raf);raf=last=0;
-   resize=true;visible=inFrame();sync();dirty=true;
+   resize=true;sync();dirty=true;
    renderFrame(performance.now());
    if(resize)wake();
  }
@@ -3029,10 +3061,14 @@ function makeScene(host,dialog,controls) {
      for(const p of touches.values())p.drag=true;
      vx=vy=0;return
    }
-   const hit=hitAt(e.clientX,e.clientY,e.pointerType==='touch');
-   halt();highlight(0);sync();held=true;
+   // Native vertical pans often start on the model. Defer picking and
+   // changing the pose until a tap or horizontal drag is confirmed.
+   const pending=e.pointerType==='touch'&&!dialog.open;
+   const hit=pending?null:hitAt(e.clientX,e.clientY,e.pointerType==='touch');
+   if(!pending){halt();highlight(0);sync();held=true}
    canvas.setPointerCapture(e.pointerId);
-   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,start:e.timeStamp,drag:false,hit});
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,start:e.timeStamp,drag:false,hit,pending});
+   if(pending)return;
    if(touches.size>=2){
      for(const p of touches.values())p.drag=true;
      vx=vy=0;pinchDistance=gap();pinchZoom=zoomGoal;
@@ -3048,6 +3084,10 @@ function makeScene(host,dialog,controls) {
    }
    const a=e.clientX,b=e.clientY;
    if(!p.drag&&Math.hypot(a-p.x0,b-p.y0)<(e.pointerType==='touch'?8:5))return;
+   if(p.pending){
+     if(p.drag||Math.abs(b-p.y0)>=Math.abs(a-p.x0)){touches.delete(e.pointerId);return}
+     p.pending=false;held=true;halt();highlight(0)
+   }
    lockAt=rail;p.drag=true;canvas.classList.add('dragging');
    const dx=a-p.x,dy=b-p.y,dt=Math.max(.01,(e.timeStamp-p.time)/1000);
    p.x=a;p.y=b;p.time=e.timeStamp;
@@ -3068,8 +3108,8 @@ function makeScene(host,dialog,controls) {
    }
    canvas.classList.remove('dragging');
    if(e.type==='pointerup'&&!p.drag&&e.timeStamp-p.start<500&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)<9){
-     recent=performance.now();choose(p.hit);
-   }else{
+     recent=performance.now();choose(p.hit??hitAt(e.clientX,e.clientY,true));
+   }else if(!p.pending){
      if(e.timeStamp-p.time>80||e.type!=='pointerup')vx=vy=0;
      wake();
    }
@@ -3115,7 +3155,7 @@ function makeScene(host,dialog,controls) {
    e.preventDefault();sync();wake();
  }
  host.addEventListener('keydown',keys);dialog.addEventListener('keydown',keys);
- const onResize=()=>{resize=true;visible=inFrame();wake()};
+ const onResize=()=>{resize=true;wake()};
  new ResizeObserver(onResize).observe(canvas);
  const visibility=()=>{
    if(!active()){
@@ -3125,20 +3165,20 @@ function makeScene(host,dialog,controls) {
    wake();
  };
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
-   visible=host.getBoundingClientRect ? inFrame() : entries[entries.length-1].isIntersecting;
-   visibility()
+   const next=entries[entries.length-1].isIntersecting;
+   if(visible!==next){visible=next;visibility()}
  },{rootMargin:'30px'}).observe(host);
- window.addEventListener?.('resize',onResize,{passive:true});
- window.addEventListener?.('pageshow',onResize);
- window.addEventListener?.('scroll',()=>{
+ else window.addEventListener('scroll',()=>{
    const now=inFrame();
    if(now!==visible){visible=now;visibility()}
  },{passive:true});
+ controls.mobile.addEventListener('change',onResize);
+ window.addEventListener?.('pageshow',onResize);
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
  canvas.addEventListener('webglcontextlost',()=>{lost=true;visibility()});
  canvas.addEventListener('webglcontextrestored',()=>{lost=false;onResize()});
- return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
+ return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,pickAt:(x,y)=>choose(hitAt(x,y,true)),adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
 
 // The studio triptych has no independent clock. One page position always
@@ -3183,7 +3223,7 @@ function makeSwitches(canvas){
  }
 }
 
-return {makeScene,makeSwitches};
+return {makeScene,makeSwitches,prepareDock};
 })();
-return {makeScene,makeSwitches};
+return {makeScene,makeSwitches,prepareDock};
 })();

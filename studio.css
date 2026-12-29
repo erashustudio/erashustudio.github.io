@@ -12,6 +12,11 @@
  z-index:3;transform:translate(-49%,-93%);isolation:isolate;
  transition:opacity .2s,visibility .2s;pointer-events:none;border-radius:50%
 }
+/* Align SHU with the contained 4:3 poster before the first 3D interaction. */
+@supports (width:1cqh){
+ .hero .product{container-type:size}
+ .product:not(.ready) .shu{width:min(37cqw,49.33cqh)}
+}
 .shu img{display:block;width:100%;height:auto;pointer-events:none}
 .shu .tap{position:absolute;inset:16% 23% 7%;pointer-events:auto;border-radius:45%}
 .shu:before{content:"";position:absolute;inset:87% 25% 1%;z-index:-1;background:radial-gradient(ellipse closest-side,#000,#0a0000da 40%,#0000);transform:rotate(6deg)}
@@ -36,7 +41,6 @@
  .hero .inline-tools{margin-right:0}
  .hero .charge{display:none}
  .hero:not(.solo) .inline-tools #separate{min-width:8em}
- .hero .headline .actions{margin-inline:-.45rem}
 }
 @media(max-width:360px){
  .hero .headline .pill{font-size:.79rem;padding-inline:.82em}
@@ -44,12 +48,37 @@
  .hero .inline-tools #separate{min-width:6em!important}
  .hero .device-title{display:none}
 }
-@media (orientation:portrait) and (max-height:750px){
- .orbit-reel .hero{min-height:max(680px,100svh);height:auto;padding-block:86px 108px;gap:14px}
- .hero .headline .intro{font-size:.93rem;margin:.75em auto 0}
- .hero .headline .actions{margin-top:12px}
+/* Size the opening around its content. Browser toolbar movement must
+   never insert a sticky spacer or push the controls over the equipment. */
+@media (orientation:portrait) and (max-width:740px){
+ .orbit-reel .hero{
+  --dock-inset:max(clamp(14px,3svh,32px),env(safe-area-inset-bottom));
+  height:auto;min-height:100svh;
+  padding-block:max(82px,calc(72px + env(safe-area-inset-top))) calc(clamp(98px,10vw + 54px,112px) + var(--dock-inset));
+  gap:clamp(12px,calc(9svh - 48px),32px)
+ }
+ .hero .headline{width:min(85vw,43svh);min-width:min(85vw,272px)}
+ .hero .headline .intro{margin:.85em auto 0}
+ .hero .headline .actions{
+  width:min(94vw,430px);margin:clamp(12px,1.9svh,20px) calc(50% - min(47vw,215px)) 0;
+  flex-wrap:wrap
+ }
+ .hero .product{height:min(75vw,37svh,max(168px,100svh - 446px))}
+ .hero .hero-bottom{bottom:var(--dock-inset)}
+ .hero .hero-bottom .inline-tools{margin-inline:0}
+ .hero .inline-action{background:#100b0de6;backdrop-filter:none}
+ .hero .pick-prompt{font-size:.9rem;text-shadow:0 1px 5px #000}
+}
+@media (max-height:620px) and (orientation:portrait) and (max-width:480px){
+ .orbit-reel .hero{gap:8px;padding-bottom:calc(85px + var(--dock-inset))}
+ .hero .headline{min-width:0;width:min(81vw,43svh)}
+ .hero .headline .intro{width:88vw;max-width:none;margin:.5em calc(50% - 44vw) 0}
+ .hero .pick-prompt{min-height:26px}
+ .hero .product{height:max(150px,100svh - 418px)}
 }
 @media(max-height:560px) and (orientation:landscape){
+ .orbit-reel .hero{min-height:320px}
+ .hero .product{left:72%;width:51vw;height:min(60svh,43vw)}
  .hero .headline .intro,.hero .headline .eyebrow{display:none}
  .hero .headline .pill{font-size:.78rem;min-height:36px;padding:.72em .85em}
  .hero .headline .actions{margin-top:12px;flex-wrap:wrap}
@@ -163,7 +192,7 @@
 }
 #brief .brief-in .eyebrow{text-transform:none}
 @media(min-width:741px) and (max-width:1050px) and (orientation:portrait){
- .orbit-reel .hero{height:auto;min-height:100svh;padding-block:94px 128px;flex-direction:column;justify-content:center;gap:2svh}
+ .orbit-reel .hero{height:auto;min-height:100svh;padding-block:94px calc(114px + max(4.5svh,env(safe-area-inset-bottom)));flex-direction:column;justify-content:center;gap:2svh}
  .hero .headline{width:min(67vw,46svh);min-width:0;margin:0;text-align:center}
  .hero .headline .eyebrow{justify-content:center;font-size:clamp(.72rem,1.35vw,1rem)}
  .hero .headline .intro{margin:1em auto 0;text-align:center;font-size:1.15rem}

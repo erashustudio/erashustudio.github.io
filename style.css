@@ -305,7 +305,10 @@ header{display:flex;justify-content:space-between;align-items:center;padding-top
 .preview-toggle{display:inline-flex;align-items:center;gap:.6em;justify-content:center;min-height:44px;padding-inline:10px 18px;color:#ddd5ce;letter-spacing:-.025em;font-size:.895rem;font-weight:540;border-right:1px solid var(--hair)}
 .preview-toggle svg{width:1.12em;height:1.12em;color:#ff453a}
 .preview-toggle:hover{color:white}
-.preview-toggle[hidden],.preview-toggle[aria-pressed=true] .play,.preview-toggle[aria-pressed=false] .pause,.film-rail[hidden]{display:none}
+/* Keep the filters in place when the chosen category has no previews. */
+.projects .preview-toggle[hidden]{display:inline-flex!important;visibility:hidden}
+.gallery{overflow-anchor:none}
+.preview-toggle[aria-pressed=true] .play,.preview-toggle[aria-pressed=false] .pause,.film-rail[hidden]{display:none}
 .visuallyhidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .gallery{--unfold:0}
 .gallery .project{min-width:0}
@@ -354,16 +357,15 @@ header{display:flex;justify-content:space-between;align-items:center;padding-top
  .projects .section-top{gap:12px}
 }
 @media(max-width:740px),(max-aspect-ratio:4/5) and (max-width:1050px){
- .orbit-reel.has-pass:after{height:min(30svh,270px)}
  .hero .headline{transform:translateY(calc(var(--pass)*-1.4svh)) scale(calc(1 - var(--peak)*.048));transform-origin:50% 50%}
  .hero .product{transform-origin:50% 45%}
  .hero:not(.solo) .product{transform:scale(calc(1 + var(--peak)*.021))}
  .hero .glow{background:linear-gradient(180deg,#06040555 0%,#04030555 32%,transparent 55%),radial-gradient(ellipse 58% 26% at 52% 61%,rgb(238 29 21 / calc(.18*var(--peak))),transparent)}
  .projects .section-top{gap:16px 4px}
- .projects .section-top h2{width:auto;flex:1}
+ .projects .section-top h2{width:auto;flex:1;font-size:clamp(2rem,9vw,2.7rem);text-wrap:balance}
  .preview-toggle{border:1px solid var(--hair);border-radius:30px;font-size:.815rem;padding:0 12px;min-height:42px}
- .projects .filters{flex-basis:100%;gap:4px}
- .projects .filters button{min-height:42px;padding:8px clamp(8px,3.75vw,22px)}
+ .projects .filters{flex-basis:100%;gap:4px;padding:4px;border-radius:26px;background:#ffffff08;border:1px solid var(--hair)}
+ .projects .filters button{flex:1;min-height:44px;padding:8px 6px}
  .game .duration{right:10px;bottom:10px}
  .studio-pic{aspect-ratio:1.31}
  .film-rail button{gap:8px;min-height:58px;padding:12px}
@@ -375,7 +377,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding-top
 @media(max-width:355px){
  .preview-toggle span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .projects .filters{gap:1px}
- .projects .filters button{padding-inline:8px;font-size:.88rem}
+ .projects .filters button{padding-inline:4px;font-size:.88rem}
 }
 @media(prefers-reduced-motion:reduce){
  .orbit-reel.has-pass:after{display:none}
@@ -789,6 +791,14 @@ html{scrollbar-gutter:stable}
 
 /* Keep the last link reachable below the fixed header, even at high zoom. */
 @media(max-width:900px){
+ header,header.stuck,header.menu-open{
+  padding-block:max(12px,env(safe-area-inset-top)) 12px;
+  transition:background-color .22s,border-color .22s;border-bottom:1px solid transparent;
+  backdrop-filter:none
+ }
+ header.stuck,header.menu-open{background:#09090afa;border-color:#ffffff14}
+ header .logo,header.stuck .logo{width:57px}
+ header .tools .pill{backdrop-filter:none;min-height:44px}
  header{padding-inline:max(var(--space),env(safe-area-inset-left)) max(var(--space),env(safe-area-inset-right))}
  header.menu-open nav{
   max-height:calc(100vh - 100% - 1px);
@@ -801,6 +811,7 @@ html{scrollbar-gutter:stable}
  #lang,#mobile{min-width:44px;min-height:44px;justify-content:center}
 }
 @media(max-width:900px) and (max-height:400px){
+ header,header.stuck,header.menu-open{padding-block:6px}
  header.menu-open nav{padding-top:6px;padding-bottom:max(9px,env(safe-area-inset-bottom));gap:4px}
  header.menu-open nav a{font-size:1.3rem}
 }
@@ -894,3 +905,32 @@ main .pill.primary:hover,#brief .pill.primary:hover{background:#ff352b}
  .game-screen .pool-actions{flex-wrap:wrap}
 }
 .studio-icon-defs{position:absolute}
+
+/* Mobile movement uses native scroll timelines. Browsers without timeline
+   support keep the content visible in its final position. */
+@media (pointer:coarse), (max-width:900px), (max-width:1050px) and (orientation:portrait){
+ .hero .embers i:nth-child(n+13){display:none}
+ .hero .headline{animation-duration:.58s}
+ .hero .product{animation:arrive .6s var(--ease) .08s backwards}
+ .gallery .project.game,.gallery .project.game:nth-child(2),
+ .gallery .project .project-open,.gallery .project:nth-child(2) .project-open{transform:none}
+ .case-flag,.game .duration{backdrop-filter:none;background:#090809e6}
+ .project-open:hover img,.project-open:hover .teaser-video,.pill:hover{transform:none}
+ .pill:active{transform:scale(.97)}
+ @supports (animation-timeline:view()) and (animation-range:entry 0% entry 100%){
+  .hero{view-timeline:--opening block}
+  .hero .backdrop{
+   animation:drift linear both;
+   animation-timeline:--opening;
+   animation-range:exit 0% exit 100%
+  }
+  .arcade-art,.gallery .cover,.studio-pic img{
+   animation:reveal linear both;
+   animation-timeline:view();
+   animation-range:entry 0% entry 65%
+  }
+ }
+}
+@keyframes arrive{from{opacity:0;transform:translateY(12px) scale(.98)}}
+@keyframes drift{from{transform:none}to{transform:translateY(5%) scale(1.12)}}
+@keyframes reveal{from{opacity:.74;transform:translateY(14px)}to{opacity:1;transform:none}}
