@@ -1,5 +1,5 @@
 "use strict";
-window.ErashuScene=(()=>{
+self.ErashuScene=(()=>{
 const {mesh}=(()=>{
 // Position, unit normal, separation vector, sRGB, metallic, roughness, emission.
 const stride = 15, tau = Math.PI * 2
@@ -1859,7 +1859,7 @@ function station(){
 
 return {station};
 })();
-const {renderer}=(()=>{
+const {renderer,packMesh}=(()=>{
 // Perspective studio with an offscreen light-space depth pass for contact shadows.
 // A fixed light relative to the product keeps the shadow map stable during drags.
 const space=`
@@ -2129,7 +2129,8 @@ function webgl(canvas,gl){
    }
  }
  function upload(g){
-   const {bytes,indices}=packMesh(g.data);
+   const {bytes,indices}=g.packed||packMesh(g.data);
+   g.packed=null;
    g.index=null;g.vao=null;
    if(indices.BYTES_PER_ELEMENT===2||gl.getExtension('OES_element_index_uint')){
      g.buffer=buffer(bytes);
@@ -2361,7 +2362,7 @@ function renderer(canvas,forceCPU=false) {
   };
 }
 
-return {renderer};
+return {renderer,packMesh};
 })();
 const {pick}=(()=>{
 // Immutable vertex buffers, 15 floats/vertex, three vertices/triangle.
@@ -2638,7 +2639,7 @@ function keycap(g,variant=0) {
 
 return {keycap};
 })();
-const {makeScene,makeSwitches}=(()=>{
+const {makeScene,makeSwitches,prepareDock}=(()=>{
 
 
 
@@ -2671,6 +2672,10 @@ const distance=16.5;
 // The rack and the selected object use the same rigid bodies. The headband
 // has to clear the saddle vertically before the headset can lean or turn.
 const blend=(a,b,k)=>a+(b-a)*k;
+// Angles in radians, relative to the hardware's local mounting axes.
+const mountPitch=[0,-.19,.13,.12,-.115],mountYaw=[0,-.335,0,.62,-.53];
+const heroPitch=[.442,.34,.44,.62,.315],heroYaw=[-.262,-.23,-.28,-.135,-.25];
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function pose(group,dock,angle,id,flight,parts){
  const k=group.id, layer=group.layer, own=k===id&&k!==0;
  const r=between(dock,[0,.043,0,.021,.064][k],[.4,.374,.323,.347,.40][k]);
@@ -2704,8 +2709,8 @@ function pose(group,dock,angle,id,flight,parts){
  }
  }
  if(own){
-   rx=blend(rx,[0,-.19,.13,.12,-.115][k],approach);
-   ry=blend(ry,[0,-.335,0,.62,-.53][k],approach);
+   rx=blend(rx,mountPitch[k],approach);
+   ry=blend(ry,mountYaw[k],approach);
    rz*=1-approach;
    y+=approach*(k===4?.70:1.05);
    z+=approach*(k===4?1.52:k===1?1.46:.9);
@@ -2745,7 +2750,39 @@ function bounds(groups,r){
  }
  return [maxU-minU,maxV-minV,(maxU+minU)*.5,(maxV+minV)*.5]
 }
+// Reuse the two projected boxes during takeoff and landing. A second pass
+// over the vertices would repeat both projection and hit-test transforms.
+function combinedBounds([w,h,x,y],[u,v,a,b]){
+ const left=Math.min(x-w/2,a-u/2),right=Math.max(x+w/2,a+u/2);
+ const bottom=Math.min(y-h/2,b-v/2),top=Math.max(y+h/2,b+v/2);
+ return [right-left,top-bottom,(right+left)/2,(top+bottom)/2]
+}
 
+// Build the dock and its GPU buffers off the main thread on phones. Transfer
+// ownership of the typed arrays so the large vertex data is never cloned.
+if(typeof window==='undefined'){
+ const groups=station(),buffers=[];
+ for(const g of groups){
+   g.points=cloud(g.data);
+   g.packed=packMesh(g.data);
+   buffers.push(g.data.buffer,g.points.buffer,g.packed.bytes.buffer,g.packed.indices.buffer)
+ }
+ self.postMessage(groups,buffers);
+}
+function prepareDock(){
+ return new Promise(resolve=>{
+   let worker;
+   function finish(model){
+     worker?.terminate();
+     resolve(model)
+   }
+   try{
+     worker=new Worker(import.meta.url,{type:'module'});
+     worker.onmessage=e=>finish(e.data);
+     worker.onerror=worker.onmessageerror=()=>finish(null)
+   }catch{finish(null)}
+ })
+}
 function makeScene(host,dialog,controls) {
  let canvas=host.querySelector('canvas'), theater=dialog.querySelector('#scene');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2762,16 +2799,18 @@ function makeScene(host,dialog,controls) {
  // or a manual action owns the scene until the next page movement.
  let rail=0, path=0, lockAt=null;
  let chargeTime=0,flash=0,zoom=1,zoomGoal=1,autoplay=false,open=false;
- let savedPitch=0,savedYaw=0,hover=0,views=[];
+ let savedPitch=0,savedYaw=0,savedRoll=0,hover=0,views=[];
+ let roll=0,view=0,returnView=0,turning=null,spinRate=0,assembly=null;
+ let panX=0,panY=0,panTargetX=0,panTargetY=0;
  let pitch=0,yaw=0,vx=0,vy=0,mouseX=0,mouseY=0,x=0,y=0;
  let raf=0,last=0,dirty=true,visible=true,paused=false,phase=0,still=false,held=false;
- let pinchDistance=0,pinchZoom=1,recent=0,slowFrames=0,settled=false;
+ let pinch=null,recent=0,slowFrames=0,settled=false;
  let width=0,height=0,pixelRatio=1,resize=true;
- const lit=()=>fast&&!reduced.matches&&!settled&&!held&&!dialog.open&&dock===0&&!subject&&!still;
+ const lit=()=>fast&&!controls.mobile.matches&&!reduced.matches&&!settled&&!held&&!dialog.open&&dock===0&&!subject&&!still;
  const over=()=>hover&&!held&&!reduced.matches;
  let accent=0,lastHover=0;
- let lost=false;
- const allowIdle=()=>fast&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
+ let lost=false,rendered=false;
+ const allowIdle=()=>fast&&!controls.mobile.matches&&!reduced.matches&&!still&&!settled&&!dialog.open&&!open&&!subject&&!held;
  const active=()=>!lost&&!document.hidden&&!paused&&(dialog.open||visible);
  function schedule(){if(!raf&&active())raf=requestAnimationFrame(renderFrame)}
  function inFrame(){
@@ -2781,12 +2820,12 @@ function makeScene(host,dialog,controls) {
  }
  function wake(){
    dirty=true;
-   if(!visible&&!dialog.open)visible=inFrame();
+   if(!visible&&!dialog.open&&!('IntersectionObserver' in window))visible=inFrame();
    schedule()
  }
  function sync(){
    open=!!focus||dockGoal>0;
-   controls.onChange({id:current,open,autoplay,zoom:zoomGoal,progress:goal,focus});
+   controls.onChange({id:current,open,autoplay,view,zoom:zoomGoal,progress:goal,display:assembly?assembly.value:goal,focus});
    canvas.setAttribute('aria-pressed',String(open));
    host.classList.toggle('disassembled',open);
    dialog.classList.toggle('disassembled',open);
@@ -2794,13 +2833,14 @@ function makeScene(host,dialog,controls) {
  function setSize(){
    const w=canvas.clientWidth,h=canvas.clientHeight;
    if(!w||!h)return false;
-   pixelRatio=Math.min(Math.max(1.3,devicePixelRatio||1),fast?2:1.25,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
+   const maxRatio=!fast?1.25:!controls.mobile.matches?2:dialog.open?1.75:1.5;
+   pixelRatio=Math.min(Math.max(1.3,devicePixelRatio||1),maxRatio,(fast?1850:900)/w,(fast?1420:760)/h,Math.sqrt((fast?1650000:480000)/(w*h)));
    width=Math.round(w*pixelRatio);height=Math.round(h*pixelRatio);
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    resize=false;return true;
  }
  function travel(value){
-   if(!Number.isFinite(value))return;
+   if(!fast||!Number.isFinite(value))return;
    const next=clamp(value,0,1);
    if(next===rail)return;
    rail=next;
@@ -2808,11 +2848,52 @@ function makeScene(host,dialog,controls) {
    if(!subject&&!dialog.open)wake();
  }
  function arcGoal(){return reduced.matches||dialog.open||subject||focus||dockGoal||held||autoplay||lockAt!==null ? 0:rail}
+ // Fly to the nearest equivalent orientation, even after many auto rotations.
+ function cameraTo(index){
+   const id=focus;
+   let p=0,y=0,r=0;
+   if(index){
+     p=(index===2?0:(index===3?Math.PI/2:0)-mountPitch[id])-heroPitch[id];
+     y=(index===2?Math.PI/2:0)-mountYaw[id]-heroYaw[id];
+     r=(index===2?mountPitch[id]:0)-(id ? .035 : .023)
+   }
+   turnTo(p,y,r,.38)
+ }
+ function turnTo(p,y,r,duration){
+   turning={time:0,duration,p,y,r,dp:wrap(pitch-p),dy:wrap(yaw-y),dr:wrap(roll-r)}
+ }
+ function nudge(dp,dy){
+   const p=turning?.p??pitch,y=turning?.y??yaw,r=turning?.r??roll;
+   halt();view=-1;
+   turnTo(p+dp,y+dy,r,.15)
+ }
+ function look(index){
+   clearTouches();halt();lockAt=rail;
+   view=index;
+   if(focus===subject)cameraTo(index);
+   else if(!focus)returnView=index;
+   zoomGoal=1;panTargetX=panTargetY=0;
+   sync();wake()
+ }
+ function settleCamera(dt,motion){
+   if(!turning)return;
+   const a=turning;
+   a.time=motion?Math.min(1,a.time+dt/a.duration):1;
+   const remaining=1-ease(a.time);
+   pitch=a.p+a.dp*remaining;yaw=a.y+a.dy*remaining;roll=a.r+a.dr*remaining;
+   if(a.time===1)turning=null
+ }
+ function changeSubject(){
+   subject=focus;
+   pitch=subject?0:savedPitch;yaw=subject?0:savedYaw;roll=subject?0:savedRoll;
+   vx=vy=0;turning=null;
+   if(view>=0)cameraTo(view)
+ }
  function renderFrame(time){
    raf=0;
    if(!current||!active())return;
    const idle=allowIdle(),motion=!reduced.matches;
-   const moving=held||autoplay||Math.abs(vx)+Math.abs(vy)>.008||inTransit()||flash>0||Math.abs(zoom-zoomGoal)>.001;
+   const moving=held||autoplay||spinRate||Math.abs(vx)+Math.abs(vy)>.008||inTransit()||flash>0;
    // High-refresh displays should not run the ambient camera at 120/240 Hz.
    // Keep explicit input responsive. Prevent stale idle bursts after suspension.
    const lighting=motion&&(lastHover!==hover||Math.abs(accent-(over()?1:0))>.005);
@@ -2830,10 +2911,13 @@ function makeScene(host,dialog,controls) {
    if(idle)phase+=dt;
    if(motion&&fast)chargeTime+=dt;
    if(!held){
-     if(autoplay)yaw+=dt*.55;
-     if(!motion){vx=vy=0}
-     yaw+=vx*dt;pitch+=vy*dt;
-     const drag=Math.exp(-dt*6.8);
+     const speed=autoplay ? .55 : 0;
+     spinRate=motion?blend(spinRate,speed,1-Math.exp(-dt*9)):speed;
+     if(Math.abs(spinRate-speed)<.002)spinRate=speed;
+     if(!motion)vx=vy=0;
+     // Integrate exponential decay over the whole frame, independent of Hz.
+     const drag=Math.exp(-dt*7.4),step=(1-drag)/7.4;
+     yaw+=spinRate*dt+vx*step;pitch+=vy*step;
      vx*=drag;vy*=drag;
      if(Math.abs(vx)+Math.abs(vy)<.008)vx=vy=0;
    }
@@ -2848,24 +2932,40 @@ function makeScene(host,dialog,controls) {
    // Do not slide an exposed board through the housing on a quick change.
    // Always collapse, seat, lift the next object, then allow its own teardown.
    if(!motion){
-     flight=focus?1:0;subject=focus;parts=goal;dock=dockGoal;zoom=zoomGoal;flash=0
+     if(subject!==focus)changeSubject();
+     flight=focus?1:0;parts=goal;dock=dockGoal;flash=0
    }else{
      dock=approachTo(dock,dockGoal,dt* .79);
      if(subject!==focus){
        parts=approachTo(parts,0,dt*2.75);
        if(!parts)flight=approachTo(flight,0,dt*(focus?2.24:1.72));
-       if(!flight){subject=focus;pitch=subject?0:savedPitch;yaw=subject?0:savedYaw;vx=vy=0}
+       if(!flight)changeSubject();
      }
      if(subject&&subject===focus){
        flight=approachTo(flight,1,dt*1.64);
-       if(flight===1)parts=approachTo(parts,goal,Math.min(dt*1.72,Math.max(.0015,Math.abs(goal-parts)*(1-Math.exp(-dt*14)))))
+       if(flight===1){
+         if(assembly){
+           assembly.t=Math.min(1,assembly.t+dt/assembly.duration);
+           parts=assembly.t===1?goal:blend(assembly.from,goal,ease(assembly.t))
+         }else{
+           parts=blend(parts,goal,1-Math.exp(-dt*28));
+           if(Math.abs(goal-parts)<.001)parts=goal
+         }
+       }
      }
      if(!subject&&!focus){parts=flight=0}
      if((oldFlight>0&&flight===0||oldDock>0&&dock===0)&&!subject)flash=1;
      flash=Math.max(0,flash-dt*1.47);
-     zoom+=(zoomGoal-zoom)*(1-Math.exp(-dt*15));
-     if(Math.abs(zoomGoal-zoom)<.001)zoom=zoomGoal
    }
+   if(assembly&&subject===focus&&flight===1){
+     assembly.value=parts;
+     controls.onProgress(focus,parts);
+     if(goal===parts)assembly=null
+   }
+   settleCamera(dt,motion);
+   const zoomEase=motion&&!pinch?1-Math.exp(-dt*17):1;
+   const follow=(v,target)=>Math.abs(target-v)<.0005?target:blend(v,target,zoomEase);
+   zoom=follow(zoom,zoomGoal);panX=follow(panX,panTargetX);panY=follow(panY,panTargetY);
    const smoothing=motion?1-Math.exp(-dt*10):1;
    x+=((idle?mouseX:0)-x)*smoothing;y+=((idle?mouseY:0)-y)*smoothing;
    const arc=between(path,0,.92);
@@ -2874,18 +2974,19 @@ function makeScene(host,dialog,controls) {
    const railDock=Math.max(dock,.29*wakeLevel);
    const lift=between(railDock,0,.4),stage=between(flight,.17,.93),turn=between(flight,.38,1);
    const bob=idle?Math.sin(phase*1.22):0,sway=Math.sin(Math.PI*lift);
-   const p0=.442+.228*crest-.10*arc+.039*lift+.065*sway+(subject?savedPitch*(1-stage):pitch)+y*.088+bob*.012;
-   const y0=-.262+.97*arc+.10*crest+.074*lift-.14*sway+(subject?savedYaw*(1-stage):yaw)+x*.144+(idle?Math.sin(phase*.83)*.038:0);
-   const r0=.023-.14*crest+.02*lift+.03*sway;
+   const p0=heroPitch[0]+.228*crest-.10*arc+.039*lift+.065*sway+(subject?savedPitch*(1-stage):pitch)+y*.088+bob*.012;
+   const y0=heroYaw[0]+.97*arc+.10*crest+.074*lift-.14*sway+(subject?savedYaw*(1-stage):yaw)+x*.144+(idle?Math.sin(phase*.83)*.038:0);
+   const r0=.023-.14*crest+.02*lift+.03*sway+(subject?savedRoll*(1-stage):roll);
    const rot=rotation(p0,y0,r0);
-   const orbit=subject?rotation(blend(p0,[0,.34,.44,.62,.315][subject]+pitch,turn),
-      blend(y0,[0,-.23,-.28,-.135,-.25][subject]+yaw,turn),blend(r0,.035,turn)):rot;
+   const orbit=subject?rotation(blend(p0,heroPitch[subject]+pitch,turn),
+      blend(y0,heroYaw[subject]+yaw,turn),blend(r0,.035+roll,turn)):rot;
    const front=[],rack=[];
    for(const g of groups){
       const own=subject&&g.id===subject;
       pose(g,railDock,parts*Math.PI*4,subject,flight,parts);
       g.camera=own?orbit:rot;
-      g.highlight=lastHover>0&&g.id===lastHover&&!held ? .086*accent:0;
+      const rim=own&&motion ? .09*Math.sin(Math.PI*stage):0;
+      g.highlight=lastHover>0&&g.id===lastHover&&!held ? .1*accent:rim;
       g.dim=own?1:1-.26*stage;
       g.selected=own?stage:0;
       (own?front:rack).push(g)
@@ -2895,10 +2996,10 @@ function makeScene(host,dialog,controls) {
       return {s,dx:-s*a,dy:s*b+cy}
    };
    const room=dialog.open ? .89:.948;
-   const whole=frame(bounds(groups,rot),width,height,height*bob*.006,6.52,room);
+   const dockFrame=box=>frame(box,width,height,height*bob*.006,6.52,room);
    const mixFrame=(f,t,m)=>({s:blend(f.s,t.s,m),dx:blend(f.dx,t.dx,m),dy:blend(f.dy,t.dy,m)});
    function assign(list,fr,mag){
-     const cam={s:fr.s*mag,dx:fr.dx*mag,dy:fr.dy*mag};
+     const cam={s:fr.s*mag,dx:fr.dx*mag+panX*width,dy:fr.dy*mag+panY*height};
      for(const g of list)g.projection=cam;
      views.push({list,...cam})
    }
@@ -2908,12 +3009,23 @@ function makeScene(host,dialog,controls) {
      // Interpolate the on-screen edges of both fitted views, not just the
      // zoom factor. The remaining gear stays selectable on the small dock.
      const shelf=dialog.open?0:Math.min(height*.242,width*.24);
-     const small=frame(bounds(rack,rot),width*.48,shelf,height*.481-shelf*.5,0,.97);
-     const large=frame(bounds(front,orbit),width,height-shelf,-shelf*.5,0,dialog.open ? .90:.929);
-     const detail=mixFrame(whole,large,stage),tray=mixFrame(whole,small,stage);
-     if(!dialog.open||stage<1)assign(rack,tray,1);else visibleGroups=front;
-     assign(front,detail,zoom);
-   }else assign(groups,whole,zoom);
+     const box=bounds(front,orbit);
+     const rest=!dialog.open||stage<1?bounds(rack,rot):null;
+     const whole=stage<1?dockFrame(combinedBounds(box,rest)):null;
+     // Limit auto-fit to the assembled device's neutral projected span.
+     // An edge-on keyboard should not expand to fill the screen.
+     box[0]=Math.max(box[0],[0,2.42,4.35,1.37,2.04][subject]);
+     box[1]=Math.max(box[1],[0,2.01,1.36,1.18,2.91][subject]);
+     const large=frame(box,width,height-shelf,-shelf*.5,0,dialog.open ? .90:.929);
+     if(rest){
+       const small=frame(rest,width*.48,shelf,height*.481-shelf*.5,0,.97);
+       assign(rack,whole?mixFrame(whole,small,stage):small,zoom)
+     }else visibleGroups=front;
+     assign(front,whole?mixFrame(whole,large,stage):large,zoom);
+   }else assign(groups,dockFrame(bounds(groups,rot)),zoom);
+   // The poster shows the initial pose. Keep its projected hit targets live
+   // without drawing over it while the user is just reading or scrolling.
+   if(controls.mobile.matches&&!dialog.open&&!still&&!open&&!held&&!hover&&!rendered){last=0;return}
    const before=performance.now(),primary=visibleGroups[0].projection;
    // Share the keyboard's camera transform with the transparent character.
    // Fold SHU away when the rack opens or the visitor looks behind it.
@@ -2928,37 +3040,55 @@ function makeScene(host,dialog,controls) {
    }
    const key=railDock+'|'+subject+'|'+flight+'|'+parts;
    pass.draw(visibleGroups,rot,primary.s,primary.dx,primary.dy,chargeTime+arc*1.3,Math.max(flash,wakeLevel*.67),railDock,key);
+   if(!rendered){host.classList.add('ready');rendered=true}
    if(!moving&&performance.now()-before>27&&++slowFrames>12)settled=true;
-   if(lit()||allowIdle()||lighting||autoplay||inTransit()||zoomGoal!==zoom||(!held&&(vx||vy))||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
+   if(lit()||allowIdle()||lighting||autoplay||spinRate||inTransit()||(!held&&(vx||vy))||flash||(!idle&&Math.abs(x)+Math.abs(y)>.002))schedule();
+   else last=0;
  }
  function approachTo(value,target,step){return Math.abs(target-value)<=step?target:value+Math.sign(target-value)*step}
- function inTransit(){return (!held&&path!==arcGoal())||dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
- function halt(){vx=vy=0;autoplay=false;still=true}
- function clearTouches(){touches.clear();held=false;canvas.classList.remove('dragging')}
+ function inTransit(){return turning||zoomGoal!==zoom||panX!==panTargetX||panY!==panTargetY||(!held&&path!==arcGoal())||dock!==dockGoal||focus!==subject||flight!==(focus?1:0)||parts!==goal}
+ function halt(){
+   if(turning)view=-1;
+   vx=vy=spinRate=0;turning=null;autoplay=false;still=true
+ }
+ function clearTouches(){touches.clear();pinch=null;held=false;canvas.classList.remove('dragging')}
  function reset(){
    lockAt=rail||null;
-   clearTouches();pitch=yaw=vx=vy=savedPitch=savedYaw=0;autoplay=false;
-   goal=focus=dockGoal=0;zoomGoal=1;still=false;phase=0;highlight(0);sync();wake()
+   clearTouches();halt();
+   assembly=null;goal=focus=dockGoal=0;zoomGoal=1;panTargetX=panTargetY=0;
+   view=returnView=0;
+   if(rendered)cameraTo(0);
+   still=false;phase=0;highlight(0);sync();wake()
  }
- function seek(value){
+ function seek(value,animate=false){
    if(!focus||!Number.isFinite(value))return;
-   halt();goal=clamp(value,0,1);
+   // Buttons play a timed sequence. Scrubbing takes over from the current
+   // pose without interrupting a camera move or finishing the old sequence.
+   autoplay=false;vx=vy=spinRate=0;
+   goal=clamp(value,0,1);
+   const from=focus===subject?parts:0;
+   assembly=animate&&!reduced.matches&&from!==goal
+     ?{from,value:from,t:0,duration:.24+.48*Math.abs(goal-from)}:null;
    sync();wake()
  }
  function toggle(){
-   if(focus)return seek(goal>.001?0:1);
+   if(focus)return seek(goal>.001?0:1,true);
    lockAt=rail;halt();dockGoal=dockGoal===0 ? .4:0;sync();wake()
  }
  function inspect(id){
    if(!Number.isInteger(id)||id<0||id>4||id===focus)return;
    clearTouches();halt();highlight(0);lockAt=rail;
-   if(!subject&&id){savedPitch=pitch%tau;savedYaw=yaw%tau;
-     if(savedPitch>Math.PI)savedPitch-=tau;if(savedPitch< -Math.PI)savedPitch+=tau;
-     if(savedYaw>Math.PI)savedYaw-=tau;if(savedYaw< -Math.PI)savedYaw+=tau;
-     subject=id;pitch=yaw=0
+   const returning=id&&id===subject;
+   if(!subject&&id){
+     savedPitch=wrap(pitch);savedYaw=wrap(yaw);savedRoll=wrap(roll);returnView=view;
+     subject=id;pitch=yaw=roll=0
+   }else if(flight===1){
+     pitch=wrap(pitch);yaw=wrap(yaw);roll=wrap(roll)
    }
-   focus=id;goal=0;zoomGoal=1;dockGoal=0;
-   if(!id){still=false}
+   assembly=null;view=id?0:returnView;
+   focus=id;goal=0;zoomGoal=1;panTargetX=panTargetY=0;dockGoal=0;
+   if(returning)cameraTo(0);
+   if(!id)still=view!==0;
    sync();wake()
  }
  function highlight(id){
@@ -2995,33 +3125,45 @@ function makeScene(host,dialog,controls) {
    else if(focus)inspect(0);
    else if(id===0)toggle()
  }
- function setZoom(v){if(!dialog.open)return;zoomGoal=clamp(v,.58,2.6);sync();wake()}
- function select(id){
+ // Normalized offsets keep the same point beneath the fingers when zooming.
+ function setZoom(v,from={x:0,y:0},to=from){
+   if(!dialog.open)return;
+   const z=clamp(v,.58,2.6),limit=Math.max(0,(z-1)/2);
+   panTargetX=clamp(to.x+(panTargetX-from.x)*z/zoomGoal,-limit,limit);
+   panTargetY=clamp(to.y+(panTargetY-from.y)*z/zoomGoal,-limit,limit);
+   zoomGoal=z;controls.onZoom(z);wake()
+ }
+ function select(id,model){
    if(current===id){reset();return}
-   groups=presets[id].build();
-   for(const g of groups)g.points=cloud(g.data);
+   groups=model||presets[id].build();
+   for(const g of groups)g.points??=cloud(g.data);
    pass.setModel(groups);
+   if(!fast)for(const g of groups)g.packed=null;
    current=id;host.dataset.active=id;
    zoom=1;flight=parts=dock=0;
    x=y=0;reset()
  }
  function expand(full){
-   clearTouches();autoplay=false;vx=vy=0;
-   if(!full)zoomGoal=zoom=1;
+   clearTouches();autoplay=false;vx=vy=spinRate=0;
+   if(!full){zoomGoal=zoom=1;panX=panY=panTargetX=panTargetY=0}
    highlight(0);
    (full?theater:host).append(canvas);
    // Reparenting a canvas can drop a queued animation frame or deliver an
    // intersection for its old parent. Measure and paint the new viewport now.
    cancelAnimationFrame(raf);raf=last=0;
-   resize=true;visible=inFrame();sync();dirty=true;
+   resize=true;sync();dirty=true;
    renderFrame(performance.now());
    if(resize)wake();
  }
- function spin(){haltMotion();autoplay=!autoplay;still=true;sync();wake()}
- function haltMotion(){vx=vy=0}
+ function spin(){vx=vy=0;view=-1;turning=null;autoplay=!autoplay;still=true;sync();wake()}
  function aim(h,v){if(!allowIdle())return;mouseX=clamp(h,-1,1);mouseY=clamp(v,-1,1);schedule()}
- function gap(){
-   const [a,b]=touches.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+ function point(x,y){
+   const r=canvas.getBoundingClientRect();
+   return {x:(x-r.left)/r.width-.5,y:(y-r.top)/r.height-.5}
+ }
+ function fingers(){
+   const [a,b]=touches.values();
+   return {...point((a.x+b.x)/2,(a.y+b.y)/2),gap:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
  }
  canvas.addEventListener('pointerdown',e=>{
    if(e.button!==0)return;
@@ -3029,13 +3171,17 @@ function makeScene(host,dialog,controls) {
      for(const p of touches.values())p.drag=true;
      vx=vy=0;return
    }
-   const hit=hitAt(e.clientX,e.clientY,e.pointerType==='touch');
-   halt();highlight(0);sync();held=true;
+   // Native vertical pans often start on the model. Defer picking and
+   // changing the pose until a tap or horizontal drag is confirmed.
+   const pending=e.pointerType==='touch'&&!dialog.open;
+   const hit=pending?null:hitAt(e.clientX,e.clientY,e.pointerType==='touch');
+   if(!pending){halt();highlight(0);sync();held=true}
    canvas.setPointerCapture(e.pointerId);
-   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,start:e.timeStamp,drag:false,hit});
+   touches.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,time:e.timeStamp,start:e.timeStamp,drag:false,hit,pending});
+   if(pending)return;
    if(touches.size>=2){
      for(const p of touches.values())p.drag=true;
-     vx=vy=0;pinchDistance=gap();pinchZoom=zoomGoal;
+     vx=vy=0;pinch=fingers();
    }
    wake();
  });
@@ -3047,20 +3193,38 @@ function makeScene(host,dialog,controls) {
       return
    }
    const a=e.clientX,b=e.clientY;
-   if(!p.drag&&Math.hypot(a-p.x0,b-p.y0)<(e.pointerType==='touch'?8:5))return;
-   lockAt=rail;p.drag=true;canvas.classList.add('dragging');
+   const slop=e.pointerType==='touch'?8:5,travel=Math.hypot(a-p.x0,b-p.y0);
+   if(!p.drag&&travel<slop)return;
+   if(p.pending){
+     if(p.drag||Math.abs(b-p.y0)>=Math.abs(a-p.x0)){touches.delete(e.pointerId);return}
+     p.pending=false;held=true;halt();highlight(0)
+   }
+   if(!p.drag){
+     p.x+=(a-p.x0)*slop/travel;p.y+=(b-p.y0)*slop/travel;
+     p.drag=true;canvas.classList.add('dragging')
+   }
+   lockAt=rail;
    const dx=a-p.x,dy=b-p.y,dt=Math.max(.01,(e.timeStamp-p.time)/1000);
    p.x=a;p.y=b;p.time=e.timeStamp;
-   if(touches.size>1){setZoom(pinchZoom*gap()/pinchDistance);return}
-   const factor=4.4/Math.max(300,Math.min(canvas.clientWidth,canvas.clientHeight));
+   if(touches.size>1){
+     const next=fingers();
+     setZoom(zoomGoal*next.gap/pinch.gap,pinch,next);
+     pinch=next;return
+   }
+   if(dialog.open&&e.shiftKey&&zoomGoal>1){
+     setZoom(zoomGoal,point(a-dx,b-dy),point(a,b));return
+   }
+   if(view!==-1){view=-1;sync()}
+   const factor=3.8/(Math.max(300,Math.min(canvas.clientWidth,canvas.clientHeight))*Math.sqrt(Math.max(1,zoomGoal)));
    yaw=(yaw+dx*factor)%tau;pitch=(pitch+dy*factor)%tau;
-   vx=clamp(.48*vx+.52*dx*factor/dt,-4.1,4.1);
-   vy=clamp(.48*vy+.52*dy*factor/dt,-3.4,3.4);
+   const weight=1-Math.exp(-dt*28);
+   vx=clamp(blend(vx,dx*factor/dt,weight),-3.6,3.6);
+   vy=clamp(blend(vy,dy*factor/dt,weight),-2.9,2.9);
    wake();
  });
  function drop(e){
    const p=touches.get(e.pointerId);if(!p)return;
-   touches.delete(e.pointerId);held=touches.size>0;
+   touches.delete(e.pointerId);pinch=null;held=touches.size>0;
    if(held){
      vx=vy=0;
      for(const finger of touches.values()){finger.time=e.timeStamp;finger.drag=true}
@@ -3068,8 +3232,8 @@ function makeScene(host,dialog,controls) {
    }
    canvas.classList.remove('dragging');
    if(e.type==='pointerup'&&!p.drag&&e.timeStamp-p.start<500&&Math.hypot(e.clientX-p.x0,e.clientY-p.y0)<9){
-     recent=performance.now();choose(p.hit);
-   }else{
+     recent=performance.now();choose(p.hit??hitAt(e.clientX,e.clientY,true));
+   }else if(!p.pending){
      if(e.timeStamp-p.time>80||e.type!=='pointerup')vx=vy=0;
      wake();
    }
@@ -3086,8 +3250,8 @@ function makeScene(host,dialog,controls) {
    if(!dialog.open&&host.getBoundingClientRect?.().top< -host.clientHeight*.35)return;
    if(held||e.ctrlKey||e.metaKey||e.altKey||!e.deltaY||Math.abs(e.deltaX||0)>Math.abs(e.deltaY))return;
    const delta=e.deltaY*(e.deltaMode===1?32:e.deltaMode===2?580:1);
-   if(dialog.open&&e.shiftKey){
-      e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(delta,-160,160)*.0016));return
+   if(dialog.open&&(e.shiftKey||!focus)){
+      e.preventDefault();setZoom(zoomGoal*Math.exp(-clamp(delta,-160,160)*.0016),point(e.clientX,e.clientY));return
    }
    // Free page scroll until a device is explicitly selected.
    if(!focus||delta>0&&goal===1||delta<0&&goal===0)return;
@@ -3101,13 +3265,14 @@ function makeScene(host,dialog,controls) {
    if(e.ctrlKey||e.altKey||e.metaKey)return;
    if(e.target?.tagName==='INPUT')return;
    switch(e.key){
+    case 'v':case 'V':if(!dialog.open)return;look((view+1)%4);break;
     case '1':case '2':case '3':case '4':inspect(Number(e.key));break;
     case 'Escape':if(!focus)return;inspect(0);break;
     case '[':seek(goal-.1);break;
     case ']':seek(goal+.1);break;
     case 'Enter':case ' ':if(e.target!==canvas)return;if(!e.repeat){if(focus)inspect(0);else toggle()}break;
-    case 'ArrowLeft':halt();yaw-=.18;break;case 'ArrowRight':halt();yaw+=.18;break;
-    case 'ArrowUp':halt();pitch-=.18;break;case 'ArrowDown':halt();pitch+=.18;break;
+    case 'ArrowLeft':nudge(0,-.18);break;case 'ArrowRight':nudge(0,.18);break;
+    case 'ArrowUp':nudge(-.18,0);break;case 'ArrowDown':nudge(.18,0);break;
     case '+':case '=':if(!dialog.open)return;setZoom(zoomGoal*1.12);break;
     case '-':if(!dialog.open)return;setZoom(zoomGoal/1.12);break;
     case '0':reset();break;default:return;
@@ -3115,7 +3280,7 @@ function makeScene(host,dialog,controls) {
    e.preventDefault();sync();wake();
  }
  host.addEventListener('keydown',keys);dialog.addEventListener('keydown',keys);
- const onResize=()=>{resize=true;visible=inFrame();wake()};
+ const onResize=()=>{resize=true;wake()};
  new ResizeObserver(onResize).observe(canvas);
  const visibility=()=>{
    if(!active()){
@@ -3125,20 +3290,20 @@ function makeScene(host,dialog,controls) {
    wake();
  };
  if('IntersectionObserver' in window)new IntersectionObserver(entries=>{
-   visible=host.getBoundingClientRect ? inFrame() : entries[entries.length-1].isIntersecting;
-   visibility()
+   const next=entries[entries.length-1].isIntersecting;
+   if(visible!==next){visible=next;visibility()}
  },{rootMargin:'30px'}).observe(host);
- window.addEventListener?.('resize',onResize,{passive:true});
- window.addEventListener?.('pageshow',onResize);
- window.addEventListener?.('scroll',()=>{
+ else window.addEventListener('scroll',()=>{
    const now=inFrame();
    if(now!==visible){visible=now;visibility()}
  },{passive:true});
+ controls.mobile.addEventListener('change',onResize);
+ window.addEventListener?.('pageshow',onResize);
  document.addEventListener('visibilitychange',visibility);
  reduced.addEventListener?.('change',()=>{if(reduced.matches)halt();sync();wake()});
  canvas.addEventListener('webglcontextlost',()=>{lost=true;visibility()});
  canvas.addEventListener('webglcontextrestored',()=>{lost=false;onResize()});
- return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
+ return {select,reset,toggle,spin,expand,aim,seek,inspect,travel,look,center:()=>setZoom(1),pickAt:(x,y)=>choose(hitAt(x,y,true)),adjust:k=>setZoom(zoomGoal*k),sync,pause(value){paused=value;visibility()}};
 }
 
 // The studio triptych has no independent clock. One page position always
@@ -3183,7 +3348,7 @@ function makeSwitches(canvas){
  }
 }
 
-return {makeScene,makeSwitches};
+return {makeScene,makeSwitches,prepareDock};
 })();
-return {makeScene,makeSwitches};
+return {makeScene,makeSwitches,prepareDock};
 })();

@@ -7,6 +7,8 @@ if(requestedLocale==='en'||requestedLocale==='tr'){
 const $=(s,root=document)=>root.querySelector(s), $$=(s,root=document)=>Array.from(root.querySelectorAll(s));
 const header=$('header'), hero=$('.hero'), product=$('.product'), viewer=$('#viewer'), detail=$('#detail'), brief=$('#brief');
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
+// Let touch devices scroll the document without driving either WebGL scene.
+const mobile=matchMedia('(pointer:coarse), (max-width:900px), (max-width:1050px) and (orientation:portrait)');
 const english=document.documentElement.lang==='en';
 const cinema=$('#cinema'), shu=$('.shu');
 let scene;
@@ -56,11 +58,22 @@ document.addEventListener('focusin',e=>{
 });
 
 const sections=$$('main>section');
+const sectionLinks=$$('nav a');
+let activeSection;
 function scrollState(){
+  const height=innerHeight;
+  const atEnd=scrollY+height>=document.documentElement.scrollHeight-4;
+  let section=atEnd?sections.at(-1):sections[0];
+  if(!atEnd){
+    for(const item of sections){
+      if(item.getBoundingClientRect().top>=height*.34)break;
+      section=item
+    }
+  }
   header.classList.toggle('stuck',scrollY>34);
-  let section=sections.filter(s=>s.getBoundingClientRect().top<innerHeight*.34).at(-1)||sections[0];
-  if(scrollY+innerHeight>=document.documentElement.scrollHeight-4)section=sections.at(-1);
-  for(const a of $$('nav a')){
+  if(activeSection===section)return;
+  activeSection=section;
+  for(const a of sectionLinks){
    if(a.hash==='#'+section.id)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
   }
 }
@@ -82,7 +95,7 @@ function parallax(){
   tick=(Math.abs(targetX-x)+Math.abs(targetY-y)>.003)?requestAnimationFrame(parallax):0;
 }
 function track(a,b){
- if(motion.matches)return;
+ if(motion.matches||mobile.matches)return;
  targetX=a;targetY=b;if(!tick)tick=requestAnimationFrame(parallax);
 }
 hero.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')track(e.clientX/hero.clientWidth*2-1,(e.clientY-hero.getBoundingClientRect().top)/hero.clientHeight*2-1)});
@@ -96,17 +109,41 @@ function previewName(n){
  tag.textContent=n?gearName(n):tr('Bir ekipman seç','Select a device');
  tag.classList.toggle('previewing',n>0)
 }
-function updateStage({open,autoplay,zoom,progress=0,focus=0}){
+function showZoom(zoom){
+ viewer.classList.toggle('zoomed',zoom>1);
+ const button=$('#zoom-home'),value=Math.round(zoom*100)+'%';
+ if(button.textContent!==value){
+   button.textContent=value;
+   button.setAttribute('aria-label',value+' · '+button.title)
+ }
+ $('#in').disabled=zoom>=2.6;
+ $('#out').disabled=zoom<=.58;
+}
+const sliders=[$('#travel'),$('#view-travel')];
+let lastStage;
+function showProgress(focus,value){
+ const amount=Math.round(value*100);
+ for(const el of sliders){
+   const label=gearName(focus)+' · '+amount+'%';
+   if(el.getAttribute('aria-valuetext')===label)continue;
+   el.value=amount;
+   $('#'+el.id+'-value').textContent=amount+'%';
+   el.style.setProperty('--pct',amount+'%');
+   el.setAttribute('aria-valuetext',label);
+   el.disabled=!focus
+ }
+}
+function updateStage({open,autoplay,view,zoom,progress=0,display,focus=0}){
  const name=gearName(focus);
  const action=focus?(progress>0?tr('Birleştir','Assemble'):tr('Parçaları ayır','Disassemble')):open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
  const back=tr('İstasyona dön','Back to dock');
  const label=focus?back:action;
- for(const el of [$('#travel'),$('#view-travel')]){
-   el.min=0;el.value=Math.round(progress*100);
-   el.style.setProperty('--pct',el.value+'%');
-   el.setAttribute('aria-valuetext',name+' · '+el.value+'%');
-   el.disabled=!focus
- }
+ showProgress(focus,display);
+ showZoom(zoom);
+ const stage=[open,autoplay,view,focus,progress>0].join('/');
+ if(stage===lastStage)return;
+ lastStage=stage;
+ for(const b of $$('[data-view]'))b.setAttribute('aria-pressed',String(Number(b.dataset.view)===view));
  for(const b of document.querySelectorAll('[data-subject]'))b.setAttribute('aria-pressed',String(Number(b.dataset.subject)===focus));
  viewer.classList.toggle('solo',!!focus);hero.classList.toggle('solo',!!focus);
  for(const s of document.querySelectorAll('.charge')){
@@ -120,8 +157,6 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
  previewName(0);
  $('#artifact').setAttribute('aria-label',name+' · '+label);
  $('#spin').setAttribute('aria-pressed',String(autoplay));
- $('#in').disabled=zoom>=2.6;
- $('#out').disabled=zoom<=.58;
  for(const [b,text,pressed] of [[$('#explode'),action,focus?progress>0:open],[$('#separate'),label,open]]){
     b.setAttribute('aria-pressed',String(pressed));
     b.setAttribute('aria-label',text);
@@ -133,7 +168,7 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
 let loadingDock,sceneLibrary;
 function loadSceneLibrary(){
  return window.ErashuScene?Promise.resolve(window.ErashuScene):
-  sceneLibrary||=(import('./viewer.js?v=studio22').then(()=>window.ErashuScene))
+  sceneLibrary||=(import('./viewer.js?v=orbit2').then(()=>window.ErashuScene))
 }
 function startDock(){
  if(!loadingDock)loadingDock=loadDock();
@@ -143,7 +178,8 @@ async function loadDock(){
  product.setAttribute('aria-busy','true');
  try{
   await loadSceneLibrary();
-  mountDock();
+  const model=mobile.matches?await window.ErashuScene.prepareDock():null;
+  mountDock(model);
   if(detail.open||brief.open||cinema.open)scene?.pause(true)
  }catch(e){
   console.warn('Equipment viewer',e);
@@ -155,19 +191,19 @@ async function loadDock(){
  }
 }
 
-function mountDock(){
+function mountDock(model){
 try{
- scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName,onHost:positionHost});
- scene.select('dock');
- for(const el of [$('#travel'),$('#view-travel')])el.oninput=()=>scene.seek(Number(el.value)/100);
+ scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onZoom:showZoom,onProgress:showProgress,onHover:previewName,onHost:positionHost,mobile});
+ scene.select('dock',model);
+ for(const b of $$('[data-view]'))b.onclick=()=>scene.look(Number(b.dataset.view));
+ $('#zoom-home').onclick=()=>scene.center();
+ for(const el of sliders)el.oninput=()=>scene.seek(Number(el.value)/100);
  for(const b of document.querySelectorAll('[data-subject]'))b.onclick=()=>scene.inspect(Number(b.dataset.subject));
- $('#separate').onclick=()=>{if(hero.classList.contains('solo'))scene.inspect(0);else scene.toggle()};
  $('#explode').onclick=()=>scene.toggle();
  for(const b of [$('#home-reset'),$('#reset')])b.onclick=()=>scene.reset();
  $('#spin').onclick=()=>scene.spin();
  $('#in').onclick=()=>scene.adjust(1.2);
  $('#out').onclick=()=>scene.adjust(1/1.2);
- requestAnimationFrame(()=>product.classList.add('ready'));
 }catch(error){
  console.warn('3D',error);
  scene=null;
@@ -182,9 +218,24 @@ for(const btn of $$('[data-close]'))btn.onclick=()=>btn.closest('dialog').close(
 for(const d of [brief,detail,cinema]){
  d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}};
 }
+// A tap on the poster can arrive while the worker is building the model.
+// Wait for the first projection, and ignore a tap if the page has moved on.
+product.addEventListener('click',async e=>{
+ if(scene||e.target.id!=='artifact'||!e.detail)return;
+ const y=scrollY;
+ await startDock();
+ requestAnimationFrame(()=>{
+   if(!document.querySelector('dialog[open]')&&Math.abs(scrollY-y)<8)scene?.pickAt(e.clientX,e.clientY)
+ })
+});
+$('#separate').onclick=async()=>{
+ if(!scene)await startDock();
+ if(!scene||document.querySelector('dialog[open]'))return;
+ if(hero.classList.contains('solo'))scene.inspect(0);else scene.toggle()
+};
 $('.inspect').onclick=async()=>{
  if(!scene)await startDock();
- if(!scene||detail.open||brief.open||viewer.open)return;viewer.showModal();syncClips();scene.expand(true);};
+ if(!scene||detail.open||brief.open||viewer.open||cinema.open)return;viewer.showModal();syncClips();scene.expand(true);};
 viewer.addEventListener('close',()=>{scene?.expand(false);queueLayout()});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&!viewer.open&&!detail.open&&!brief.open&&!cinema.open&&hero.classList.contains('solo'))scene?.inspect(0)
@@ -197,12 +248,12 @@ for(const btn of $$('[data-filter]'))btn.onclick=()=>{
   if(!article.hidden&&!motion.matches)article.animate([{opacity:.2,translate:'0 10px'},{opacity:1,translate:'0 0'}],{duration:350});
  }
  $('.gallery').classList.toggle('single',['web','mobile'].includes(btn.dataset.filter));
- previewVisibility();scrollState();queueLayout();
+ previewVisibility();queueLayout();
 };
 
 // Film cards have their own short, silent encodes. The main movies live in
 // inert templates until a visitor explicitly opens one.
-const clips=$$('.teaser-video'), visible=new Set(), loaded=new Set(), requests=new Map();
+const clips=$$('.teaser-video'), visible=new Map(), loaded=new Set(), requests=new Map();
 const previews=$('#preview-toggle');
 const saving=()=>!!window.navigator?.connection?.saveData;
 let allow=!motion.matches&&!saving();
@@ -235,8 +286,17 @@ function playClip(v){
 }
 function syncClips(){
  const active=allow&&!document.hidden&&!detail.open&&!brief.open&&!viewer.open&&!cinema.open;
+ // Only one decoder is needed for stacked mobile previews. Keep the
+ // current clip on equal visibility to avoid switching back and forth.
+ let lead;
+ if(active&&mobile.matches){
+   for(const [v,ratio] of visible){
+     if(v.closest('.project').hidden)continue;
+     if(!lead||ratio>visible.get(lead)||(ratio===visible.get(lead)&&!v.paused))lead=v
+   }
+ }
  for(const v of clips){
-   const show=active&&visible.has(v)&&!v.closest('.project').hidden;
+   const show=active&&visible.has(v)&&(!lead||v===lead)&&!v.closest('.project').hidden;
    if(show)playClip(v);
    else{
      if(!v.paused||requests.has(v))v.pause();
@@ -246,15 +306,15 @@ function syncClips(){
 }
 const watch='IntersectionObserver' in window?new IntersectionObserver(entries=>{
  for(const {target:v,isIntersecting,intersectionRatio} of entries){
-   if(isIntersecting&&intersectionRatio>=.19)visible.add(v);else visible.delete(v)
+   if(isIntersecting&&intersectionRatio>=.19)visible.set(v,intersectionRatio);else visible.delete(v)
  }
  syncClips()
-},{threshold:[0,.19,.5,1]}):null;
+},{threshold:[0,.19,.5,.85,1]}):null;
 function visibleByRect(){
  if(watch)return;
  for(const v of clips){
     const box=v.getBoundingClientRect();
-    if(box.height&&box.bottom>0&&box.top<innerHeight)visible.add(v);
+    if(box.height&&box.bottom>0&&box.top<innerHeight)visible.set(v,1);
     else visible.delete(v)
  }
  syncClips()
@@ -452,9 +512,9 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio17').then(m=>m.mountPond),
+   jam:()=>import('./pond.js?v=orbit2').then(m=>m.mountPond),
    aether:()=>import('./leap.js?v=studio17').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio17').then(m=>m.mountHosts)
+   parazit:()=>import('./hosts.js?v=orbit2').then(m=>m.mountHosts)
  };
  const attempt=failedModules.get(id)||0;
  const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];
@@ -524,6 +584,17 @@ function filmTools(id,v){
  $('.try-feature',detail).onclick=()=>swapMode(true,true);
 }
 function neighbor(step){return films[(films.indexOf(showing)+step+films.length)%films.length]}
+// A fragment such as #projeler can otherwise pull the page back to the
+// section heading when leaving a film. Keep the card in place for this
+// traversal only, including when the visitor uses the browser Back button.
+let movieOrigin;
+addEventListener('popstate',({state})=>{
+ const returning=movieOrigin===location.hash;
+ movieOrigin=state?.movie?state.previous:undefined;
+ if(!returning||history.scrollRestoration!=='auto')return;
+ history.scrollRestoration='manual';
+ addEventListener('hashchange',()=>{history.scrollRestoration='auto'},{once:true})
+});
 function openWork(id,fromUrl=false,direct=false){
  const tpl=$('#template-'+id);if(!tpl)return;
  releaseGame();
@@ -551,7 +622,11 @@ function openWork(id,fromUrl=false,direct=false){
    const state=history.state||{},url='#work-'+id+(direct?'-3d':'');
    try{
      if(state.movie||location.hash.startsWith('#work-'))history.replaceState(state,'',url);
-     else history.pushState({movie:true,previous:location.hash},'',url)
+     else{
+       const previous=location.hash;
+       history.pushState({movie:true,previous},'',url);
+       movieOrigin=previous
+     }
    }catch{}
  }
 }
@@ -780,9 +855,11 @@ function tryDeferredDock(){
 const set=(node,k,v)=>node.style.setProperty(k,String(v));
 function paintLayout(){
  layout=0;
- scrollState();visibleByRect();tryDeferredDock();
+ visibleByRect();tryDeferredDock();
+ if(mobile.matches){scrollState();return}
  const top=reel.getBoundingClientRect(),stage=hero.getBoundingClientRect();
  const album=gallery.getBoundingClientRect(),bank=studioPic.getBoundingClientRect();
+ scrollState();
  const still=motion.matches, height=innerHeight;
  const span=Math.max(1,top.height-stage.height+stage.height*.43);
  const t=still?0:clip01(-top.top/span);
@@ -796,7 +873,7 @@ function paintLayout(){
  const eased=1-opening;
  if(Number.isFinite(eased))set(gallery,'--unfold',(eased*eased).toFixed(4));
  const enters=bank.top<=height+160&&bank.bottom>=-160;
- if(!still&&enters&&!failed&&(!dockDeferred||dockCanStart)&&!detail.open&&!brief.open&&!viewer.open){
+ if(!still&&enters&&!failed&&(!dockDeferred||dockCanStart)&&!detail.open&&!brief.open&&!viewer.open&&!cinema.open){
    if(!window.ErashuScene){
      if(!switchesLoading){
        switchesLoading=true;
@@ -817,10 +894,19 @@ function paintLayout(){
 }
 function queueLayout(){if(!layout)layout=requestAnimationFrame(paintLayout)}
 function resizePage(){
- const fit=scene!==null&&!motion.matches&&hero.clientHeight<=innerHeight+5;
+ const fit=!mobile.matches&&scene!==null&&!motion.matches&&hero.clientHeight<=innerHeight+5;
  reel.classList.toggle('has-pass',fit);
  before=-1;queueLayout()
 }
+mobile.addEventListener('change',()=>{
+ if(mobile.matches){
+   scene?.travel(0);
+   for(const key of ['--pass','--peak','--bgx','--bgy'])hero.style.removeProperty(key);
+   gallery.style.removeProperty('--unfold');
+   studioPic.classList.remove('has-keys')
+ }
+ syncClips();resizePage()
+});
 motion.addEventListener?.('change',()=>{
  allow=!motion.matches&&!saving();previewLabel();syncClips();
  if(motion.matches)studioPic.classList.remove('has-keys');

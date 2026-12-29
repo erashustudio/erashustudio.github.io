@@ -15,6 +15,7 @@ h1 span,.cta h2 span{color:var(--red)}
 .links a{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:.92rem;font-weight:670;text-decoration:none}
 .jump{background:var(--white);color:#161010;padding:8px 18px;border-radius:99px}
 .jump:hover{background:#ff6150}
+@media(scripting:enabled){.links .jump[hidden]{display:inline-flex!important;visibility:hidden}}
 .release:hover{color:#96c8ff}
 .teaser{display:flex;position:relative;isolation:isolate;aspect-ratio:16/9;background:#041235;border-radius:20px;overflow:hidden;align-items:flex-end;gap:.7rem;padding:clamp(14px,1.5vw,24px);color:white;text-decoration:none;box-shadow:0 16px 48px #0006}
 .teaser:hover{text-decoration:none}
