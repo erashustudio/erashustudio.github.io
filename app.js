@@ -109,17 +109,41 @@ function previewName(n){
  tag.textContent=n?gearName(n):tr('Bir ekipman seç','Select a device');
  tag.classList.toggle('previewing',n>0)
 }
-function updateStage({open,autoplay,zoom,progress=0,focus=0}){
+function showZoom(zoom){
+ viewer.classList.toggle('zoomed',zoom>1);
+ const button=$('#zoom-home'),value=Math.round(zoom*100)+'%';
+ if(button.textContent!==value){
+   button.textContent=value;
+   button.setAttribute('aria-label',value+' · '+button.title)
+ }
+ $('#in').disabled=zoom>=2.6;
+ $('#out').disabled=zoom<=.58;
+}
+const sliders=[$('#travel'),$('#view-travel')];
+let lastStage;
+function showProgress(focus,value){
+ const amount=Math.round(value*100);
+ for(const el of sliders){
+   const label=gearName(focus)+' · '+amount+'%';
+   if(el.getAttribute('aria-valuetext')===label)continue;
+   el.value=amount;
+   $('#'+el.id+'-value').textContent=amount+'%';
+   el.style.setProperty('--pct',amount+'%');
+   el.setAttribute('aria-valuetext',label);
+   el.disabled=!focus
+ }
+}
+function updateStage({open,autoplay,view,zoom,progress=0,display,focus=0}){
  const name=gearName(focus);
  const action=focus?(progress>0?tr('Birleştir','Assemble'):tr('Parçaları ayır','Disassemble')):open?tr('Şarja tak','Dock devices'):tr('Ekipmanları ayır','Release devices');
  const back=tr('İstasyona dön','Back to dock');
  const label=focus?back:action;
- for(const el of [$('#travel'),$('#view-travel')]){
-   el.min=0;el.value=Math.round(progress*100);
-   el.style.setProperty('--pct',el.value+'%');
-   el.setAttribute('aria-valuetext',name+' · '+el.value+'%');
-   el.disabled=!focus
- }
+ showProgress(focus,display);
+ showZoom(zoom);
+ const stage=[open,autoplay,view,focus,progress>0].join('/');
+ if(stage===lastStage)return;
+ lastStage=stage;
+ for(const b of $$('[data-view]'))b.setAttribute('aria-pressed',String(Number(b.dataset.view)===view));
  for(const b of document.querySelectorAll('[data-subject]'))b.setAttribute('aria-pressed',String(Number(b.dataset.subject)===focus));
  viewer.classList.toggle('solo',!!focus);hero.classList.toggle('solo',!!focus);
  for(const s of document.querySelectorAll('.charge')){
@@ -133,8 +157,6 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
  previewName(0);
  $('#artifact').setAttribute('aria-label',name+' · '+label);
  $('#spin').setAttribute('aria-pressed',String(autoplay));
- $('#in').disabled=zoom>=2.6;
- $('#out').disabled=zoom<=.58;
  for(const [b,text,pressed] of [[$('#explode'),action,focus?progress>0:open],[$('#separate'),label,open]]){
     b.setAttribute('aria-pressed',String(pressed));
     b.setAttribute('aria-label',text);
@@ -146,7 +168,7 @@ function updateStage({open,autoplay,zoom,progress=0,focus=0}){
 let loadingDock,sceneLibrary;
 function loadSceneLibrary(){
  return window.ErashuScene?Promise.resolve(window.ErashuScene):
-  sceneLibrary||=(import('./viewer.js?v=mobile1').then(()=>window.ErashuScene))
+  sceneLibrary||=(import('./viewer.js?v=orbit2').then(()=>window.ErashuScene))
 }
 function startDock(){
  if(!loadingDock)loadingDock=loadDock();
@@ -171,9 +193,11 @@ async function loadDock(){
 
 function mountDock(model){
 try{
- scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onHover:previewName,onHost:positionHost,mobile});
+ scene=window.ErashuScene.makeScene(product,viewer,{onChange:updateStage,onZoom:showZoom,onProgress:showProgress,onHover:previewName,onHost:positionHost,mobile});
  scene.select('dock',model);
- for(const el of [$('#travel'),$('#view-travel')])el.oninput=()=>scene.seek(Number(el.value)/100);
+ for(const b of $$('[data-view]'))b.onclick=()=>scene.look(Number(b.dataset.view));
+ $('#zoom-home').onclick=()=>scene.center();
+ for(const el of sliders)el.oninput=()=>scene.seek(Number(el.value)/100);
  for(const b of document.querySelectorAll('[data-subject]'))b.onclick=()=>scene.inspect(Number(b.dataset.subject));
  $('#explode').onclick=()=>scene.toggle();
  for(const b of [$('#home-reset'),$('#reset')])b.onclick=()=>scene.reset();
@@ -488,9 +512,9 @@ function buildGame(panel,id){
  reset.onclick=()=>{ui.reset?.();view?.reset()};
  wait.textContent=tr('Sahne yükleniyor…','Loading scene…');
  const load={
-   jam:()=>import('./pond.js?v=studio17').then(m=>m.mountPond),
+   jam:()=>import('./pond.js?v=orbit2').then(m=>m.mountPond),
    aether:()=>import('./leap.js?v=studio17').then(m=>m.mountLeap),
-   parazit:()=>import('./hosts.js?v=studio17').then(m=>m.mountHosts)
+   parazit:()=>import('./hosts.js?v=orbit2').then(m=>m.mountHosts)
  };
  const attempt=failedModules.get(id)||0;
  const [file,entry]=({jam:['pond','mountPond'],aether:['leap','mountLeap'],parazit:['hosts','mountHosts']})[id];

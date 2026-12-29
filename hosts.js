@@ -472,7 +472,7 @@ const gladeSky=`#version 300 es
 precision highp float;
 in vec2 uv;out vec4 pixel;
 uniform sampler2D wood;
-uniform float clock,aspect,angle,tilt,fade,host;
+uniform float clock,aspect,angle,tilt,fade,tint;
 void main(){
  vec2 x=(uv-.5)*vec2(aspect,1.);
  vec2 tc=vec2(x.x,-x.y)/vec2(1.7778,1.)*min(.969,1.71/aspect)+.5;
@@ -483,8 +483,7 @@ void main(){
  c=mix(c,tree*vec3(.864,.912,.958),fade);
  float shaft=.5+.36*sin(21.*ray+clock*.19)+.14*sin(57.*ray-clock*.16);
  c+=vec3(.146,.092,.05)*shaft*exp(-4.*ray*ray)*smoothstep(-.56,.5,x.y);
- if(host==1.) c=mix(c,c.bgr,.22);
- if(host==2.) c=mix(c,c.bgr,.33);
+ c=mix(c,c.bgr,tint);
  c*=1.-.53*smoothstep(.36,.75,length(uv-.5));
  pixel=vec4(c,1.);
 }`;
@@ -617,7 +616,8 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
    &&saved.visited.includes(saved.index)&&[...saved.visited].every(validHost);
  let index=restore?saved.index:0,source=index,visits=restore?[...new Set(saved.visited)]:[0],phase=1;
  const facing=i=>i===2?.83:.53;
- let angle=facing(index),tilt=.17,yaw=angle,elevation=tilt;
+ let angle=facing(index),tilt=.17,yaw=angle,elevation=tilt,bounds=null;
+ const focus=[1.232,.754,1.228],tints=[0,.22,.33];
  const picture=new Image();
  picture.onload=()=>{
   if(!alive)return;
@@ -629,16 +629,17 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  picture.src='./wood.webp';
  function render(ms){
   frame=0;
-  if(!alive||paused||offscreen||document.hidden||!canvas.clientWidth)return;
-  // Render active orbit gestures promptly; hold the existing idle budget.
-  const moving=drag?.moved||Math.abs(angle-yaw)+Math.abs(tilt-elevation)>.004;
-  if(previous>=0&&ms-previous<(moving?16:30)&&!reduce.matches){queue();return}
-  const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
+  if(!alive||paused||offscreen||document.hidden)return;
+  // Run the dissolve and orbit at display cadence, keeping the idle cap.
+  const moving=phase<1||drag?.moved||Math.abs(angle-yaw)+Math.abs(tilt-elevation)>.004;
+  if(previous>=0&&ms-previous<(moving?15:30)&&!reduce.matches){queue();return}
+  const r=bounds??=canvas.getBoundingClientRect();
+  if(!r.width||!r.height){bounds=null;return}
   const dt=previous<0?.016:Math.min(.085,(ms-previous)/1000);previous=ms;
   if(!reduce.matches)clock+=dt;
   if(ready)fade=reduce.matches?1:Math.min(1,fade+dt*2.8);
   phase=reduce.matches?1:Math.min(1,phase+dt*1.21);
-  const damp=reduce.matches?1:1-Math.exp(-dt*(drag?.moved?26:17));
+  const damp=reduce.matches?1:1-Math.exp(-dt*(drag?.moved?46:12));
   angle+=(yaw-angle)*damp;tilt+=(elevation-tilt)*damp;
   const dpr=Math.min(1.8,window.devicePixelRatio||1,Math.sqrt(1216*900/(r.width*r.height)),1216/r.width,1512/r.height);
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
@@ -647,7 +648,6 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   const focusT=Math.min(1,Math.max(0,(phase-.332)/.336));
   const blend=focusT*focusT*(3-2*focusT),size=i=>gladeFraming(i,aspect,tilt);
   const scale=(1-blend)*size(source)+blend*size(index);
-  const focus=[1.232,.754,1.228];
   const props={aspect,clock,originY:focus[source]*(1-blend)+focus[index]*blend,angle:angle+.062*Math.sin(clock*.46),tilt,host,scale,phase};
   const model={...props,cut:-.088+Math.abs(phase-.5)*2.53,shadowPass:1};
   gl.enable(gl.DEPTH_TEST);gl.bindTexture(tex,forest);
@@ -655,7 +655,7 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   drawModel(model);show(host);show(4);
   gl.bindFramebuffer(fb,null);gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null);gl.bindTexture(tex,forest);
-  ground({...props,fade});gl.drawArrays(gl.TRIANGLES,0,3);
+  ground({...props,fade,tint:tints[source]*(1-blend)+tints[index]*blend});gl.drawArrays(gl.TRIANGLES,0,3);
   gl.enable(gl.DEPTH_TEST);gl.bindTexture(tex,shadow);
   drawModel({...model,shadowPass:0});show(3);show(host);show(4);
   gl.bindVertexArray(null);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
@@ -664,7 +664,7 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  }
  let paused=false,offscreen=false;
  function visibility(){
-  previous=-1;drag=null;
+  previous=-1;drag=null;bounds=null;
   if(paused||offscreen||document.hidden){cancelAnimationFrame(frame);frame=0}
   else queue()
  }
@@ -690,7 +690,9 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
  }
  function reset(){
   if(!alive)return;
-  drag=null;index=source=0;visits=[0];phase=1;orient();notify()
+  drag=null;visits=[0];
+  if(index!==0)select(0);
+  else {orient();notify()}
  }
  const clamp=a=>Math.max(-.024,Math.min(.65,a));
  const handlers={
@@ -700,21 +702,33 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
    if(!e.isPrimary||e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
    const gain=Math.max(.006,Math.min(.013,5.5/(canvas.clientWidth||500)));
-   drag={id:e.pointerId,x:e.clientX,y:e.clientY,angle,tilt,gain,moved:false,start:e.timeStamp,slop:e.pointerType==='touch'?10:5}
+   yaw=angle;elevation=tilt;
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,gain,moved:false,start:e.timeStamp,time:e.timeStamp,speed:0,slop:e.pointerType==='touch'?10:5}
   },
   pointermove(e){
    if(!drag||drag.id!==e.pointerId)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   const distance=Math.hypot(dx,dy);
-   if(distance>=drag.slop)drag.moved=true;
-   if(!drag.moved)return;
-   const gain=drag.gain*Math.max(0,1-drag.slop/Math.max(1,distance));
-   yaw=drag.angle+dx*gain;elevation=clamp(drag.tilt+dy*gain*.55);queue()
+   let gain=drag.gain;
+   if(!drag.moved){
+    const distance=Math.hypot(dx,dy);
+    if(distance<drag.slop)return;
+    gain*=1-drag.slop/distance;drag.moved=true
+   }
+   const dt=Math.max(.01,(e.timeStamp-drag.time)/1000);
+   drag.speed=Math.max(-3.5,Math.min(3.5,.45*drag.speed+.55*dx*gain/dt));
+   drag.x=e.clientX;drag.y=e.clientY;drag.time=e.timeStamp;
+   yaw+=dx*gain;elevation=clamp(elevation+dy*gain*.55);queue()
   },
   pointerup(e){
    if(!drag||drag.id!==e.pointerId)return;
    const prev=drag;drag=null;
-   if(!alive||paused||document.hidden||prev.moved||e.timeStamp-prev.start>500)return;
+   if(!alive||paused||document.hidden)return;
+   if(prev.moved){
+    // Project a short arc only on a fresh flick, never after a hold.
+    if(!reduce.matches&&e.timeStamp-prev.time<75)yaw+=prev.speed*.10;
+    queue();return
+   }
+   if(e.timeStamp-prev.start>500)return;
    if(Math.hypot(e.clientX-prev.x,e.clientY-prev.y)<prev.slop)select((index+1)%3)
   },
   lostpointercapture(e){if(drag?.id===e.pointerId)drag=null},pointercancel(e){if(drag?.id===e.pointerId)drag=null},
@@ -730,7 +744,7 @@ export function mountHosts(canvas,emit,reduce,lost,_onLimb=undefined,saved=null)
   },
   webglcontextlost(){if(alive){dispose();lost()}}
  };
- const resize=new ResizeObserver(()=>{drag=null;queue()});resize.observe(canvas);
+ const resize=new ResizeObserver(()=>{drag=null;bounds=null;queue()});resize.observe(canvas);
  const viewport=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
   const hidden=!entries[entries.length-1].isIntersecting;
   if(alive&&hidden!==offscreen){offscreen=hidden;visibility()}

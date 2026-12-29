@@ -465,8 +465,9 @@ void main(){
   n.z-=slope*n.x;
  }else if(part>0.){
   float stretch=smoothstep(.31,.68,-pos.y);
-  float stroke=sin(2.3*t+sign(pos.x)*1.57+(part>2.5?3.14:0.));
-  p.yz+=vec2(.014,.024)*stroke*stretch*size;
+  // Opposite feet paddle together. Lift on the return stroke.
+  float stroke=2.3*t+sign(pos.x)*1.57+(part>2.5?3.14:0.)-.38*stretch;
+  p.yz+=vec2(.026*cos(stroke),.052*sin(stroke))*stretch*size;
  }else if(material.x>.5){
   // Three pairs of feathery gills bend more at their exposed tips.
   vec2 offset=vec2(abs(pos.x)-.46,(pos.y-.2)*.82);
@@ -475,6 +476,10 @@ void main(){
   p.yz+=weight*vec2(.032*pulse,.051*cos(t*1.66+pos.y*4.));
   p.x+=weight*.016*pulse*sign(pos.x);
  }
+ // Counterbalance the tail with a subtle roll shared by all attachments.
+ float roll=.029*sin(t*2.3-.64);
+ mat2 body=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
+ p.xy=body*p.xy;n.xy=body*n.xy;
  p.y+=.028*sin(t*1.55)+.015*cos(t*2.2)*smoothstep(-.22,.73,pos.y);
  p.z+=.14;
  vec3 view=orbit(p);
@@ -548,7 +553,9 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
  function render(g){
   gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_SHORT,0)
  }
- let rotation=-.71,elevation=.29,alive=true,moving=null,frame=0,last=-1,clock=0;
+ const home=-.71,level=.29;
+ let rotation=home,elevation=level,yaw=home,tilt=level;
+ let alive=true,moving=null,frame=0,last=-1,clock=0;
  const interactive=typeof onLimb==='function';
  let picker=null,pose=null,bounds=null,next=0;
  function drawPart(g,i,s){
@@ -590,10 +597,11 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
  }
  function draw(ms){
   frame=0;
-  if(!alive||paused||document.hidden)return;
+  if(!alive||paused||offscreen||document.hidden)return;
   // Let the pond idle at 24 fps. During a gesture or a limb transition
   // render at display cadence (up to 60 Hz), without polling layout every frame.
-  const active=(moving&&!moving.tap)||groups.some((g,i)=>g.s!==Number(i===0||choices.has(i)));
+  const active=moving?.moved||Math.abs(rotation-yaw)+Math.abs(elevation-tilt)>.004
+   ||groups.some((g,i)=>g.s!==Number(i===0||choices.has(i)));
   const step=1000/(active?60:24);
   if(!reduce.matches&&last>=0&&ms+1<Math.min(next,last+step)){queue();return}
   next=active||!next||ms-next>step?ms+step:next+step;
@@ -601,6 +609,8 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   if(!r.width||!r.height){bounds=null;return}
   const dt=last<0?.016:Math.min(.08,(ms-last)/1000);last=ms;
   if(!reduce.matches)clock+=dt;
+  const damp=reduce.matches?1:1-Math.exp(-dt*(moving?.moved?46:12));
+  rotation+=(yaw-rotation)*damp;elevation+=(tilt-elevation)*damp;
   // Keep one scale for drawing and picking, even on tall expanded stages.
   const dpr=Math.min(window.devicePixelRatio||1,1.8,1100/r.width,1360/r.height,Math.sqrt(860000/(r.width*r.height)));
   const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
@@ -629,26 +639,33 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   if(interactive)pose={w,h,angle,tilt:elevation,t:clock};
   if(!reduce.matches)queue()
  }
- let paused=false;
+ let paused=false,offscreen=false;
  function visibility(){
   next=0;last=-1;bounds=null;moving=null;
-  if(paused||document.hidden){cancelAnimationFrame(frame);frame=0}
+  if(paused||offscreen||document.hidden){cancelAnimationFrame(frame);frame=0}
   else queue()
  }
  function pause(stop){
   if(!alive||paused===!!stop)return;
   paused=!!stop;visibility()
  }
- function queue(){if(!frame&&alive&&!paused&&!document.hidden)frame=requestAnimationFrame(draw)}
+ function queue(){if(!frame&&alive&&!paused&&!offscreen&&!document.hidden)frame=requestAnimationFrame(draw)}
  const clamp=n=>Math.max(-.38,Math.min(1.25,n));
- const reset=()=>{moving=null;rotation=-.71;elevation=.29;next=0;queue()};
+ function reset(){
+  // Choose the nearest equivalent angle after any number of turns.
+  const d=home-rotation;
+  yaw=rotation+Math.atan2(Math.sin(d),Math.cos(d));
+  moving=null;tilt=level;next=0;queue()
+ }
  const handlers={
   pointerdown(e){
    if(!alive||paused||document.hidden)return;
    if(moving){moving=null;return}
    if(!e.isPrimary||e.button!==0)return;
    canvas.setPointerCapture(e.pointerId);
-   moving={id:e.pointerId,x:e.clientX,y:e.clientY,rotation,elevation,start:e.timeStamp,slop:e.pointerType==='touch'?10:5};
+   yaw=rotation;tilt=elevation;
+   const gain=1/Math.max(.68,Math.min(1.4,canvas.clientWidth/600));
+   moving={id:e.pointerId,x:e.clientX,y:e.clientY,gain,moved:false,start:e.timeStamp,time:e.timeStamp,speed:0,slop:e.pointerType==='touch'?10:5};
    if(interactive&&pose){
     const r=canvas.getBoundingClientRect();
     if(r.width&&r.height)moving.tap={pose,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,sizes:groups.map(g=>g.s)}
@@ -657,15 +674,26 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
   pointermove(e){
    if(!moving||e.pointerId!==moving.id)return;
    const dx=e.clientX-moving.x,dy=e.clientY-moving.y;
-   if(moving.tap&&Math.hypot(dx,dy)<moving.slop)return;
-   const gain=1/Math.max(.68,Math.min(1.4,(bounds?.width||600)/600));
-   moving.tap=null;rotation=moving.rotation-dx*.012*gain;
-   elevation=clamp(moving.elevation+dy*.009*gain);queue()
+   let gain=moving.gain;
+   if(!moving.moved){
+    const distance=Math.hypot(dx,dy);
+    if(distance<moving.slop)return;
+    gain*=1-moving.slop/distance;moving.tap=null;moving.moved=true
+   }
+   const turn=-dx*.012*gain,dt=Math.max(.01,(e.timeStamp-moving.time)/1000);
+   moving.speed=Math.max(-3.5,Math.min(3.5,.45*moving.speed+.55*turn/dt));
+   moving.x=e.clientX;moving.y=e.clientY;moving.time=e.timeStamp;
+   yaw+=turn;tilt=clamp(tilt+dy*.009*gain);queue()
   },
   pointerup(e){
    if(!moving||e.pointerId!==moving.id)return;
    const prev=moving;moving=null;
-   if(!alive||paused||document.hidden||!prev.tap||e.timeStamp-prev.start>500||Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>=prev.slop)return;
+   if(!alive||paused||document.hidden)return;
+   if(prev.moved){
+    if(!reduce.matches&&e.timeStamp-prev.time<75)yaw+=prev.speed*.10;
+    queue();return
+   }
+   if(!prev.tap||e.timeStamp-prev.start>500||Math.hypot(e.clientX-prev.x,e.clientY-prev.y)>=prev.slop)return;
    const i=hit(prev.tap);
    if(i>0&&i<groups.length&&choices.has(i))onLimb(i)
   },
@@ -676,15 +704,21 @@ export function mountPond(canvas,choices,reduce,lost,onLimb){
    if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp','Home'].includes(e.key))return;
    e.preventDefault();e.stopPropagation();moving=null;next=0;
    if(e.key==='Home')reset();
-   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')rotation+=e.key==='ArrowRight'?-.24:.24;
-   else elevation=clamp(elevation+(e.key==='ArrowUp'?.16:-.16));queue()
+   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=(e.key==='ArrowRight'?-1:1)*(e.shiftKey?.06:.24);
+   else tilt=clamp(tilt+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?.04:.16));
+   queue()
   },webglcontextlost(){if(alive){alive=false;cancelAnimationFrame(frame);lost()}}
  };
  for(const [k,fn] of Object.entries(handlers))canvas.addEventListener(k,fn);
  const resize=new ResizeObserver(()=>{moving=null;bounds=null;pose=null;next=0;queue()});resize.observe(canvas);
+ const viewport=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  const hidden=!entries[entries.length-1].isIntersecting;
+  if(alive&&hidden!==offscreen){offscreen=hidden;visibility()}
+ }):null;
+ viewport?.observe(canvas);
  document.addEventListener('visibilitychange',visibility);reduce.addEventListener?.('change',queue);queue();
  return {queue,reset,pause,dispose(){
-   alive=false;cancelAnimationFrame(frame);resize.disconnect();
+   alive=false;cancelAnimationFrame(frame);resize.disconnect();viewport?.disconnect();
    document.removeEventListener('visibilitychange',visibility);reduce.removeEventListener?.('change',queue);
    for(const [k,fn] of Object.entries(handlers))canvas.removeEventListener(k,fn);
    for(const g of [plants,...groups]){gl.deleteVertexArray(g.vao);gl.deleteBuffer(g.b);gl.deleteBuffer(g.elements)}

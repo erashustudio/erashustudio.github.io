@@ -238,3 +238,83 @@
  .arcade-feature a:hover img{transform:scale(1.045)}
  .arcade-feature a:hover .pill{transform:translateY(-2px);box-shadow:0 7px 32px #ff211a4f}
 }
+
+/* Fixed-width readouts keep both sliders steady as their values change. */
+.scrub .ratio{
+ min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;
+ font-size:.82rem;color:#ff8b80
+}
+:not(.solo):is(.hero,#viewer) .ratio{display:none}
+@media(min-width:741px) and (min-aspect-ratio:4/5), (min-width:1051px), (max-height:560px) and (orientation:landscape){
+ .scrub .ratio{position:absolute;right:0;top:0}
+ .hero.solo .scrub label,#viewer.solo .scrub label{justify-content:flex-start;padding-right:35px}
+}
+#viewer{grid-template-rows:auto auto minmax(0,1fr) auto auto}
+.camera-bar,.angles,.camera-bar button{display:flex;align-items:center;justify-content:center}
+.camera-bar{gap:12px;margin:6px auto 14px;z-index:2}
+.angles{border-radius:28px;border:1px solid #ffffff25;background:#0e0d10d9;padding:3px;gap:2px}
+.camera-bar button{
+ min-height:40px;gap:7px;padding-inline:14px;border-radius:24px;font-size:.85rem;
+ letter-spacing:-.02em;font-weight:540;color:#ddd8d5;transition:background-color .22s,color .22s
+}
+.angles svg{
+ width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.45;
+ stroke-linecap:round;stroke-linejoin:round
+}
+.angles .face{stroke:none;fill:currentColor;opacity:.48}
+.angles button:first-child .face{opacity:.16}
+.camera-bar button:hover{background:#ffffff10}
+.angles [aria-pressed=true]{background:#ffffff14;color:#ff786c}
+.angles [aria-pressed=true] .face{opacity:.85}
+.angles [aria-pressed=true]:first-child .face{opacity:.26}
+#zoom-home{color:#fff5e6;min-width:65px;font-variant-numeric:tabular-nums;padding:0 8px;border:1px solid #ffffff30}
+#viewer .scrub{min-height:38px}
+@media (max-width:660px){
+ .camera-bar{gap:7px;margin-block:4px 6px}
+ .camera-bar button{font-size:.75rem;padding-inline:8px;gap:4px}
+ .angles svg{width:16px;height:16px}
+ #viewer .scrub,.hero .inline-tools .scrub{gap:9px}
+ #viewer .scrub input,.hero .inline-tools .scrub input{min-width:0;flex:1}
+ #zoom-home{min-width:53px;padding-inline:6px}
+}
+@media (max-width:385px) and (orientation:portrait){
+ .angles svg{display:none}
+ .angles button{min-width:44px}
+}
+@media (max-height:560px) and (orientation:landscape){
+ #viewer{grid-template-rows:auto minmax(0,1fr) auto}
+ .camera-bar{position:absolute;top:10px;right:calc(2.5vw + 58px);margin:0;gap:6px}
+ .angles span{display:none}
+ .angles button{width:clamp(32px,6vw,44px);padding-inline:0}
+ .angles svg{width:18px;height:18px}
+ #zoom-home{min-width:51px;font-size:.76rem;padding-inline:5px}
+ #viewer .viewer-top h2{font-size:clamp(.92rem,2.75vw,1.27rem)}
+ #viewer.solo .scrub{width:155px}
+ .hero.solo .inline-tools .scrub{width:148px}
+}
+
+.camera-help{display:none}
+@media(min-height:640px) and (orientation:portrait){
+ .camera-help{
+  display:block;text-align:center;margin:10px auto 0;color:#bcb6b1;
+  font-size:clamp(.7rem,2.95vw,.85rem);letter-spacing:-.018em;pointer-events:none;
+  transition:opacity .24s
+ }
+ .camera-help span+span{display:none}
+ #viewer.solo .camera-help,#viewer.zoomed .camera-help{opacity:0}
+}
+@media(pointer:coarse){
+ .camera-help span:first-child{display:none}
+ .camera-help span+span{display:inline}
+}
+@media(max-width:740px){
+ #viewer .view-controls #explode{min-width:min(41vw,148px)}
+}
+@media(max-width:480px){
+ #viewer{padding-block:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom))}
+ #viewer .view-controls button{height:44px}
+}
+@media (min-width:741px) and (min-aspect-ratio:4/5){
+ #viewer .scrub{min-width:195px}
+ .hero .inline-tools .scrub{min-width:185px}
+}
