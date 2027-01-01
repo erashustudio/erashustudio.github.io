@@ -144,3 +144,61 @@ test('Castle Siege guest extrapolation resolves front ranks before both queues',
   assert.ok(guest.inspect().army.length>=2);
   guest.draw();
 });
+
+test('SHU Kart keeps the camera level and both verges clear around each full circuit',()=>{
+  for(const mode of [0,1]){
+    const g=game('kart','roadView,track,len,a',mode);
+    const {roadView,track,len,a}=g.inspect();
+    for(const reduced of [false,true]){
+      a.reducedMotion=reduced;
+      const height=roadView(0,0).project(0)[1];
+      let visible=0;
+      for(let z=0;z<len;z++){
+        const view=roadView(z,0);
+        assert.equal(view.project(z)[1],height);
+        assert.ok(Math.abs(view.offset)<=(reduced?0:15));
+        // A turbo frame at 60 Hz must not whip the distant road sideways.
+        const step=46/60,next=roadView(z+step,0);
+        for(const d of [15,40,70,120,160]){
+          assert.ok(Math.abs(next.project(z+step+d)[0]-view.project(z+d)[0])<(reduced?1.6:2.5));
+        }
+        for(const x of [-6.2,0,6.2]){
+          const {rows,trees}=track(z,roadView(z,x).project);
+          for(let i=1;i<rows.length;i++){
+            assert.ok(rows[i].y<rows[i-1].y&&rows[i].f<rows[i-1].f);
+          }
+          for(const {s,k,u,v,f,alpha} of trees){
+            if(alpha>.9)visible++;
+            assert.ok(Math.abs(s-Math.round(s/len)*len)>=14,'gantry clearance');
+            for(const row of rows){
+              if(row.y>v+(mode?0:.18*f))continue;
+              const radius=mode ? .21 : row.y<=v ? 2.2 : 1.4;
+              assert.ok(k*(u-row.x)-8*row.f-radius*f>1.9,'tree or lamp crosses curb');
+            }
+          }
+        }
+      }
+      assert.ok(visible>len*2,'keep roadside scenery visible');
+    }
+  }
+});
+
+test('SHU Kart guest camera keeps moving forward when racing snapshots are uneven',()=>{
+  let frame=0;
+  const queue=[];
+  const guest=game('kart','z,cameraX',0,{seat:1,seed:1,send(){}});
+  const host=game('kart','z',0,{seat:0,seed:1,send:packet=>{
+    queue.push({due:frame+(packet.s%2?18:7),packet});
+  }});
+  let previous=guest.inspect();
+  for(;frame<2200;frame++){
+    host.step();
+    while(queue.length&&queue[0].due<=frame)guest.receive(queue.shift().packet);
+    guest.step();
+    const current=guest.inspect();
+    assert.ok(current.z>=previous.z&&current.z-previous.z<=56/120+1e-6);
+    assert.ok(Math.abs(current.cameraX-previous.cameraX)<=11/120+1e-6);
+    previous=current;
+  }
+  assert.ok(previous.z>200);
+});

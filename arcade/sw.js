@@ -2,7 +2,7 @@
    running match on update. The previous worker lives until its last tab closes. */
 'use strict';
 const prefix = 'erashu-arcade:';
-const edition = 'arcade-20';
+const edition = 'arcade-21';
 const release = prefix + edition;
 const scope = self.registration.scope;
 const absolute = path => new URL(path, scope).href;
