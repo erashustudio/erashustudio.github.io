@@ -1,4 +1,4 @@
-import {guide} from './shu-guide.js?v=1';
+import {guide} from './shu-guide.js?v=2';
 
 const en = document.documentElement.lang === 'en';
 const t = (tr,eng) => en ? eng : tr;
@@ -176,9 +176,13 @@ function render(result) {
   for(const item of result.entries||[]){
     const a=newNode(feed,'a','sc-card');
     a.href=en?item.pathEn:item.path;
-    const img=newNode(a,'img');
-    img.src=item.img||'/shu.webp';
-    img.alt='';
+    if(item.img){
+      const img=newNode(a,'img');
+      img.src=item.img;
+      img.alt='';
+    }else{
+      newNode(a,'span','sc-scene sc-'+item.id).setAttribute('aria-hidden','true');
+    }
     const copy=newNode(a,'span');
     newNode(copy,'strong','',en?item.en:item.tr);
     newNode(copy,'span','',en?item.aboutEn:item.aboutTr);
@@ -213,7 +217,8 @@ async function ask(raw,controller) {
     if(!response.ok) throw Error();
     const {reply}=await response.json();
     if(typeof reply!=='string'||!reply.trim()||/https?:\/\/|www\./i.test(reply)) throw Error();
-    const text=reply.trim().slice(0,600);
+    const answer=reply.trim().slice(0,600);
+    const text=historyAI.length ? answer.replace(/^(?:(?:selam|merhaba|hey|hello|hi)[!,.\s]+)?(?:ben |i(?:’|'| a)m )SHU[.!]+\s+/i,'')||answer : answer;
     if(pending===controller) historyAI=[...messages,{role:'assistant',content:text}].slice(-6);
     return text;
   }finally{clearTimeout(timeout)}
@@ -228,6 +233,10 @@ async function talk(raw,action){
   const result=sensitive ? {text:t('Özel bilgileri sohbete yazmana gerek yok. İletişim adresini yalnızca formda paylaşabilirsin.','Keep personal details out of chat. You can enter your email in the contact form.'),actions:[{label:t('Formu aç','Open form'),action:'contact'}]} : brain.respond(raw,action);
   if(sensitive) start.textContent=t('Özel bilgi gizlendi','Private details hidden');
   if(result.clearContext)historyAI=[];
+  // Give the model the actual opening exchange, without charging a turn for the preset.
+  if(result.projectIntro && !local && (ready || (checking && action==='project'))){
+    historyAI=[{role:'user',content:raw},{role:'assistant',content:result.text}];
+  }
   if(result.ai&&ready&&!local&&!checking){
     const controller=pending=new AbortController();
     sync();

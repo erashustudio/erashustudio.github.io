@@ -41,7 +41,7 @@ test('group size, genre, disambiguation and follow-up requests',()=>{
 
 test('project notes are editable, bounded and isolated from navigation',()=>{
   const s=guide(false);
-  s.respond('Bir fikrim var');
+  assert.ok(s.respond('Bir fikrim var').projectIntro);
   s.respond('Bir web sitesi yaptırmak istiyorum.');
   s.respond('İletişim formu olsun.');
   assert.equal(s.type(),'web');

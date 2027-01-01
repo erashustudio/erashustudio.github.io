@@ -316,7 +316,7 @@ export function guide(en) {
     if(action==='project'||/^(bir |yeni bir |sana bir )?(projem|proje fikrim|oyun fikrim|fikrim|bir fikrim) var$|^(i have an idea|i have a project|projemi anlatmak istiyorum|bir proje anlatmak istiyorum|fikrimi anlatmak istiyorum)$/.test(q)){
       collecting=true;
       project ||= {lines:[]};
-      return draft()?{text:t('Dinliyorum, ne ekleyelim?','I’m listening. What would you add?'),actions:[draftAction]}:{text:intro};
+      return draft()?{text:t('Dinliyorum, ne ekleyelim?','I’m listening. What would you add?'),actions:[draftAction]}:{text:intro,projectIntro:true};
     }
     if(action==='draft'||(draft()&&/^(ozetle|taslak|taslagi goster|review draft|summary)$/.test(q)))
       return draft()?{draft:true}:{text:intro,actions:[{label:start,action:'project'}]};

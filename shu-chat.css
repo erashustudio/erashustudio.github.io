@@ -65,7 +65,15 @@
   gap:12px;background:#1d1b1d;border:1px solid var(--sc-stroke);border-radius:16px;
   padding:10px 12px 10px 10px;margin:9px 0;transition:border-color .16s
 }
-.sc-card img{width:75px;aspect-ratio:1.05;object-fit:cover;border-radius:10px;background:#110c0d}
+.sc-card img,.sc-scene{width:75px;flex:none;aspect-ratio:1.05;object-fit:cover;border-radius:10px;background:#110c0d}
+/* The six lobby covers share the Arcade's two-row image. */
+.sc-scene{aspect-ratio:1.52;background:#250e14 url(/arcade/scenes.webp) no-repeat;background-size:302% 209%}
+.sc-royale{background-position:50% 0}
+.sc-banka{background-position:100% 0}
+.sc-tren,.sc-mutfak,.sc-koridor{background-size:302% 191%}
+.sc-tren{background-position:0 100%}
+.sc-mutfak{background-position:50% 100%}
+.sc-koridor{background-position:100% 100%}
 .sc-card span span{display:block;color:#cac5c2;font-size:.815rem;line-height:1.44;margin-top:3px}
 .sc-card strong{font-size:.955rem;letter-spacing:-.03em}
 .sc-card svg{margin-left:auto;color:var(--sc-coral)}
@@ -105,7 +113,7 @@
   .sc-intro{min-height:125px;padding:16px}
   .sc-intro strong{font-size:1.95rem}
   .sc-info{font-size:.66rem;gap:4px}
-  .sc-card img{width:52px}
+  .sc-card img,.sc-scene{width:52px}
   .sc-menu button{min-height:48px}
   .sc-middle,.sc-feed,.sc-bottom{padding-inline:12px}
 }
