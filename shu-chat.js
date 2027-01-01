@@ -1,4 +1,5 @@
-import {guide} from './shu-guide.js?v=2';
+import {guide} from './shu-guide.js?v=3';
+import {createHub} from './shu-hub.js?v=3';
 
 const en = document.documentElement.lang === 'en';
 const t = (tr,eng) => en ? eng : tr;
@@ -84,42 +85,38 @@ privacy.href=t('/gizlilik.html#shu','/privacy.html#shu');
 privacy.target='_blank';
 privacy.rel='noopener noreferrer';
 
-let brain, historyAI=[], pending, ready=false, local=false, checking=false, lastCheck=0;
+let brain, pending, typedLocally=false;
+const hub=createHub(en,mode);
 function mode(){
-  const active=ready&&!local;
-  switchAI.disabled=!!pending||checking;
-  switchAI.textContent=checking?t('Bağlanıyor…','Connecting…'):active?t('AI Hub açık','AI Hub on'):t('Yerel mod','Local mode');
-  switchAI.setAttribute('aria-pressed',String(active));
-  switchAI.title=active?t('Yalnız bu cihazda konuş','Switch to local replies'):t('AI Hub’a bağlan','Connect to AI Hub');
-  note.textContent=active?t('Özel bilgi paylaşma.','Keep private details out.'):t('Sohbet bu sayfada kalır.','Chat stays on this page.');
+  const state=hub.status();
+  const active=hub.canAsk();
+  const local=state==='local';
+  switchAI.disabled=!!pending;
+  switchAI.textContent=local?t('Yerel mod','Local mode'):active?t('AI Hub açık','AI Hub on'):t('AI bekliyor','AI paused');
+  switchAI.setAttribute('aria-pressed',String(!local));
+  switchAI.dataset.state=state;
+  switchAI.title=local?t('AI Hub’a bağlan','Connect to AI Hub'):t('Yalnız bu cihazda konuş','Switch to local replies');
+  note.textContent=local?t('Sohbet bu sayfada kalır.','Chat stays on this page.'):
+    state==='limited'?t('Kota doldu · Yerel yanıtlar','Limit reached · Local replies'):
+    !active?t('Bağlantı yok · Yerel yanıtlar','Offline · Local replies'):
+    typedLocally?t('Bu mesaj cihazda kalır.','This reply stays local.'):
+    t('Özel bilgi paylaşma.','Keep private details out.');
 }
-async function checkHub(){
-  if(ready||local||checking||Date.now()-lastCheck<60000) return;
-  lastCheck=Date.now();
-  checking=true;mode();
-  try{
-    const res=await fetch('/api/shu',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4000)});
-    ready=res.ok && (await res.json()).ready===true;
-  }catch{ready=false}
-  checking=false;mode();
-}
-switchAI.onclick=async()=>{
-  if(ready) local=!local;
-  else {lastCheck=0;local=false;await checkHub()}
-  historyAI=[];
-  mode();
-  if(!ready) note.textContent=t('AI Hub şu an kapalı.','AI Hub unavailable.');
+switchAI.onclick=()=>{
+  if(input.value)typedLocally=true;
+  hub.toggle();
 };
 function sync(){
   send.disabled=!!pending||!input.value.trim();
-  switchAI.disabled=!!pending||checking;
+  mode();
   input.rows=Math.min(4,Math.max(1,input.value.split('\n').length,Math.ceil(input.value.length/38)));
 }
 function welcome(){
   pending?.abort();
   pending=null;
   brain=guide(en);
-  historyAI=[];
+  typedLocally=false;
+  hub.clear();
   feed.replaceChildren();
   input.value='';
   sync();
@@ -168,7 +165,7 @@ function presentDraft(result){
     panel.close();
     document.dispatchEvent(new CustomEvent('shu:brief',{detail:{type:brain.type(),text:combined}}));
   };
-  if(result.unsaved){input.value=result.unsaved;sync()}
+  if(result.unsaved){input.value=result.unsaved;typedLocally=true;sync()}
 }
 function render(result) {
   if(result.text) bubble('bot',result.text);
@@ -190,10 +187,12 @@ function render(result) {
   }
   if(result.actions?.length){
     const links=newNode(feed,'div','sc-links');
-    for (const {label,url,action} of result.actions){
+    for (const {label,url,action,newTab} of result.actions){
       if(url){
         const a=newNode(links,'a','',label);
-        a.href=url;icon(a,'link');
+        a.href=url;
+        if(newTab||a.origin!==location.origin){a.target='_blank';a.rel='noopener noreferrer'}
+        icon(a,'link');
       }else{
         const b=button(links,'',label);
         b.onclick=()=>{
@@ -206,52 +205,50 @@ function render(result) {
     }
   }
 }
-// Only turns written while AI is on are sent. Never send drafts, form data or page URLs.
-async function ask(raw,controller) {
-  const messages=[...historyAI.slice(-6),{role:'user',content:raw}];
-  const timeout=setTimeout(()=>controller.abort(),16000);
-  try{
-    const response=await fetch('/api/shu',{method:'POST',mode:'same-origin',referrerPolicy:'origin',credentials:'omit',cache:'no-store',redirect:'error',
-      signal:controller.signal,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({lang:en?'en':'tr',messages})});
-    if(!response.ok) throw Error();
-    const {reply}=await response.json();
-    if(typeof reply!=='string'||!reply.trim()||/https?:\/\/|www\./i.test(reply)) throw Error();
-    const answer=reply.trim().slice(0,600);
-    const text=historyAI.length ? answer.replace(/^(?:(?:selam|merhaba|hey|hello|hi)[!,.\s]+)?(?:ben |i(?:’|'| a)m )SHU[.!]+\s+/i,'')||answer : answer;
-    if(pending===controller) historyAI=[...messages,{role:'assistant',content:text}].slice(-6);
-    return text;
-  }finally{clearTimeout(timeout)}
+// Include the on-screen recommendations when a follow-up needs a model.
+function contextText(result){
+  return [result.text, ...(result.entries||[]).map(item=>
+    en ? item.en+' — '+item.aboutEn : item.tr+' — '+item.aboutTr
+  )].filter(Boolean).join('\n');
 }
 async function talk(raw,action){
   if(pending||!raw) return;
-  if(!action) input.value='';
+  const useAI=hub.canAsk() && (!typedLocally||!!action);
+  if(!action){input.value='';typedLocally=false}
   if(reset.hidden){feed.replaceChildren();reset.hidden=false}
   feed.querySelector('.sc-edit')?.remove();
   const start=bubble('me',raw);
   const sensitive=/\S+@\S+\.\S+|(?:\d[\s.()-]*){10,}|(?:^|[^\p{L}])(?:password|şifre|sifre|parola|sk-|bearer)\S*/iu.test(raw);
   const result=sensitive ? {text:t('Özel bilgileri sohbete yazmana gerek yok. İletişim adresini yalnızca formda paylaşabilirsin.','Keep personal details out of chat. You can enter your email in the contact form.'),actions:[{label:t('Formu aç','Open form'),action:'contact'}]} : brain.respond(raw,action);
   if(sensitive) start.textContent=t('Özel bilgi gizlendi','Private details hidden');
-  if(result.clearContext)historyAI=[];
-  // Give the model the actual opening exchange, without charging a turn for the preset.
-  if(result.projectIntro && !local && (ready || (checking && action==='project'))){
-    historyAI=[{role:'user',content:raw},{role:'assistant',content:result.text}];
+  if(result.navigate){
+    const target=new URL(result.navigate,location.origin);
+    const hasDraft=brain.draft()||$('#idea').value||$('#reply').value||input.value;
+    if(target.origin===location.origin && !hasDraft){
+      bubble('bot',t('Açıyorum.','Opening it now.'));
+      sync();
+      panel.close();
+      location.assign(target.href);
+      return;
+    }
+    result.text=t('Taslağın burada kalsın diye bağlantıyı yeni sekmede açabilirsin.',
+      'Open this link in a new tab to keep your draft here.');
+    result.entries=[];
+    result.actions[0].newTab=true;
   }
-  if(result.ai&&ready&&!local&&!checking){
+  if(result.clearContext||result.projectIntro)hub.clear();
+  if(result.ai&&useAI){
     const controller=pending=new AbortController();
     sync();
     const waiting=bubble('wait',t('SHU yazıyor…','SHU is typing…'));
     end();
-    try{
-      result.text=await ask(raw,controller);
-      if(!brain.draft())result.actions=[];
-    }catch{
-      if(pending!==controller)return;
-      ready=false;historyAI=[];mode();
-      note.textContent=t('AI Hub yanıt vermedi.','AI Hub unavailable.');
-    }finally{waiting.remove()}
+    const answer=await hub.reply(raw,controller);
+    waiting.remove();
     if(pending!==controller)return;
     pending=null;
+    if(answer)result.text=answer;
+  }else if(useAI && !sensitive && !result.private && !result.draft && !result.clearContext && result.text){
+    hub.remember(raw,contextText(result));
   }
   render(result);
   sync();
@@ -261,7 +258,7 @@ async function talk(raw,action){
 }
 input.oninput=()=>{
   // Do not upgrade a message started in local mode to a remote request.
-  if(input.value&&!ready&&!local){local=true;mode()}
+  typedLocally=!!input.value && (typedLocally||!hub.canAsk());
   sync();
 };
 send.onclick=()=>talk(input.value.trim());
@@ -272,7 +269,7 @@ panel.addEventListener('keydown',e=>{
   }
 });
 feed.addEventListener('click',e=>{
-  if(e.target.closest('a'))panel.close();
+  if(e.target.closest('a:not([target])'))panel.close();
 });
 reset.onclick=()=>{welcome();close.focus()};
 close.onclick=()=>panel.close();
@@ -286,7 +283,7 @@ function open(){
   document.dispatchEvent(new Event('shu:visibility'));
   if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
   else close.focus({preventScroll:true});
-  checkHub();
+  hub.connect();
 }
 panel.addEventListener('close',()=>document.dispatchEvent(new Event('shu:visibility')));
 for(const btn of [host,launcher]){

@@ -1,3 +1,6 @@
+import {createGames} from './shu-games.js?v=3';
+import {createProject} from './shu-project.js?v=3';
+
 const catalog = [
   {
     id:'parazit', kind:'game', tr:'Yankı', en:'Yankı',
@@ -189,180 +192,211 @@ const catalog = [
     tags:'koridor karanlık gerilim korku fark dikkat hafıza işbirliği çevrimdışı dark corridor spooky changes memory observation coop offline multiplayer'
   }
 ];
-function findGames(raw, previousIds = []) {
-  const q = fold(raw).replace(/\bco op\b/g, 'coop').replace(/\bis birlig/g, 'isbirlig')
-    .replace(/\bgo kart\b/g, 'gokart')
-    .replace(/\b(shu )?kart (oyun|duel)/g, (m, shu) => shu ? m : m.replace('kart','deste'))
-    .replace(/\b(on saniye|ten seconds|10 saniye|10 seconds)\b/g, '10 saniye sonra')
-    .replace(/\bzaman bulmaca\w*\b/g, 'time puzzle')
-    .replace(/\b(hayatta kal\w*|surviv\w*)\b/g,'survival')
-    .replace(/\b(chill|relax|rahatlatici|huzurlu)\b/g, 'sakin');
-  if (!q || /\b(yapiyorum|yapmak istiyorum|gelistiriyor\w*|gelistirmek istiyorum|tasarliyorum|i am building|i m making|my project)\b/.test(q)) return [];
 
-  const games = catalog.filter(g => ['game','arcade','party'].includes(g.kind));
-  const another = previousIds.length && /\b(baska\w*|bir tane daha|bir daha|daha fazla|bir oneri daha|diger\w*|another|more|others?|else)\b/.test(q);
-  const available = games.filter(g => !another || !previousIds.includes(g.id));
-  // Only normalized catalog strings enter these expressions. Prefer Derin Yankı over Yankı.
-  const matches = word => new RegExp('\\b' + word + '(?:yi|yu|ya|ye|i|u|in|un|si|su|nin|nun|dan|den|da|de|dir|dur|li|lu|lar|ler|lari|leri|s)?\\b').test(q);
-  let exact, longest = 0;
-  for (const game of available) {
-    for (const name of [game.tr, game.en].map(fold)) {
-      if (name.length > longest && matches(name)) {
-        exact = game;
-        longest = name.length;
-      }
-    }
-  }
-  if (exact) return [exact];
-
-  // Convert number words only in a player-count phrase, never "on" or "one" alone.
-  const tr = 'sifir bir iki uc dort bes alti yedi sekiz dokuz on onbir oniki'.split(' ');
-  const en = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
-  const numbered = q.replace(/\bon (bir|iki)\b/g,'on$1').replace(/\b[a-z]+\b/g, w => {
-    const n = Math.max(tr.indexOf(w), en.indexOf(w));
-    return n < 0 ? w : String(n);
-  });
-  const size = numbered.match(/\b(\d+) *(?:kisi\w*|oyuncu\w*|players?|people|of us|arkadasiz)\b|\b(?:for|we are|we re|group of) (\d+)\b/);
-  const solo = /\b(tek (?:basima|kisilik|oyunculu)|solo|alone|single player|by myself)\b/.test(q);
-  const count = size ? Number(size[1] || size[2]) : solo ? 1 : null;
-  const group = /\b(arkadas\w*la|arkadas\w* ile|beraber|birlikte|cok oyunculu|online|multiplayer|multi player|friends|with (?:a |my )?friend|together|coop|isbirligi)\b/.test(q);
-  const ranges = {
-    kart:[1,2], platform:[1,8], gece:[1,2], kale:[1,2], sabotaj:[4,8], kupa:[1,2], okcu:[1,2], lonca:[1,2],
-    party:[2,8], royale:[2,12], banka:[2,4], tren:[1,4], mutfak:[2,4], koridor:[1,4]
-  };
-
-  const ignore = new Set('ok on 10 lot son cok arkadas friends multiplayer oda alarm konak ortak fark saniye seconds zaman gecmis dikkat hayatta kalma'.split(' '));
-  const tags = g => [...new Set(fold(g.tags).split(' '))].filter(w => !ignore.has(w));
-  const last = new Set(games.filter(g => previousIds.includes(g.id)).flatMap(tags));
-  const ranked = [];
-  let hasTopic = false;
-  for (const g of available) {
-    const [min,max] = ranges[g.id] || [1,1];
-    const words = tags(g);
-    const hits = words.filter(matches).length;
-    if (hits) hasTopic = true;
-    if (count === null ? group && max === 1 : count < min || count > max) continue;
-    const related = another ? words.filter(w => last.has(w)).length : 0;
-    if (!hits && !another && !group && count === null) continue;
-    const room = g.kind === 'party' && (group || count > 1);
-    ranked.push({g, hits, related, room});
-  }
-  ranked.sort((a,b) => b.hits - a.hits || b.related - a.related || b.room - a.room);
-  const relevant = r => hasTopic ? r.hits : !ranked[0].related || r.related;
-  return ranked.filter(relevant).slice(0,3).map(r => r.g);
-}
-
-// All navigation comes from this catalog. Chat responses can only supply plain text.
 const fold = s => s.toLowerCase().replaceAll('ı','i').normalize('NFD')
   .replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ').trim();
-const byId = id => catalog.find(x => x.id === id);
+const byId = id => catalog.find(x=>x.id===id);
+const brand = /^(?:(?:hey|selam|merhaba|hi|hello|sayin) )?shu /;
+const gameRequest = /\b(oyun oner\w*|oyun oyna\w*|oyunlari\w*|ne oyn\w*|oyunlara|recommend a game|play a game|your games|show me games|birlikte oyn\w*|oyun bul\w*)\b/;
+const notGames = /\b(oyun (?:onerme\w*|istemiyorum|istemem|oynamak istemiyorum|olmasin)|oyundan bahsetme|sadece sohbet|muhabbet edelim|sohbet edelim|konusalim|just (?:talk|chat)|no games|don t (?:suggest|want) games)\b/;
+const contactRequest = /\b(iletisim\w*|ulasabilirim|eposta|e posta|mail adres\w*|contact|talk to the studio|studyoya ulas\w*|size ulas\w*|teklif al\w*)\b/;
+const projectAction = new Set(['project','new-project','draft']);
+
+function smallTalk(en) {
+  const t=(tr,eng)=>en?eng:tr;
+  let name='', greeted=false, chatting=false;
+  return (raw,q)=>{
+    if (/^(?:benim )?(?:adimi|ismimi) unut$|^forget my name$/.test(q)) {
+      name='';
+      return {clearContext:true,text:t('Tamam, bundan sonra adını kullanmayacağım.','Okay, I won’t use your name anymore.')};
+    }
+    if (/\b(adim ne\w*|ismim ne\w*|adimi hatirliyor musun|adimi unuttun mu|adimi biliyor musun|what (?:was|is) my name|what s my name|remember my name)\b/.test(q))
+      return {private:true,text:name?t('Adın '+name+'.','Your name is '+name+'.'):t('Henüz adını bilmiyorum. Sana nasıl hitap edeyim?','I don’t know yet. What should I call you?')};
+    // Keep names in the current guide instance. A name like Deniz is not a genre.
+    const match=raw.trim().match(/^(?:(?:merhaba|selam|hi|hello|hey)[\s,!]+)?(?:(?:benim\s+)?(?:ad[ıi]m|ismim)|my name is)\s+([\p{L}]{2,26})[!. ]*$/iu)
+      ||raw.trim().match(/^(?:bana|call me)\s+([\p{L}]{2,26})\s+(?:de|diye hitap et)[!. ]*$/iu)
+      ||raw.trim().match(/^call me\s+([\p{L}]{2,26})[!. ]*$/iu)
+      ||raw.trim().match(/^(?:merhaba|selam|hi|hello|hey)[\s,!]+(?:ben|i am|i['’]m)\s+([\p{L}]{2,26})[.! ]*$/iu)
+      ||raw.trim().match(/^(?:[Bb]en|[Ii] am|[Ii]['’]m)\s+(\p{Lu}\p{L}{1,25})[.! ]*$/u);
+    if(match && !/^(iyi\w*|kotu\w*|mutlu\w*|yorgun\w*|happy|fine|tired|sad|ok|bored|alone|solo|kim|ne|nedir|olur)$/.test(fold(match[1]))){
+      name=match[1].slice(0,1).toLocaleUpperCase(en?'en':'tr')+match[1].slice(1);
+      return {private:true,text:t('Memnun oldum '+name+'! Bugün neler yapıyorsun?','Nice to meet you, '+name+'! How’s your day going?')};
+    }
+    if (/^(selam\w*|merhaba+|meraba|hey|slm|sa|s a|hello|hi|gunaydin|iyi aksamlar|iyi gunler)( shu)?$/.test(q)){
+      const who=name?' '+name:'';
+      const text=greeted?t('Buradayım'+who+', seni dinliyorum.','Still here'+who+'. I’m listening.'):
+        t('Selam'+who+'! Bugün nasıl gidiyor?','Hey'+who+'! How’s your day going?');
+      greeted=true;
+      return {text,private:!!name};
+    }
+    if (/^(?:sen |senin )?(kimsin|nesin|adin ne|adin neydi|ismin ne|gercek misin|insan misin|yapay zeka misin|who are you|what s your name|are you real|are you human)$/.test(q))
+      return {text:t('Ben SHU, Erashu Studio’nun sanal rehberiyim. Klavyenin üstünde duran kırmızı arkadaş benim.','I’m SHU, the virtual guide at Erashu Studio. I’m the little red one on the keyboard.')};
+    if (/^(?:selam |merhaba |ben de iyiyim |iyiyim |hey )?(?:sen |shu )?(?:nasilsin\w*|naberr*|nbr|napion|napiyon|ne haber|nasil gidiyor|how are you|what s up)(?: shu| sen)?$/.test(q)){
+      const again=chatting;
+      chatting=true;
+      return {text:again?t('İyiyim, sağ ol. Senin gündeminde neler var?','Doing well, thanks. What’s on your mind?'):
+        t('İyiyim, klavyenin üstünde takılıyorum. Sen nasılsın?','Doing well, hanging out on the keyboard. How about you?')};
+    }
+    if (/^(?:ben de |ben )?(?:cok )?(?:iyi|iyiyim|iyim|iyiyiz|fena degil|guzel|harika|i m good|great|good|doing well|fine)(?: sag ol| tesekkurler| thanks)?$/.test(q))
+      return {text:t('Sevindim! Bugün seni en çok ne keyiflendirdi?','Glad to hear it! What was the best part of your day?')};
+    if (/^(?:cok )?(?:tesekkur\w*(?: ederim)?|sag ol\w*|sagol\w*|eyv\w*|thanks|thank you)(?: shu)?$/.test(q))
+      return {text:t('Rica ederim!','You’re welcome!')};
+    if (/^(gorusuruz|hosca kal|bay bay|bye|goodbye|see you)$/.test(q))
+      return {text:t('Görüşürüz, yine uğra!','See you next time!')};
+    if (/^(?:shu )?(?:sohbet|muhabbet|konusalim|sadece sohbet|sohbet edelim|let s chat|just chat)$/.test(q))
+      return {text:t('Olur, dinliyorum. Bugün aklında en çok ne var?','Sure, I’m listening. What’s on your mind today?')};
+    if ((notGames.test(q)&&!/\b(korku|yaris|savas|futbol|bulmaca|strateji|horror|racing)\b/.test(q))||/\b(moralim|canim sikkin|uzgunum|yalnizim|dertles\w*|icimi dok\w*|kotu hissediyorum|i feel|feeling down|just listen)\b/.test(q))
+      return {ai:true,text:t('Buradayım. İstersen seni dinleyebilirim.','I’m here. I can just listen if you like.')};
+    if (/^(?:sen )?(?:malsin|salak\w*|aptal\w*|anlamiyorsun|anlamadin|beni anlamadin|hic anlamadin|yanlis anladin|you got it wrong|you misunderstood|you re dumb)$/.test(q))
+      return {ai:true,text:t('Seni yanlış anlamış olabilirim. Hangi kısmı kaçırdım?','I may have misunderstood. What did I miss?')};
+  };
+}
 
 export function guide(en) {
-  const t = (tr,eng) => en ? eng : tr;
-  const home = t('/','/en.html');
-  const arcade = '/arcade/oyunlar.html?lang='+t('tr','en');
-  const room = '/arcade/sosyal.html?lang='+t('tr','en');
-  const link = (label,url) => ({label,url});
-  const all = link(t('16 klasiği gör','Browse 16 classics'),arcade);
-  const rooms = link(t('Arkadaş odasına git','Visit the game lobby'),room);
-  const contact = {label:t('İletişim formunu aç','Open contact form'),action:'contact'};
-  const projects = link(t('Tüm projeler','See all projects'),home+'#projeler');
-  const intro = t('Aklındaki fikri dinleyeyim. Ne yapmak istiyorsun?','I’m listening. What would you like to build?');
-  const start = t('Projeni anlat','Share your idea');
-  let recent = [], project = null, collecting = false;
-  const draft = () => project && project.lines.length ? project.lines.join('\n\n') : '';
-  const draftAction = {label:t('Taslağı gözden geçir','Review draft'),action:'draft'};
-
-  function play(items,text) {
-    const entries = items.map(x=>typeof x==='string'?byId(x):x).filter(Boolean);
-    recent = entries.map(x=>x.id);
-    return {text,entries,actions:entries.some(x=>x.kind==='party')?[rooms]:[all,rooms]};
+  const t=(tr,eng)=>en?eng:tr;
+  const home=t('/','/en.html');
+  const link=(label,url)=>({label,url});
+  const all=link(t('16 klasiği gör','Browse 16 classics'),'/arcade/oyunlar.html?lang='+t('tr','en'));
+  const rooms=link(t('Arkadaş odasına git','Visit the game lobby'),'/arcade/sosyal.html?lang='+t('tr','en'));
+  const contact={label:t('İletişim formunu aç','Open contact form'),action:'contact'};
+  const projects=link(t('Tüm projeler','See all projects'),home+'#projeler');
+  const studio=link(t('Stüdyoyu tanı','Meet the studio'),home+'#studyo');
+  const explore={label:t('Oyun bul','Find a game'),action:'games'};
+  const start={label:t('Projeni anlat','Share your idea'),action:'project'};
+  const project=createProject(en);
+  const chat=smallTalk(en);
+  const games=createGames(catalog,en);
+  let lastPage, riddle=false;
+  function page(text,actions,entries=[]){
+    project.pause();
+    lastPage=entries.length===1?entries[0]:null;
+    return {text,actions,entries};
   }
-  function projectReply(raw,q) {
-    const lines = project.lines;
-    if (/^(vazgec|iptal|konuyu degistir|cancel|stop|never mind)$/.test(q)) {
-      project=null;collecting=false;
-      return {clearContext:true,text:t('Peki, taslağı bıraktım. Bir oyun seçelim mi?','I’ve dropped the draft. Shall we find a game?')};
-    }
-    if (/^(ozetle|taslak|taslagi goster|tamam|bitti|gonder|ilet|hazir|summary|summarize|done|send it|finish)$/.test(q))
-      return lines.length ? {draft:true} : {text:intro};
-    if (lines.length && draft().length+raw.length+2>1200) {
-      return {text:t('Formda 1.200 karakterlik yer var. Son cümleni eklemeden önce taslağı biraz kısaltalım.','The form takes 1,200 characters. Shorten the draft before adding that last message.'),draft:true,unsaved:raw};
-    }
-    if (!project.type) {
-      if (/oyun|game|platformer/.test(q)) project.type='game';
-      else if (/mobil|uygulama|android|ios|\bapp\b/.test(q)) project.type='mobile';
-      else if (/web|site|e ticaret|internet sayfa/.test(q)) project.type='web';
-    }
-    lines.push(raw);
-    const first = project.type==='game'
-      ? t('Oyuncunun ilk turda ne yapmasını hayal ediyorsun?','What do you picture the player doing in their first round?')
-      : project.type==='web'
-      ? t('Siteye gelen birinin ilk olarak ne yapabilmesini istersin?','What should a visitor be able to do first?')
-      : t('Bunu kim kullanacak ve hangi işini kolaylaştıracak?','Who is it for and what would it help them do?');
-    const follow = t('İlk sürümde tek bir özellik seçsen bu ne olurdu?','If you could keep just one feature in the first version, what would it be?');
-    const wrap = t('Bunu da taslağına ekledim. Dilersen bir ayrıntı daha anlat ya da yazdıklarını birlikte gözden geçirelim.','I’ve added that to your draft. Tell me more, or take a look at what we have so far.');
-    return {text:[first,follow][lines.length-1]||wrap,ai:true,actions:[draftAction]};
+  function recommend(raw,action){
+    const result=games(raw,action);
+    if(!result)return;
+    project.pause();
+    lastPage=null;
+    const {askAI,...data}=result;
+    return {...data,ai:!!askAI,actions:result.entries?.some(x=>x.kind==='party')?[rooms]:[all,rooms]};
   }
-
-  function respond(raw,action) {
+  function software(item){
+    const text=item.id==='menu'
+      ? t('Masadaki QR kodla menüyü açıp garsona not bırakıyorsun. Servis ekibi notu kontrol edip ürünleri adisyona ekliyor.',
+        'Guests scan a code at their table and leave a note for the server. Staff review it and add items to the bill.')
+      : t('Derslerini, buluşmalarını ve alışkanlıklarını tek bir zaman çizelgesinde görüyorsun. Android pilot sürümüne de buradan ulaşabilirsin.',
+        'Classes, meetups and habits share one timeline. The Android pilot is available from the project page.');
+    return page(text,[link(t('Demoyu aç','Try the demo'),(en?item.pathEn:item.path)+'#demo')],[item]);
+  }
+  function route(raw,action) {
+    const q=fold(raw).replace(brand,'');
+    if(projectAction.has(action))return project.reply(raw,action);
+    if(action==='games')return recommend(raw,action);
+    if(action==='pages'||/^(?:siteyi gezdir|neler yapabiliyorsun|ne yapabilirsin|yardim|show me around|help|what can you do)$/.test(q))
+      return page(t('Buradan bir demo seçebilir, oyunlara geçebilir ya da bana fikrini anlatabilirsin.','Try a demo, browse games or tell me about your idea.'),
+        [projects,all,rooms,studio,contact,start],[byId('menu'),byId('reminder')]);
+    if(riddle){
+      riddle=false;
+      if(/\b(cukur|delik|hole|kuyu)\b/.test(q))return {text:t('Bildin! Toprağı aldıkça çukur büyür.','Exactly! The more you dig out, the bigger the hole.')};
+      if(/^(ipucu|hint|bir ipucu|yardim)$/.test(q)){
+        riddle=true;
+        return {text:t('Bir kürek düşün.','Imagine you have a shovel.')};
+      }
+      if(/^(ne|bilmem|cevap|cevabi ne|bilmiyorum|pes|what|i give up|i don t know)$/.test(q))
+        return {text:t('Çukur! İçinden toprak aldıkça büyür.','A hole! The more soil you take out, the bigger it gets.')};
+    }
+    const casual=chat(raw,q);
+    if(casual){
+      if(notGames.test(q))project.pause();
+      return casual;
+    }
+    if (/\b(benimle|seninle)\b.*\b(oynar misin|oynayalim mi|oynayabilir miyiz)\b|\b(play with me|play with you)\b/.test(q))
+    {
+      project.pause();riddle=true;
+      return {text:t('Bir oyun odasına katılamıyorum ama burada bilmece oynayabiliriz. Ne kadar çok alırsan o kadar büyüyen şey nedir?', 'I can’t join a game room, but we can try a riddle here. What gets bigger the more you take away?')};
+    }
+    if (/\b(kim kurdu|kurucusu kim|sahibi kim|kime ait|who founded|who owns)\b/.test(q) && /\b(erashu|studyo\w*|studio)\b/.test(q))
+      return page(t('Stüdyo sayfasında kurucunun adı yazmıyor. İstersen doğrudan stüdyoya sorabilirsin.','The studio page doesn’t name a founder. You can ask the studio directly.'),[studio,contact]);
+    if(gameRequest.test(q)||/^(oyunlar|oyun|games|arcade oyunlari)$/.test(q)){
+      const result=recommend(raw);
+      if(result)return result;
+    }
+    const asksForSite=/\b(goster\w*|ac|git\w*|gotur\w*|yonlendir\w*|gec\w*|ulas\w*|sayfa\w*|nerede|nerden|nereden|formunu|open|show me|take me|where|how do i contact)\b/.test(q);
+    const projectFeature=/\b(olsun|ozelligi|tasarliyorum|yapmak|ekle\w*|yapiyorum|yaptirmak|gelistir\w*|icermeli|include|should have|making|building)\b/.test(q);
+    if(!projectFeature&&/\b(sosyal medya|instagram|tiktok|youtube|github|social media)\b/.test(q) &&
+       (!project.active()||asksForSite) && !/\b(benim|kendi|ben|my|api|kanalim|hesabim)\b/.test(q))
+      return page(t('Erashu Studio’yu bu hesaplardan takip edebilirsin.','Here are Erashu Studio’s official profiles.'),
+        [link('Instagram','https://www.instagram.com/erashustudio/'),link('YouTube','https://www.youtube.com/@erashustudio'),link('TikTok','https://www.tiktok.com/@erashu.studio'),link('GitHub','https://github.com/erashustudio')]);
+    if (!projectFeature && (asksForSite||!project.active()||/^(iletisim|contact|gizlilik|privacy|projeler|projects|studyo|studio|arcade)$/.test(q))){
+      if(contactRequest.test(q))
+        return page(t('info@erashustudio.com adresine yazabilir veya iletişim formunu kullanabilirsin.','Email info@erashustudio.com or use the contact form.'),
+          [...(project.draft()?[{label:t('Taslağımı aç','Review draft'),action:'draft'}]:[]),contact,link(t('İletişim bilgileri','Contact details'),home+'#iletisim')]);
+      if (/\b(gizlilik|privacy|kvkk|cerez|cookies)\b/.test(q))
+        return page(t('Sohbeti üstteki sıfırlama düğmesiyle temizleyebilirsin.','Use the reset button above to clear the conversation.'),[link(t('Gizlilik','Privacy'),t('/gizlilik.html#shu','/privacy.html#shu'))]);
+      if (/\b(projeler\w*|referans\w*|portfoy\w*|portfolio|your projects|all projects|projects)\b/.test(q))
+        return page(t('Projeleri doğrudan tarayıcında deneyebilirsin.','You can try these projects in your browser.'),[projects,explore],[byId('menu'),byId('reminder')]);
+      if (/\b(tanitim film|showreel|studio film|studio reel|bir dokunus)/.test(q))
+        return page(t('Bir Dokunuş’ta benimle stüdyoyu gezebilirsin.','Take a tour of the studio in our short film.'),[{action:'film',label:t('Filmi izle','Watch the film')}]);
+      if (/\b(ana sayfa\w*|home page|anasayfa\w*)\b/.test(q)||q==='home')
+        return page(t('Başa dönelim.','Back to the start.'),[link(t('Ana sayfa','Home'),home+'#ana-sayfa')]);
+      if (/^(?:beni )?(?:erashu )?(arcade|oyun salonu\w*|klasikler|klasik oyunlar|arkadas odasi\w*|lobi\w*|lobby|friend rooms?)$/.test(q) ||
+          (asksForSite && /\b(arcade|arkadas odasi\w*|lobi\w*|lobby|oyun salonu\w*)\b/.test(q)))
+        return page(t('16 klasiği keşfet veya arkadaşlarınla bir oda kur. Aynı odada altı oyun arasında geçiş yapabilirsin.','Explore 16 classics, or switch between six games in one room with friends.'),
+          /oda|lob/.test(q)?[rooms,all]:[all,rooms]);
+      if (/^(siz kimsiniz|hakk(inizda|inda)|studyo|studio|about|erashu studio|neler yapiyorsunuz|ne yapiyorsunuz|who are you guys)\b/.test(q)||/^(erashu|erashu nedir|what is erashu)$/.test(q)||(asksForSite&&/\b(studyo\w*|studio)\b/.test(q)))
+        return page(t('Erashu Studio kişisel bir portföy. Burada Unreal Engine ile geliştirilen oyunları, web projelerini ve mobil uygulamaları deneyebilirsin.',
+          'Erashu Studio is a personal portfolio featuring Unreal Engine games, web projects and mobile apps.'),[studio,projects,explore]);
+    }
+    if (/\b(fiyat\w*|teklif|kac tl|butce\w*|kac para|kac gunde|price|budget|how much)\b/.test(q)&&
+        (raw.includes('?')||/\b(nedir|ne|kac|soru|price|how much|ne kadar|kac para|kac tl|kac gunde)\b/.test(q)))
+      return {text:t('Kesin fiyat veya süre veremem. Projenin kapsamını netleştirip stüdyoya sorabiliriz.','I can’t quote a price or deadline. We can outline the scope for the studio.'),actions:project.draft()?[{label:t('Taslağımı aç','Review draft'),action:'draft'},contact]:[start,contact]};
+    const note=project.reply(raw);
+    if(note){lastPage=null;return note}
+    if ((asksForSite&&/\b(uygulama\w*|app)\b/.test(q))||/\b(hatirlatici\w*|reminder|android uygulama\w*|mobil uygulama\w*|mobile app|qr|karekod\w*|restoran menu\w*|restaurant menu)\b/.test(q))
+      return software(byId(/qr|menu|karekod/.test(q)?'menu':'reminder'));
+    if(lastPage && /^(?:peki )?(?:(?:bu|o|bunu|onu|it) )?(ne ise yar\w*|nasil calis\w*|ne yapiyor|ac|demoyu ac|open it|how does it work|what does it do)\b/.test(q))
+      return page(lastPage.id==='menu'
+        ? t('Demoda bir ürün seç, masaya not yaz ve servis ekranına geç. Notu adisyona nasıl eklediğini orada görebilirsin.',
+          'In the demo, choose an item, write a table note and switch to the staff view to put it on the bill.')
+        : t('Demoda “Plan ekle”ye dokun. Saati, konumu ve hatırlatma zamanını seçip kaydedebilirsin.',
+          'Choose “Add plan” in the demo. Pick a time, location and reminder, then save.'),
+        [link(t('Demoyu aç','Try the demo'),(en?lastPage.pathEn:lastPage.path)+'#demo')],[lastPage]);
+    const game=recommend(raw);
+    if(game)return game;
+    return {ai:true,text:t('Biraz daha açar mısın? Neyi merak ettiğini anlamak istiyorum.','Could you tell me a little more about what you have in mind?')};
+  }
+  // Only explicit commands with a unique, catalog-backed destination can navigate.
+  let choices=[];
+  function respond(raw,action){
     const q=fold(raw);
-    const picks=()=>play(['parazit','aether','jam'],t('Hikâye için Yankı, biraz hız için Aether Leap derim. Hangisi sana daha yakın?','I’d pick Yankı for the story or Aether Leap for the rush. Which sounds more like you?'));
-    if(action==='games'||action==='pages') collecting=false;
-    if(action==='games') return picks();
-    if(action==='pages') return {text:t('Nereye gitmek istersin?','Where would you like to go?'),
-      actions:[projects,all,rooms,link(t('Stüdyo','Studio'),home+'#studyo'),contact],
-      entries:[byId('menu'),byId('reminder')]};
-    if(action==='project'||/^(bir |yeni bir |sana bir )?(projem|proje fikrim|oyun fikrim|fikrim|bir fikrim) var$|^(i have an idea|i have a project|projemi anlatmak istiyorum|bir proje anlatmak istiyorum|fikrimi anlatmak istiyorum)$/.test(q)){
-      collecting=true;
-      project ||= {lines:[]};
-      return draft()?{text:t('Dinliyorum, ne ekleyelim?','I’m listening. What would you add?'),actions:[draftAction]}:{text:intro,projectIntro:true};
+    if(!action){
+      const pointer=/^(?:lutfen )?(?:onu ac|bunu ac|oyunu ac|ac|open it|play it|open this one)$/.test(q);
+      const ordinal=['ilkini ac|birinciyi ac|open (?:the )?first(?: one)?','ikinciyi ac|ikincisini ac|open (?:the )?second(?: one)?','ucuncuyu ac|ucuncusunu ac|open (?:the )?third(?: one)?']
+        .findIndex(s=>new RegExp('^(?:'+s+')$').test(q));
+      let item;
+      if(choices.length&&(pointer||ordinal>=0)){
+        item=pointer ? (choices.length===1?choices[0]:null) : choices[ordinal];
+        if(!item)return {text:t('Hangisini açayım?','Which one should I open?'),
+          actions:choices.map(c=>link(en?c.en:c.tr,en?c.pathEn:c.path))};
+      }else{
+        const named=q.match(/^(?:lutfen )?(.+?) (?:ac|oyna|sayfasini ac)$|^(?:please )?(?:open|play) (.+)$/);
+        if(named){
+          const name=(named[1]||named[2]).replace(/ (yi|yu|i|u)$/,'');
+          item=catalog.find(c=>[fold(c.tr),fold(c.en)].includes(name));
+        }
+      }
+      if(item){
+        project.pause();
+        choices=[item];
+        const title=en?item.en:item.tr;
+        const target=en?item.pathEn:item.path;
+        return {navigate:target,text:t('Seçtiğin oyun veya proje hazır.','Your selection is ready.'),
+          entries:[item],actions:[link(title+t(' · Aç',' · Open'),target)]};
+      }
     }
-    if(action==='draft'||(draft()&&/^(ozetle|taslak|taslagi goster|review draft|summary)$/.test(q)))
-      return draft()?{draft:true}:{text:intro,actions:[{label:start,action:'project'}]};
-    const wantsGame=/\b(oyun oner|oyun oyna\w*|oyunlari goster|oyunlariniz|oyunlara|recommend a game|play a game|your games)\b/.test(q)||q==='oyunlar';
-    const wantsProject=/\b(projem|fikrim|yapmak istiyorum|yaptirmak|tasarliyorum|gelistiriyorum|gelistirmek istiyorum|yapiyorum|kurmak istiyorum|i m building|i want to build|my project|my idea|developing|i m making|i need a (site|website|game|app))\b/.test(q)
-      ||/\b(site|sitesi|uygulama|yazilim) (lazim|istiyorum|dusunuyorum|yapacagim)\b/.test(q);
-    if(wantsGame) collecting=false;
-    if(wantsProject || (collecting && /\b(olsun|ekle\w*|istiyorum|icermeli|include|would like|we need|should have)\b/.test(q))){
-      collecting=true;
-      project ||= {lines:[]};
-      return projectReply(raw,q);
-    }
-    if (/\b(iletisim\w*|contact|mail|eposta|e posta|ulasabilirim|talk to the studio|studyoya ulas)\b/.test(q))
-      return {text:t('Stüdyoya buradan yazabilirsin. Göndermeden önce metnini düzenleyebilirsin.','Write to the studio here. You can edit your message before you send it.'),
-        actions:draft()?[draftAction,contact]:[contact,link(t('İletişim bilgileri','Contact details'),home+'#iletisim')]};
-    if (/\b(gizlilik|privacy|kvkk|cerez|cookies)\b/.test(q))
-      return {text:t('Sohbeti üstteki sıfırlama düğmesiyle temizleyebilirsin.','Use the reset button above to clear this conversation.'),actions:[link(t('Gizlilik','Privacy'),t('/gizlilik.html','/privacy.html'))]};
-    if (/\b(projeleriniz|projeleri goster|referans|portfoy|portfolio|your projects|all projects|tum projeler|projeler|projects)\b/.test(q))
-      return {text:t('Stüdyo projelerinin bazılarını burada deneyebilirsin.','You can try some of the studio’s projects here.'),actions:[projects,all],entries:[byId('menu'),byId('reminder')]};
-    if (/\b(tanitim film|showreel|studio film|studio reel)/.test(q))
-      return {text:t('Bir Dokunuş’ta benimle stüdyoyu gezebilirsin.','Take a tour of the studio with me in the short film.'),actions:[{action:'film',label:t('Filmi izle','Watch the film')}]};
-    if (/^(ana sayfa|home|anasayfa)/.test(q)) return {text:t('Başa dönelim.','Back to the start.'),actions:[link(t('Ana sayfa','Home'),home+'#ana-sayfa')]};
-    if (/^(siz kimsiniz|hakk(inizda|inda)|studyo|studio|about|erashu(?! arcade)|neler yapiyorsunuz|ne yapiyorsunuz|who are you guys)/.test(q))
-      return {text:t('Erashu Studio’da oyun, web ve mobil uygulama projelerini keşfedebilirsin.','Erashu Studio is home to games, websites and mobile apps.'),actions:[link(t('Stüdyoyu tanı','Meet the studio'),home+'#studyo'),projects]};
-    if (collecting) return projectReply(raw,q);
-    if (/\b(hatirlatici\w*|hatirlat|reminder|android|mobil uygulama|mobile app|qr|menu\w*|restoran|karekod|restaurant)\b/.test(q)) {
-      const item=byId(/qr|menu|restoran|karekod|restaurant/.test(q)?'menu':'reminder');
-      return {text:t('Bir göz atmak ister misin? Demoyu tarayıcından deneyebilirsin.','Want to try it? The demo runs right in your browser.'),entries:[item],actions:[projects]};
-    }
-    if (/\b(arcade|oyun salonu\w*|klasikler|klasik oyunlar|arkadas odasi\w*|lobi|lobby|friend rooms?)\b/.test(q))
-      return {text:t('16 klasiği keşfedebilir ya da arkadaşlarınla bir oda kurup altı oyun arasında geçebilirsin.','Explore 16 classics, or set up a room with friends and switch between six games.'),actions:[all,rooms]};
-    const games=findGames(raw,recent);
-    if(games.length) return play(games,games.length===1?t('Bu tam sana göre olabilir.','This might be your pick.'):t('Şunlara bir bak, hangisini deneyelim?','Take a look. Which one shall we try?'));
-    if (/\b(\d+\s*(kisi\w*|oyuncu\w*|players?|people|of us)|kisilik|kisiyiz|players|arkadaslarimla|multiplayer)\b/.test(q))
-      return {text:t('Bu kişi sayısı ve türe uygun bir eşleşme bulamadım. Arkadaş odalarında en fazla 12 kişiyle SHU Royale oynanabiliyor.','I couldn’t match that group size and genre. SHU Royale fits up to 12 people in a friend room.'),actions:[rooms,all]};
-    if (/\b(oyun\w*|oyna\w*|game\w*|play|arcade|oner\w*|ne oynasam)\b/.test(q)) return picks();
-    if (/^(selam|merhaba|hey|slm|sa|hello|hi|gunaydin|iyi aksamlar|iyi gunler)( shu)?$/.test(q))
-      return {text:t('Selam! Bugün oyun mu arıyorsun, yoksa aklında bir fikir mi var?','Hey! Are you here to play or do you have something in mind?'),actions:[{label:t('Oyun öner','Pick a game'),action:'games'},{label:start,action:'project'}]};
-    if (/tesekkur|sag ol|sagol|thanks|thank you/.test(q)) return {text:t('Rica ederim! İyi eğlenceler.','Anytime! Have fun.')};
-    if (/nasilsin|naber|how are you/.test(q)) return {text:t('Keyfim yerinde, az önce klavyenin üstünde bir tur attım. Sen nasılsın?','Pretty good! I just took a stroll across the keyboard. How are you?'),ai:true};
-    if (/kimsin|nesin|ne yapabili|who are you|what can you|gercek misin/.test(q))
-      return {text:t('Ben SHU, Erashu Studio’nun sanal rehberiyim. Zevkine göre bir oyun bulabilir veya fikrini bir proje taslağına çevirmene yardım edebilirim.','I’m SHU, the virtual guide at Erashu Studio. I can find you a game or help you turn an idea into a project brief.'),actions:[projects,{label:start,action:'project'}]};
-    return {text:t('Biraz daha anlatır mısın? Bir oyun türü söyleyebilir ya da fikrini birlikte şekillendirebiliriz.','Tell me a little more. We can find a game by genre or sketch out your idea.'),ai:true,actions:[{label:t('Oyun bul','Find a game'),action:'games'},{label:start,action:'project'}]};
+    const result=route(raw,action);
+    choices=result.entries||[];
+    return result;
   }
-  function updateDraft(value){
-    if(project) project.lines=value.trim()?[value.trim()]:[];
-  }
-  return {respond,draft,updateDraft,type:()=>project?.type};
+  return {respond,draft:project.draft,type:project.type,updateDraft:project.updateDraft};
 }
