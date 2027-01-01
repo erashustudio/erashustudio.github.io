@@ -2,7 +2,8 @@
    running match on update. The previous worker lives until its last tab closes. */
 'use strict';
 const prefix = 'erashu-arcade:';
-const release = prefix + 'arcade-19';
+const edition = 'arcade-20';
+const release = prefix + edition;
 const scope = self.registration.scope;
 const absolute = path => new URL(path, scope).href;
 self.addEventListener('notificationclick', event => {
@@ -36,7 +37,11 @@ const artwork = new Set([
 ].map(absolute));
 
 async function publicAsset(url, cacheMode = 'no-cache') {
-  const response = await fetch(url, {
+  // The edge may serve an older unversioned file for hours. Pin shell
+  // downloads to this release, using only the worker's own version.
+  // Keep canonical cache keys for offline links and old launch URLs.
+  const source = shell.has(url) ? url + '?v=' + edition : url;
+  const response = await fetch(source, {
     credentials: 'omit', redirect: 'error', mode: 'same-origin', referrerPolicy: 'no-referrer',
     cache: cacheMode
   });

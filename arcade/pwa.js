@@ -140,7 +140,7 @@
     if (!supported) return announce(false);
     try {
       const sw = navigator.serviceWorker;
-      if (navigator.onLine) await sw.register('./sw.js', {scope: './', updateViaCache: 'none'});
+      if (navigator.onLine) await sw.register('./sw.js?v=20', {scope: './', updateViaCache: 'none'});
       const reg = await sw.getRegistration('./');
       if (!reg) return announce(false);
       if (reg.waiting || reg.active) return check(reg.active);
