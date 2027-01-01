@@ -7,6 +7,8 @@ const save=(key,val,persist=false)=>{try{const area=persist?localStorage:session
 const url=new URL(location.href);
 let en=url.searchParams.has('lang')?url.searchParams.get('lang')==='en':!!load('ea2.en',true);
 let model=null,room=null,selected='party',offline=null,stopGame=null,offset=0,offlineTimer;
+const requestedGame=url.searchParams.get('game');
+if(Object.hasOwn(catalog,requestedGame))selected=requestedGame;
 let sock,connected=false,opening=false,intent=null,loginDraft=null,retry,heartbeat,lastPong,delay=1000,noticeTimer;
 const key='ea.social.account.v1';
 const validAccount=a=>a&&typeof a.id==='string'&&/^[A-Z2-9]{8}$/.test(a.id)&&typeof a.secret==='string'&&/^[a-f0-9]{48}$/.test(a.secret);

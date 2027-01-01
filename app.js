@@ -180,7 +180,7 @@ async function loadDock(){
   await loadSceneLibrary();
   const model=mobile.matches?await window.ErashuScene.prepareDock():null;
   mountDock(model);
-  if(detail.open||brief.open||cinema.open)scene?.pause(true)
+  if(detail.open||brief.open||cinema.open||$('#shu-chat')?.open)scene?.pause(true)
  }catch(e){
   console.warn('Equipment viewer',e);
   $('.inline-tools').hidden=$('.inspect').hidden=$('#artifact').hidden=$('.charge').hidden=true;
@@ -285,7 +285,7 @@ function playClip(v){
  })
 }
 function syncClips(){
- const active=allow&&!document.hidden&&!detail.open&&!brief.open&&!viewer.open&&!cinema.open;
+ const active=allow&&!document.hidden&&!detail.open&&!brief.open&&!viewer.open&&!cinema.open&&!$('#shu-chat')?.open;
  // Only one decoder is needed for stacked mobile previews. Keep the
  // current clip on equal visibility to avoid switching back and forth.
  let lead;
@@ -771,6 +771,18 @@ function showBrief(category){
  }
  scene?.pause(true);brief.showModal();syncClips();brief.scrollTop=0
 }
+document.addEventListener('shu:visibility',()=>{
+ scene?.pause(!!document.querySelector('dialog[open]'));
+ syncClips();
+ queueLayout()
+});
+// Only a visitor's explicit transfer opens a populated draft. Submission stays manual.
+document.addEventListener('shu:brief',({detail})=>{
+ if(send.disabled||!detail?.text||detail.text.length>idea.maxLength)return;
+ showBrief(detail.type||'general');
+ idea.value=detail.text;
+ idea.dispatchEvent(new Event('input',{bubbles:true}));
+});
 for(const button of $$('.start'))button.onclick=()=>showBrief();
 function contactLink(){
  const category=location.hash.match(/^#(?:iletisim|teklif)-(web|mobil)$/)?.[1];

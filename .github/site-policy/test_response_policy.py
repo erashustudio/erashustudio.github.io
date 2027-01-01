@@ -56,15 +56,19 @@ class ResponsePolicyTests(TestCase):
                 header = values(0 if name in HOME else 1)['Content-Security-Policy']
                 if name == 'arcade/sosyal.html':
                     self.assertEqual(page.csp[0], "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'")
-                    self.assertNotIn('/stats.js', data)
+                    # Room pages use the shared opt-in control, with no third-party collection.
+                    stats = (ROOT / 'stats.js').read_text(encoding='utf8')
+                    self.assertIn("if(!live||!choice.studio)", stats)
+                    self.assertIn("if(live&&!social)", stats)
+                    self.assertIn("if(social&&new URLSearchParams(location.search).get('cihaz')==='1')return", stats)
+                    self.assertIn("fetch('/_studio/metrics'", stats)
                     self.assertNotIn('googletagmanager', data)
                     self.assertIn("frame-ancestors 'none'", header)
                 else:
                     self.assertEqual(header, page.csp[0] + "; frame-ancestors 'none'")
                 self.assertEqual('https://formsubmit.co' in header, name in HOME)
                 self.assertIn('https://www.googletagmanager.com', header)
-                if name != 'arcade/sosyal.html':
-                    self.assertIn('src="/stats.js?', data)
+                self.assertEqual(data.count('src="/stats.js?'), 1)
 
     def test_style_compatibility(self):
         for path in ROOT.glob('*.js'):

@@ -1,0 +1,121 @@
+/* The existing host is the primary chat button. A compact copy follows below the hero. */
+.shu.can-chat .hello {
+  display:flex;align-items:center;gap:.55em;pointer-events:auto;opacity:1;transform:translate(-50%,0);
+  padding:.72em 1em;box-shadow:0 4px 26px #0007
+}
+.shu.can-chat .hello svg {order:-1;width:1.34em;height:1.34em;color:#d21c14;stroke-width:2.2}
+.shu.can-chat:hover .hello,.shu.can-chat:focus-visible .hello{transform:translate(-50%,-4px)}
+.shu.can-chat .hello svg,#shu-launch svg,#shu-chat svg {
+  flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.85
+}
+#shu-launch {
+  position:fixed;bottom:max(22px,env(safe-area-inset-bottom));right:clamp(18px,2.5vw,42px);z-index:18;
+  display:flex;align-items:center;gap:8px;padding:0 18px 0 0;border-radius:28px;background:#171415;
+  color:var(--white);box-shadow:0 6px 32px #0008;border:1px solid #ffffff42;font-weight:650;font-size:.94rem
+}
+#shu-launch img{width:56px;height:50px;object-fit:contain;transform:scale(1.45) translateY(-3px)}
+#shu-launch svg{width:20px;height:20px;color:#ff6154}
+#shu-launch:hover{border-color:#ff5546;background:#291a1a}
+#shu-launch[hidden],body:has(dialog[open],header.menu-open) #shu-launch,#shu-chat [hidden]{display:none}
+#shu-chat {
+  --sc-coral:#ff665a;--sc-stroke:#ffffff20;
+  position:fixed;inset:auto clamp(18px,2.5vw,42px) 24px auto;margin:0;
+  width:min(410px,calc(100vw - 36px));height:min(650px,100dvh - 48px);max-width:none;max-height:none;
+  background:#111012;color:var(--white);overflow:hidden;border:1px solid #ffffff2b;
+  box-shadow:0 24px 90px #000b,0 0 90px #ff251c0f;letter-spacing:-.02em;
+  font-size:15px;line-height:1.48;grid-template-rows:auto minmax(0,1fr) auto
+}
+#shu-chat[open]{display:grid;animation-duration:.23s}
+#shu-chat::backdrop{background:#06020669;backdrop-filter:blur(4px)}
+#shu-chat svg{width:20px;height:20px}
+#shu-chat :focus-visible{outline:2px solid #ff8d7a;outline-offset:2px}
+.sc-top,.sc-info,.sc-compose,.sc-icon,.sc-submit,.sc-menu button,.sc-links>*,.sc-card{display:flex;align-items:center}
+.sc-top{gap:4px;padding:13px 15px 13px 20px;border-bottom:1px solid var(--sc-stroke)}
+.sc-top img{width:42px;margin-right:10px}
+.sc-top strong{font-size:1.04rem;letter-spacing:-.04em;margin-right:auto}
+.sc-icon,.sc-submit{justify-content:center;width:38px;height:38px;border-radius:50%;flex:none}
+.sc-icon{color:#e7dfda}
+.sc-icon:last-child{background:#ffffff0e}
+.sc-icon:hover,.sc-icon:last-child:hover{background:#ffffff21}
+.sc-feed{
+  position:relative;overflow:auto;padding:16px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent;
+  overscroll-behavior:contain;overflow-wrap:anywhere
+}
+#shu-chat .sc-feed:focus-visible{outline-offset:-2px}
+.sc-intro {
+  min-height:155px;padding:22px;display:flex;flex-direction:column;justify-content:center;gap:10px;
+  border-radius:17px;background:
+    url(/shu.webp) right 2px center / 44% auto no-repeat,
+    linear-gradient(100deg,#0a090b 0%,#16080a73 60%,transparent),url(/media-space-m.webp) 72% 58% / cover;
+  box-shadow:inset 0 0 0 1px #ffffff18
+}
+.sc-intro strong {font-size:2.28rem;line-height:1;white-space:pre-line;letter-spacing:-.064em;font-weight:800}
+.sc-intro span{color:#edcfc7;font-size:.85rem;font-weight:550}
+.sc-lead{padding:18px 4px;color:#eee6e1;font-size:.97rem;line-height:1.55;text-wrap:pretty}
+.sc-menu{background:#1c1b1e;border-radius:16px;border:1px solid var(--sc-stroke)}
+.sc-menu button{width:100%;min-height:55px;padding:12px 16px;gap:14px;font-weight:580;letter-spacing:-.025em}
+.sc-menu button+button{border-top:1px solid var(--sc-stroke)}
+#shu-chat .sc-menu svg:first-child{color:var(--sc-coral);width:22px;height:22px}
+#shu-chat .sc-menu svg:last-child{width:17px;margin-left:auto;color:#b0a9a7}
+.sc-menu button:hover{color:var(--sc-coral)}
+.sc-bubble{width:fit-content;max-width:92%;white-space:pre-line;margin-bottom:12px;padding:11px 14px;background:#262427;border-radius:16px 16px 16px 4px}
+.sc-me{margin:7px 0 16px auto;border-radius:16px 16px 4px;background:#991f1a;color:#fff9f5}
+.sc-wait{background:none;color:#c2b5b0;font-size:.9rem}
+.sc-card{
+  gap:12px;background:#1d1b1d;border:1px solid var(--sc-stroke);border-radius:16px;
+  padding:10px 12px 10px 10px;margin:9px 0;transition:border-color .16s
+}
+.sc-card img{width:75px;aspect-ratio:1.05;object-fit:cover;border-radius:10px;background:#110c0d}
+.sc-card span span{display:block;color:#cac5c2;font-size:.815rem;line-height:1.44;margin-top:3px}
+.sc-card strong{font-size:.955rem;letter-spacing:-.03em}
+.sc-card svg{margin-left:auto;color:var(--sc-coral)}
+.sc-links{display:flex;gap:7px;flex-wrap:wrap;margin-block:10px 16px}
+.sc-links>*{gap:6px;border-radius:30px;min-height:38px;border:1px solid #ff756b77;color:#ffaea4;font-size:.85rem;font-weight:570;padding:7px 12px}
+#shu-chat .sc-links svg{width:16px;height:16px}
+.sc-links>*:hover,.sc-card:hover{background:#291818;border-color:#ff7669}
+.sc-edit{border-radius:16px;background:#222023;padding:14px;margin-bottom:12px}
+.sc-edit label{font-weight:650}
+.sc-edit p{font-size:.81rem;color:#d4c9c5;margin-bottom:12px}
+.sc-edit textarea{font-weight:450;background:#111012;color:inherit;border:1px solid var(--sc-stroke);border-radius:10px;margin-top:10px;padding:10px;width:100%;resize:vertical;font-size:16px}
+.sc-apply{background:var(--white);color:#1a0b09;font-weight:650;font-size:.88rem;padding:12px 16px;border-radius:24px}
+.sc-bottom{padding:10px 18px 14px}
+.sc-compose{background:#201f22;padding:8px 9px 8px 16px;gap:6px;border:1px solid #ffffff32;border-radius:22px}
+.sc-compose:focus-within{border-color:#ffffff77}
+#shu-chat .sc-compose textarea{
+  resize:none;border:none;padding:3px 0;flex:1;min-width:0;max-height:16dvh;outline:none;
+  color:inherit;font-size:16px;line-height:1.38;background:transparent;letter-spacing:-.025em
+}
+.sc-compose textarea::placeholder{color:#bbb3af}
+.sc-submit,.sc-submit:disabled{background:#ff4335;color:#140707;opacity:1;width:39px;height:39px}
+.sc-submit:disabled{background:#423236;color:#d99992}
+.sc-submit:not(:disabled):hover{background:#ff756b}
+.sc-info{gap:7px;font-size:.73rem;margin-top:10px;justify-content:space-between;color:#bbb4b5;line-height:1.4}
+.sc-info a{text-decoration:underline;text-underline-offset:2px}
+.sc-mode{color:#efdddd;font-weight:580}
+.sc-mode:before{content:'';display:inline-block;background:#a9a3a4;border-radius:50%;width:6px;height:6px;margin:0 5px 2px 0}
+.sc-mode[aria-pressed=true]:before{background:#70dca8}
+@media(max-width:560px){
+  #shu-launch{width:54px;height:54px;justify-content:center;padding:0;font-size:0;gap:0}
+  #shu-launch svg{display:none}
+  #shu-chat{inset:auto 0 0 0;width:100%;height:min(680px,100dvh - 8px);border-radius:24px 24px 0 0}
+  .sc-bottom{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  .sc-top{padding-block:11px}
+}
+@media(max-width:365px){
+  .sc-intro{min-height:125px;padding:16px}
+  .sc-intro strong{font-size:1.95rem}
+  .sc-info{font-size:.66rem;gap:4px}
+  .sc-card img{width:52px}
+  .sc-menu button{min-height:48px}
+  .sc-middle,.sc-feed,.sc-bottom{padding-inline:12px}
+}
+@media(max-height:570px){
+  .sc-top{padding-block:5px}
+  .sc-info{margin-top:6px}
+  .sc-bottom{padding-block:5px 8px}
+  .sc-intro{display:none}
+  .sc-lead{display:none}
+  .sc-menu button{min-height:42px;padding-block:10px}
+  .shu.can-chat .hello{font-size:.7rem;padding:.42em .65em}
+}
+@media(prefers-reduced-motion:reduce){#shu-chat[open]{animation:none}}
