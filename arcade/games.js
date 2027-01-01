@@ -427,6 +427,14 @@ function party(g,t,coat) {
   }
 }
 
+// Sharing a square causes damage by design. A single chip represents a
+// group, leaving space for the count without covering a player's face.
+function occupant(g,who,portrait,me){
+  if(!who.length)return '';
+  const face=portrait(who.includes(me)?me:who[0]);
+  const label=who.length>1?'×'+who.length:String(g.players.indexOf(who[0])+1);
+  return face+'<span>'+label+'</span>';
+}
 function royale(g,p,t,coatsFor) {
   const out=!g.hp[p], me=g.players.indexOf(p), target=targetPlayer(g,p);
   return [t('Fırtına çemberi','Storm ring'),out?t('Elendin. Kalan oyuncuları izliyorsun.','Eliminated. Watch the survivors.'):
@@ -437,7 +445,7 @@ function royale(g,p,t,coatsFor) {
     `<div class="sq-field">${repeat(49,i=>{
       const who=g.players.filter(q=>g.hp[q]&&g.pos[q]===i);
       const mine=who.includes(p), danger=distance(i,24)>g.radius;
-      const symbol=who.length?shu(coatsFor(mine?p:who[0]))+`<span>${who.length>1?'×'+who.length:g.players.indexOf(who[0])+1}</span>`:g.drop===i?'✚':'';
+      const symbol=who.length?occupant(g,who,q=>shu(coatsFor(q)),p):g.drop===i?'✚':'';
       const label=[i%7+1,Math.floor(i/7)+1,danger?t('Fırtına','Storm'):'',g.drop===i?t('İkmal','Supply'):'',who.map(q=>g.players.indexOf(q)+1).join(' ')].join(' ');
       return button(i,symbol,'sq-cell '+(mine?'sq-self ':'')+(danger?'sq-storm ':'')+(i===g.drop?'sq-drop ':'')+
         (who.includes(target)&&!out?'sq-target ':'')+(g.mine===i?'sq-picked':''),out||distance(g.pos[p],i)>1,label);
@@ -445,16 +453,44 @@ function royale(g,p,t,coatsFor) {
     (!out?row(button(g.pos[p],t('Kalkan','Shield'))+button(49,target?t('Atış · ','Shoot · ')+'#'+(g.players.indexOf(target)+1)+' −2':t('Hedef yok','Out of range'),'sq-primary',!target,
       target?t('Atış · ','Shoot · ')+t('Oyuncu ','Player ')+(g.players.indexOf(target)+1):'')):'')];
 }
-function vault(step) {
-  return svg(520,134,`<path d="M0 0H520V134H0Z" fill="#1d1d20"/>
-  ${repeat(20,i=>`<rect x="${i%10*56-16}" y="${10+Math.floor(i/10)*60}" rx="4" width="50" height="52" fill="#303036"/><circle cx="${i%10*56+18}" cy="${36+Math.floor(i/10)*60}" r="3" fill="#e6ce8a"/>`)}
-  <circle cx="260" cy="66" r="75" fill="#151518"/><circle cx="260" cy="66" r="63" stroke="#b8bccc" stroke-width="5" fill="#39393e"/>
-  ${repeat(12,i=>`<circle cx="260" cy="14" r="3" fill="#afb3cc" transform="rotate(${30*i} 260 66)"/>`)}
-  <g class="sq-wheel">${repeat(5,i=>`<path d="M260 66V26" stroke="#f8d97e" stroke-width="8" stroke-linecap="round" transform="rotate(${72*i} 260 66)"/>`)}</g>
-  <circle cx="260" cy="66" r="20" fill="#e4ae45"/><circle cx="260" cy="66" r="11" fill="#121320"/>
-  <rect x="346" y="42" rx="6" width="110" height="46" fill="#121215"/>
-  ${repeat(5,i=>`<rect x="${356+i*19}" y="52" width="14" height="26" rx="3" fill="${i<step?'#63f4c6':'#434348'}"/>`)}`,'sq-poster');
+// Both the preview and the live puzzle can exist in the same document.
+// Give each illustration private paint servers, including spectator boards.
+let illustration=0;
+function poster(w,h,colors,paint) {
+  const prefix='sq-art-'+(++illustration)+'-';
+  const ink=key=>'url(#'+prefix+key+')';
+  const defs=Object.entries(colors).map(([key,stops])=>
+    `<linearGradient id="${prefix+key}" x2="0%" y2="100%">${stops.map((c,i)=>
+      `<stop offset="${i/(stops.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`).join('');
+  return svg(w,h,'<defs>'+defs+'</defs>'+paint(ink),'sq-poster');
 }
+function vault(step) {
+  return poster(520,144,{
+    wall:['#0d1429','#2e4054','#151622'],steel:['#f2f3f0','#79899d','#344056','#93a7bd'],
+    door:['#748396','#263047','#11192d'],brass:['#fff8b2','#f9b048','#c5702f','#ffd460']
+  },ink=>`<rect width="520" height="144" fill="${ink('wall')}"/>
+  ${repeat(20,i=>`<g transform="translate(${i%10*53-4} ${Math.floor(i/10)*61+12})">
+    <rect width="49" height="57" rx="4" fill="${ink('door')}" stroke="#0b1628" stroke-width="2"/>
+    <path d="M5 4H44M5 51H44" stroke="#bce4ff" opacity=".23"/>
+    <rect x="9" y="18" width="30" height="10" rx="3" fill="#171d2e"/>
+    <path d="M14 23H34" stroke="#9aabba" stroke-width="2"/>
+    <circle cx="24" cy="40" r="6" fill="${ink('brass')}"/><path d="M24 38V42" stroke="#53382d" stroke-width="3"/></g>`)}
+  <path d="M0 5H520M0 139H520" stroke="#080f22" stroke-width="7"/>
+  <path d="M4 6H163M357 6H516" stroke="#9fd8fa" stroke-width="2"/>
+  <rect x="163" y="3" width="182" height="138" rx="17" fill="#0e1727" stroke="#4e6479" stroke-width="2"/>
+  ${repeat(2,i=>`<rect x="155" y="${27+62*i}" width="46" height="29" rx="7" fill="${ink('steel')}" stroke="#152236" stroke-width="3"/>`)}
+  <circle cx="260" cy="72" r="67" fill="${ink('steel')}"/><circle cx="260" cy="72" r="59" stroke="#101a30" stroke-width="4" fill="${ink('door')}"/>
+  ${repeat(24,i=>`<g transform="rotate(${15*i} 260 72)"><path d="M260 17V${i%3?21:25}" stroke="${i%3?'#94abbe':'#ffdf94'}" stroke-width="${i%3?1:3}"/></g>`)}
+  <circle cx="260" cy="72" r="39" fill="#172136" stroke="#242739" stroke-width="12"/>
+  <circle cx="260" cy="72" r="39" fill="none" stroke="${ink('brass')}" stroke-width="6"/>
+  <g class="sq-wheel">${repeat(5,i=>`<g transform="rotate(${72*i} 260 72)"><path d="M260 72V34" stroke="#412b2c" stroke-width="11" stroke-linecap="round"/><path d="M260 72V34" stroke="#f8bd61" stroke-width="7" stroke-linecap="round"/><circle cx="260" cy="34" r="3" fill="#fff2a9"/></g>`)}</g>
+  <circle cx="260" cy="72" r="17" fill="${ink('brass')}"/><circle cx="260" cy="72" r="11" fill="#10172a"/>
+  <path d="M260 69V77" stroke="#f8d77f" stroke-width="4" stroke-linecap="round"/>
+  <rect x="354" y="46" rx="8" width="110" height="52" fill="#0e1424" stroke="#556377" stroke-width="3"/>
+  ${repeat(5,i=>`<rect x="${364+i*19}" y="57" width="14" height="28" rx="3" fill="${i<step?'#5beecb':'#304055'}"/>
+    <path class="${i===step?'sq-light':''}" d="M${367+i*19} 61h8" stroke="${i<step?'#edfffb':i===step?'#ffbe63':'#566583'}" stroke-width="3"/>`)}`);
+}
+
 const jobNames=t=>[t('İzci','Scout'),t('Pilot','Pilot'),t('Kurye','Courier'),t('Usta','Engineer')];
 function bank(g,p,t,name) {
   const roles=jobNames(t);
@@ -477,25 +513,55 @@ function bank(g,p,t,name) {
 
 
 
-function express(g) {
-  return svg(540,164,`<path d="M0 0H540V164H0Z" fill="#21213e"/>
-    <circle cx="409" cy="38" r="25" fill="#ff906d"/>
-    <g class="sq-city">${repeat(28,i=>`<g transform="translate(${i*33} ${17+(i%10*7)%31})"><path d="M0 0h30v65H0Z" fill="#101527"/><path d="M4 7h5m6 0h5M4 16h5" stroke="#e9c18c" stroke-opacity=".45" stroke-width="3"/></g>`)}</g>
-    <path d="M0 126H540V164H0Z" fill="#171727"/>
-    <path d="M0 150H540" stroke-width="3" stroke="#948aaa"/><path d="M0 156H540" stroke="#56566f" stroke-width="10" stroke-dasharray="10 15" class="sq-rails"/>
-    ${repeat(3,i=>`<g transform="translate(${i*174+10} 0)">
-    <path d="M0 91H190V119H0Z" fill="#2b3049"/>
-    <circle cx="32" cy="134" r="12" fill="#080a17" stroke="#87889e" stroke-width="4"/>
-    <circle cx="136" cy="134" r="12" fill="#080a17" stroke="#87889e" stroke-width="4"/>
-    <rect x="2" y="63" width="165" height="70" rx="12" fill="#d1d3e7"/>
-    <path d="M2 109H167" stroke="#cd4955" stroke-width="18"/>
-    ${repeat(5,k=>`<rect x="${11+k*30}" y="73" width="26" height="21" rx="4" fill="${k===2?'#ffdba6':'#27304d'}"/>`)}
-    ${repeat(Math.min(5,g.horde[i]),k=>`<g transform="translate(${k*29+18} 24)">
-      <path d="M1 35 9 22 16 37M0 25 9 12 20 20 22 14" stroke="#6ac491" fill="none" stroke-width="6" stroke-linecap="round"/>
-      <path d="M9 24 9 9" stroke="#25786d" stroke-width="11"/><circle cx="9" cy="7" r="9" fill="#a2e5ae"/>
-      <path d="M10 7h2m3 0h2" stroke="#23172e" stroke-width="3"/></g>`)}
-    </g>`)}`,'sq-poster');
+function roofCrew(n){
+  // The last stops can put all nine attackers on a single carriage.
+  // Keep boots planted; only the torso and arms sway with the carriage.
+  const scale=Math.min(1,154/(26*Math.max(1,n)));
+  return repeat(n,k=>`<g transform="translate(${84+(k-(n-1)/2)*26*scale} 66) scale(${scale})">
+    <path d="M-7 -2 -2 -13 6 -2" stroke="#203044" stroke-width="6" fill="none"/>
+    <path d="M-10 -1H-4M3 -1H9" stroke="#152639" stroke-width="3"/>
+    <g transform="translate(0 -12)"><g class="sq-undead ${k%2?'sq-late':''}">
+      <path d="M-7 -9 -10 0M3 -7 9 -3 10 -10" fill="none" stroke="#81d79a" stroke-width="4" stroke-linecap="round"/>
+      <path d="M-6 1 -5 -13H3L5 1Z" fill="${k%2?'#804960':'#276966'}" stroke="#12314a" stroke-width="1.6"/>
+      <rect x="-8" y="-27" width="17" height="16" rx="6" fill="#a0efae" stroke="#1f3b44" stroke-width="2"/>
+      <path d="M-7 -23Q-4 -31 8 -25L3 -24 1 -22 -2 -24Z" fill="#2c5256"/>
+      <path d="M-1 -19h2m4 0h2M1 -15h5" stroke="#23172e" stroke-width="2.5"/>
+    </g></g></g>`);
 }
+function express(g) {
+  return poster(540,164,{
+    dusk:['#262456','#a95e83','#ffa96c'],shell:['#fff9dc','#e5eafa','#a6b3d3'],
+    glass:['#142041','#486599'],stripe:['#ff685e','#b12445']
+  },ink=>`<rect width="540" height="164" fill="${ink('dusk')}"/>
+    <circle cx="411" cy="38" r="34" fill="#ffad80" opacity=".15"/><circle cx="411" cy="38" r="23" fill="#ffe3a3"/>
+    ${repeat(28,i=>`<path d="M${i*19} ${4+(i*17)%36}h${i%6===0?14:2}" stroke="#ffe6bc" opacity=".68"/>`)}
+    <g class="sq-horizon">${repeat(24,i=>`<path d="M${i*34} 100v-${44+(i%6*13)%37}h33V100Z" fill="#523966"/>`)}</g>
+    <g class="sq-city">${repeat(28,i=>`<g transform="translate(${i*33} ${31+(i%10*7)%31})"><path d="M0 0h31v94H0Z" fill="#181c39"/>
+      <path d="M4 7h5m6 0h5M4 16h5M19 24h6" stroke="#ffcb8e" stroke-opacity=".7" stroke-width="3"/></g>`)}</g>
+    <path d="M0 119H540V164H0Z" fill="#15152a"/>
+    <path d="M0 156H540" stroke="#4e4967" stroke-width="11" stroke-dasharray="10 15" class="sq-rails"/>
+    <path d="M0 149H540" stroke="#b4a1bb" stroke-width="3"/>
+    ${repeat(3,i=>`<g transform="translate(${i*174+11} 0)">
+      ${i<2?'<path d="M164 115H178" stroke="#7d849d" stroke-width="7"/>':''}
+      <rect x="11" y="123" width="146" height="14" rx="4" fill="#121329"/>
+      ${[27,57,111,141].map(x=>`<g transform="translate(${x} 136)">
+        <circle r="11" fill="#14182b" stroke="#9392ab" stroke-width="2"/>
+        <path class="sq-spokes" d="M-7 0H7M0 -7V7" stroke="#636482" stroke-width="3"/>
+        <circle r="3" fill="#b7c1dd"/></g>`).join('')}
+      <rect x="2" y="66" width="164" height="63" rx="9" fill="${ink('shell')}" stroke="#27263d" stroke-width="2"/>
+      <rect x="3" y="99" width="162" height="16" fill="${ink('stripe')}"/>
+      <path d="M3 100H165M8 69H160" stroke="#fff3c4" stroke-width="2"/>
+      ${repeat(4,k=>`<g transform="translate(${k*30+(k>1?40:10)} 75)">
+        <rect width="26" height="20" rx="4" fill="${k===((i+1)%4)?'#ffdb98':ink('glass')}"/>
+        <path d="M3 15 14 3H20L9 15Z" fill="#fff" opacity=".16"/></g>`)}
+      <rect x="70" y="73" width="28" height="52" rx="4" fill="#828fac" stroke="#57627c" stroke-width="1.8"/>
+      <path d="M84 74V125M74 118H94" stroke="#455575" stroke-width="2"/>
+      <path d="M78 78V97M90 78V97" stroke="#18314f" stroke-width="7"/>
+      <path d="M13 121H42M127 121H156" stroke="#637490" stroke-width="3" stroke-dasharray="3 2"/>
+      ${roofCrew(g.horde[i])}
+    </g>`)}`);
+}
+
 function train(g,p,t) {
   const plans=Object.values(g.plan);
   return [t('Vagon savunması','Carriage defence'),t('Bir atış en fazla üç zombiyi indirir. Kalan her zombi trene 1 hasar verir. Kişi başına bir tamir kiti var.','One shot stops up to three zombies. Every survivor deals 1 damage. One repair kit per player.'),
@@ -517,11 +583,23 @@ const ingredients=[
   '<g fill="#5aae6c" stroke="#236547" stroke-width="2"><ellipse cx="21" cy="13" rx="17" ry="9"/><ellipse cx="56" cy="13" rx="17" ry="9"/><ellipse cx="91" cy="13" rx="17" ry="9"/></g><path d="M13 13H98" stroke="#bff489" stroke-dasharray="4 12" stroke-width="4"/>'
 ];
 function sandwich(layers) {
-  return svg(156,148,`<ellipse cx="78" cy="135" rx="75" ry="12" fill="#c7c9db"/><ellipse cx="78" cy="131" rx="66" ry="9" fill="#f7f7f8"/>
-  <path d="M21 115H135Q135 136 116 136H40Q21 136 21 115" fill="#d6873c"/>
-  ${layers.map((k,i)=>`<g transform="translate(22 ${99-i*16})">${ingredients[k]}</g>`).join('')}
-  <g transform="translate(0 ${104-layers.length*16})"><path d="M21 10Q21 -20 78 -20T135 10Z" fill="#f6ae53"/>
-  <path d="M45 -7h2m10 -5h2m15 9h2m11-9h2m16 8h2" stroke="#fff1c2" stroke-width="4" stroke-linecap="round"/></g>`,'sq-burger');
+  // One slot per ingredient. Keep the decorative cheese tips and lettuce
+  // folds, but avoid hiding the onion or leaving gaps under the bun.
+  const stride=17, base=123, top=base-layers.length*stride;
+  return svg(156,158,`<ellipse cx="78" cy="143" rx="75" ry="12" fill="#9495af"/>
+  <ellipse cx="78" cy="140" rx="74" ry="11" fill="#e5ebfa"/>
+  <ellipse cx="78" cy="140" rx="60" ry="8" fill="#76738b"/>
+  <path d="M21 121H135Q135 142 116 142H40Q21 142 21 121" fill="#b95624"/>
+  <path d="M21 121H135Q135 136 116 136H40Q21 136 21 121" fill="#f49c42"/>
+  <path d="M26 125H130" stroke="#ffd079" stroke-width="5" stroke-linecap="round"/>
+  ${layers.map((k,i)=>`<g transform="translate(22 ${base-(i+1)*stride-2}) scale(1 .91)">
+    <g class="${i===layers.length-1?'sq-stack-in':''}">${ingredients[k]}</g></g>`).join('')}
+  <g transform="translate(0 ${top})"><g class="${layers.length?'sq-bun':''}">
+    <path d="M21 0Q21 -33 78 -33T135 0Q82 5 21 0Z" fill="#c36327"/>
+    <path d="M22 -4Q26 -33 78 -33T134 -4Z" fill="#ffae4d"/>
+    <path d="M29 -14Q44 -33 91 -29Q45 -28 29 -14" fill="#ffdf86"/>
+    <path d="M45 -18h2m10 -5h2m15 9h2m11-9h2m16 8h2M58 -10h2m35 0h2" stroke="#fff1c2" stroke-width="3" stroke-linecap="round"/>
+  </g></g>`,'sq-burger');
 }
 function kitchen(g,t) {
   const labels=[t('Marul','Lettuce'),t('Peynir','Cheese'),t('Domates','Tomato'),t('Köfte','Patty'),t('Soğan','Onion'),t('Turşu','Pickle')];
@@ -536,32 +614,45 @@ function corridor([clock,portrait,door,candles],t) {
   const hour=[12,3,6][clock], code=[13,31,17][door];
   const values=[hour+'.00', [t('Daire','Circle'),t('Üçgen','Triangle'),t('Kare','Square')][portrait],code,candles+1];
   const alt=values.map((value,i)=>hazardNames(t)[i]+' '+value).join(' · ');
-  const art=svg(560,235,`<path d="M0 0H560V235H0Z" fill="#121822"/>
+  const art=poster(560,235,{
+    depth:['#090f1b','#342735','#161625'],wood:['#65413b','#321f2b','#1b1621'],
+    brass:['#f9d893','#966041','#583d36','#e5af69'],wax:['#fff0bb','#c7a978','#80584c']
+  },ink=>`<path d="M0 0H560V235H0Z" fill="${ink('depth')}"/>
     <path d="M0 0 200 58H360L560 0Z" fill="#090c16"/>
-    <path d="M0 235 198 177H362L560 235Z" fill="#232a32"/>
-    <path d="M0 0 200 58V177L0 235ZM560 0 360 58V177L560 235Z" fill="#242a35"/>
+    <path d="M0 235 198 177H362L560 235Z" fill="#292231"/>
+    <path d="M0 0 200 58V177L0 235ZM560 0 360 58V177L560 235Z" fill="${ink('depth')}"/>
     <g stroke="#0c111d" fill="none" stroke-width="4">
     ${repeat(5,i=>`<path d="M${140*i} 235L${200+40*i} 177"/>`)}
     <path d="M157 190H403M87 210H473M0 170 200 150H360L560 170M0 32 200 76H360L560 32"/></g>
     <g fill="#0c101a">${repeat(4,i=>`<rect x="${i<2?i*170:375+(i-2)*170}" width="15" height="235"/>`)}</g>
+    <path d="M203 172V66H357V172" fill="none" stroke="#513946" stroke-width="3"/>
+    <path d="M211 172V75M349 172V75M269 183L249 235M291 183L311 235" stroke="#ca935b" stroke-width="2" opacity=".45"/>
+    <path d="M225 179H335L404 235H156Z" fill="#6c2b3e" opacity=".82"/>
+    <path d="M231 180L170 235M329 180L390 235" stroke="#d29662" stroke-width="2" opacity=".65"/>
     <g class="sq-light"><ellipse cx="280" cy="126" rx="120" ry="95" fill="#ffcd8c" fill-opacity=".055"/>
     <path d="M280 0V39" stroke="#81715b" stroke-width="2"/>
+    <path d="M266 44L208 178H352L294 44Z" fill="#ffbc5e" opacity=".066"/>
+    <path d="M250 44L269 29H291L310 44Z" fill="${ink('brass')}"/>
     <ellipse cx="280" cy="45" rx="16" ry="7" fill="#f9ce88"/></g>
     <path d="M237 176V65H323V176Z" fill="#120e17" stroke="#766058" stroke-width="6"/>
-    <rect x="245" y="71" width="70" height="105" fill="#352229"/>
+    <rect x="245" y="71" width="70" height="105" fill="${ink('wood')}"/>
+    <path d="M255 135V168H296V135Z" fill="none" stroke="#825349" stroke-width="2"/>
     <rect x="254" y="88" width="52" height="40" fill="#1b161e" stroke="#aa8562"/>
     <text x="280" y="117" text-anchor="middle" fill="#ffd599" font-family="monospace" font-size="30" font-weight="bold">${code}</text>
     <circle cx="306" cy="143" r="4" fill="#fcd080"/><path d="M248 176H313" stroke="#fda07b" stroke-width="3"/>
-    <circle cx="95" cy="99" r="48" stroke="#76695c" stroke-width="6" fill="#d0c4ac"/>
+    <circle cx="95" cy="101" r="56" fill="#0c101a"/><circle cx="95" cy="99" r="48" stroke="${ink('brass')}" stroke-width="6" fill="#d0c4ac"/>
     ${repeat(12,i=>`<path d="M95 56V62" transform="rotate(${i*30} 95 99)" stroke="#453d39" stroke-width="3"/>`)}
     <path d="M95 99V71" transform="rotate(${clock*90} 95 99)" stroke="#2b1f27" stroke-width="9" stroke-linecap="round"/>
     <circle cx="95" cy="99" r="7" fill="#8b3931"/>
-    <rect x="410" y="30" width="110" height="100" fill="#0f121c" stroke="#907253" stroke-width="6"/>
+    <rect x="410" y="30" width="110" height="100" fill="#0f121c" stroke="${ink('brass')}" stroke-width="6"/>
+    <path d="M418 38H512V122H418Z" fill="none" stroke="#6b533f" stroke-width="2"/>
     <g fill="#ceb494">${['<circle cx="465" cy="79" r="31"/>','<path d="M465 43 503 111H427Z"/>','<rect x="434" y="48" width="62" height="62"/>'][portrait]}</g>
     <path d="M401 189H533" stroke="#10151c" stroke-width="16"/>
-    ${repeat(candles+1,i=>`<g transform="translate(${428+38*i} 0)"><rect x="-7" y="155" width="14" height="28" fill="#cabc96"/>
-    <path class="sq-flame" d="M0 133Q13 151 0 155Q-12 152 0 133Z" fill="#ffc467"/></g>`)}
-    <path d="M0 0H560V235H0Z" fill="none" stroke="#0b0c16" stroke-width="17"/>`,'sq-poster');
+    ${repeat(candles+1,i=>`<g transform="translate(${428+38*i} 0)"><rect x="-7" y="155" width="14" height="28" fill="${ink('wax')}"/>
+    <path d="M-7 156H7M-4 157V165M3 157V161" stroke="#ffeec4" stroke-width="3"/>
+    <circle class="sq-light" cy="146" r="19" fill="#ff9649" opacity=".09" fill-opacity=".1"/>
+    <path class="sq-flame" d="M0 135Q13 151 0 155Q-12 152 0 135Z" fill="#ffc467"/><ellipse cy="151" rx="3" ry="4" fill="#fff4c8"/></g>`)}
+    <path d="M0 0H560V235H0Z" fill="none" stroke="#0b0c16" stroke-width="17"/>`);
   return `<span role="img" aria-label="${alt}">${art}</span>`;
 }
 function horror(g,t) {
@@ -575,6 +666,15 @@ function horror(g,t) {
 
 
 const cleanup = new WeakMap();
+// Room broadcasts replace the board. Keep ambient loops in phase instead
+// of restarting wheels, lights and scenery whenever somebody plays a move.
+function syncLoops(el,elapsed) {
+  if(!el.getAnimations)return;
+  for(const anim of el.getAnimations({subtree:true})) {
+    if(anim.effect?.getTiming().iterations===Infinity)
+      anim.currentTime=Math.max(0,elapsed);
+  }
+}
 function summary(g,p,t) {
   if(!g.last) return '';
   const prev=g.last;
@@ -653,7 +753,7 @@ export function render(el,g,{me:p,names={},skins={},lang='tr',send,now=Date.now}
   let stopped=false, id, lastTick=-Infinity, enabled, phase='';
   const frame=stamp=>{
     if(stopped) return;
-    if(stamp-lastTick<(needle?20:75)) {
+    if(!needle&&stamp-lastTick<50) {
       id=requestAnimationFrame(frame);
       return;
     }
@@ -668,7 +768,8 @@ export function render(el,g,{me:p,names={},skins={},lang='tr',send,now=Date.now}
       memory?t('Diziyi tekrarla','Repeat the sequence'):
       horror?t('Ne değişti?','What changed?'):
       t('Hamleni yap','Make your move');
-    time.textContent=(Math.max(0,elapsed<0?-elapsed:ms)/1000).toFixed(1)+' s';
+    const label=(Math.max(0,elapsed<0?-elapsed:ms)/1000).toFixed(1)+' s';
+    if(time.textContent!==label)time.textContent=label;
     bar.value=Math.max(0,Math.min(bar.max,ms));
     if(next!==phase) {
       status.textContent=next;
@@ -683,8 +784,8 @@ export function render(el,g,{me:p,names={},skins={},lang='tr',send,now=Date.now}
       input.hidden=elapsed<peek&&(horror||elapsed>=0);
       flashes.forEach((f,i)=>f.classList.toggle('sq-on',Math.floor(elapsed/900)===i));
     }
-    const sampled=Math.max(0,locked?g.mine:elapsed);
-    if(needle) needle.setAttribute('x',String(marker(sampled)-.4));
+    const sampled=Math.max(0,Math.min(g.deadline-g.startAt,locked?g.mine:elapsed));
+    if(needle)needle.setAttribute('x',String(marker(sampled)-.4));
     if(balloon) {
       // The real burst is a secret until the round resolves. Past the
       // maximum possible burst time no player can bank more points.
@@ -705,6 +806,7 @@ export function render(el,g,{me:p,names={},skins={},lang='tr',send,now=Date.now}
   }
   el.addEventListener('click',click);
   frame(0);
+  syncLoops(el,now()-g.startAt+2200);
   if(focus!=null) buttons.find(b=>b.dataset.sq===focus)?.focus({preventScroll:true});
   const dispose=()=>{
     if(stopped) return;
@@ -739,7 +841,7 @@ function publicScene(g,t,skins){
           const who=group.filter(q=>g.hp[q]&&g.pos[q]===i);
           const storm=distance(i,24)>g.radius, drop=g.drop===i;
           return `<div class="sq-cell ${storm?'sq-storm':''} ${drop?'sq-drop':''}">${who.length?
-            pose(who[0])+'<span>'+(who.length>1?'×'+who.length:'#'+(group.indexOf(who[0])+1))+'</span>':drop?'✚':''}</div>`;
+            occupant(g,who,pose):drop?'✚':''}</div>`;
         })}</div>`];
     }
     case 'banka':return [t('Kasa kapısı','Vault door'),
@@ -798,6 +900,7 @@ export function renderSpectator(el,g,{names={},skins={},lang='tr',now=Date.now}=
     handle=requestAnimationFrame(update);
   };
   update(0);
+  syncLoops(el,now()-g.startAt+2200);
   const dispose=()=>{
     if(stopped)return;
     stopped=true;cancelAnimationFrame(handle);

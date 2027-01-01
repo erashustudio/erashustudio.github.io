@@ -92,13 +92,28 @@ const game={
   d.live=false;d.back=3.4;dirty=true;burst(d.x,d.y,'#ffc66a',14,1.1);
   if(cats.some(p=>local(p.i)&&p.deck===d))a.sfx('hit',.85)
  }
+ // The stones in a row drift as a formation. Resolve their proposed
+ // positions together so their rims cannot cut through the next island.
+ const rows=[[0,2,3,1],[8,5,4,6,9]];
  function moveIslands(dt){
   const speed=clamp((clock-9)/8,0,1);
   for(const d of decks){
    const i=d.i,s=i%2===0?1:-1;
    const x=d.base+(i===4?149*clamp((clock-39)/6,0,1)*sin(clock*1.25):i===7?0:s*(i<4?16:24)*speed*sin(clock*1.2+i));
    const y=d.top+speed*25*cos(clock*1.38+i)-min(64,max(0,clock-27)*4)*(i<4?1:0);
-   d.dx=x-d.x;d.dy=y-d.y;d.x=x;d.y=y;d.w=d.width*(1-.15*stage/3);
+   d.next=x;d.dy=y-d.y;d.y=y;d.w=d.width*(1-.15*stage/3);
+  }
+  for(const row of rows)for(let pass=0;pass<5;pass++){
+   for(let j=1;j<row.length;j++){
+    const p=decks[row[j-1]],q=decks[row[j]];
+    if(clock>=p.until||clock>=q.until)continue;
+    const overlap=(p.w+q.w)/2+10-(q.next-p.next);
+    if(overlap>0){p.next-=overlap/2;q.next+=overlap/2}
+   }
+  }
+  for(const d of decks){
+   d.dx=d.next-d.x;d.x=d.next;
+   const {x,y}=d;
    if(guest)continue;
    if(!d.live){
     if((d.back-=dt)<=0&&clock<d.until-2&&y<fog-32){d.live=true;d.life=1;burst(x,y,mint,8,.55)}
@@ -170,8 +185,8 @@ const game={
   }
   if(p.dash>0){p.vx=855*p.dir;p.vy=0}
   else if(!p.stun&&abs(p.vx)>390)p.vx=sign(p.vx)*320;
-  if(p.deck&&abs(p.x-p.deck.x)>p.deck.w/2+6)p.deck=null;
   const prev=p.y;p.x+=p.vx*dt;
+  if(p.deck&&abs(p.x-p.deck.x)>p.deck.w/2+6)p.deck=null;
   if(!p.deck){
    if(!p.dash)p.vy+=1550*dt;
    p.y+=p.vy*dt;
@@ -191,11 +206,34 @@ const game={
    if(local(p.i))a.sfx('splash',.83)
   }
  }
+ // Round the corners of the cat silhouette. Keep contact continuous in a
+ // crowd and while a dashing player is immune. Guests use the same rule on
+ // interpolated art only, never changing which attacks the host accepts.
+ function separate(actors){
+  for(let pass=0;pass<26;pass++){
+   let correction=0;
+   for(let i=0;i<actors.length;i++){
+    const p=actors[i];if(p.fall)continue;
+    for(let j=i+1;j<actors.length;j++){
+     const q=actors[j],height=abs(p.y-q.y);
+     if(q.fall||height>=53)continue;
+     const dx=q.x-p.x;
+     const width=height<26?45:45*Math.sqrt(1-((height-26)/27)**2);
+     const delta=width-abs(dx);
+     if(delta<=.002)continue;
+     const offset=(sign(dx)||1)*delta*.5;
+     p.x-=offset;q.x+=offset;
+     correction=max(correction,delta)
+    }
+   }
+   if(correction<.008)break
+  }
+ }
  function collide(){
   for(const p of cats)for(const q of cats){
    if(q.i<=p.i||p.fall||q.fall||abs(p.y-q.y)>32)continue;
    const dx=q.x-p.x,dist=abs(dx);
-   if(dist>=(p.dash||q.dash?38:30))continue;
+   if(!(p.dash||q.dash)||dist>=49)continue;
    const s=sign(dx)||1;
    if(p.dash||q.dash){
     const striker=p.dash?p:q,other=p.dash?q:p;
@@ -208,11 +246,10 @@ const game={
     strike(other,striker,other===q?s:-s);
     dirty=true;
     if(local(p.i)||local(q.i)){a.sfx('hit',1.16);hitFlash=.13}
-   }else{
-    const delta=(30-dist)*.38*s;
-    p.x-=delta;q.x+=delta
    }
   }
+  separate(cats);
+  for(const p of cats)if(p.deck&&abs(p.x-p.deck.x)>p.deck.w/2+6)p.deck=null
  }
  function result(){
   if(net){
@@ -437,13 +474,17 @@ const game={
     path([q*(w-34),21,q*(w-30),21+h,q*(w-23),21],red?'#ffad6377':'#81fffbaa')
    }
   }
-  if(red)c.translate(sin(time*48)*2,0);
+  if(red&&!a.reducedMotion)c.translate(sin(time*48)*2,0);
   path([-w+8,7,-w+18,25,-20,25,0,38,20,25,w-18,25,w-8,7],ink,'#2c1d3c',3);
   path([-w+13,12,-w+22,21,-17,21,0,32,17,21,w-22,21,w-13,12],'#2e5061');
   path([-13,22,0,13,13,22,0,34],amber,ink,2);
   path([-8,22,0,17,8,22,0,29],light,ink,2);
-  box(-w,0,w*2,15,5,'#214353',ink,3);
-  box(-w+2,1,2*w-4,5,3,red?'#ff7764':'#a8f9db');
+  box(-w,0,w*2,15,5,grad(0,15,'#54808c','#25445d','#142537'),ink,3);
+  box(-w+2,1,2*w-4,5,3,red?grad(0,6,'#ffeb9e','#ff665c'):grad(0,6,'#ecffed','#7fedd8'));
+  if(!a.reducedMotion){
+   const shine=(time*.54+d.i*.274)%1;
+   box(-w+14+shine*(2*w-49),1,21,1.8,1,'#ffffff9c')
+  }
   for(const q of [-1,1]){
    box(q*(w-8)-5,0,10,15,3,'#da8251',ink,2);
    box(q*(w-8)-4,1,8,6,1,amber);
@@ -458,24 +499,37 @@ const game={
  }
  function cat(p){
   if(p.fall)return;
-  const run=p.deck?sin(time*21)*min(1,abs(p.vx)/170):0;
-  if(p.deck)oval(p.x,p.y,17,4,'#141c3788');
+  const run=p.deck?sin(time*21+p.i)*min(1,abs(p.vx)/170):0;
+  const air=p.deck?0:clamp(p.vy/650,-1,1);
+  if(!a.preview){
+   let below=90;
+   for(const d of decks)if(d.live&&abs(d.x-p.x)<=d.w/2&&d.y>=p.y)below=min(below,d.y-p.y);
+   if(below<90){
+    c.globalAlpha=(1-below/90)*.54;
+    oval(p.x,p.y+below,18-below*.09,3.4,ink);c.globalAlpha=1
+   }
+  }
   c.save();c.translate(p.x,p.y);c.scale(p.dir,1);
   const z=p.col;
   if(p.dash)c.rotate(.29);
   if(p.stun)c.rotate(-.36);
-  const squash=p.land*.9;
+  const squash=a.reducedMotion?0:p.land*.9-abs(air)*.06;
   c.scale(1+squash,1-squash);
-  for(const q of [-1,1])oval(q*8+run*7,-4-(p.deck?max(0,q*run*6):3),7,4,z,ink,2.5);
-  c.translate(0,-abs(run)*2);
-  const wave=sin(time*14+p.i)*4;
+  for(const q of [-1,1])oval(q*(8+run*5),-4-(p.deck?max(0,q*run*6):3-air*2),7,4,z,ink,2.5);
+  c.translate(0,-abs(run)*2+(p.deck&&!a.reducedMotion?sin(time*4+p.i)*.7:0));
+  const wave=sin(time*14+p.i)*3-air*6;
+  // Tuck the scarf when a nearby rival is behind the cat.
+  c.save();
+  if(!a.preview&&cats.some(q=>q.i!==p.i&&!q.fall&&abs(q.y-p.y)<48&&(p.x-q.x)*p.dir>0&&(p.x-q.x)*p.dir<61))c.scale(.6,1);
   path([-7,-20,-28,-22+wave,-35,-26+wave,-32,-17+wave,-36,-11+wave,-9,-12],z,ink,2);
+  path([-24,-20+wave,-29,-20+wave,-28,-14+wave,-24,-14+wave],'#ffffff9f');
+  c.restore();
   box(-12,-23,25,18,8,'#344361',ink,2.5);
   box(-13,-21,28,7,3,z,ink,2);
   oval(13,-11,5,5,z,ink,2.5);oval(-12,-12,5,5,z,ink,2.5);
   for(const q of [-1,1])path([q*18,-35,q*16,-53,q*4,-41],z,ink,2.7);
-  box(-19,-44,39,29,14,z,ink,2.7);
-  box(-13,-38,31,19,9,'#283046',ink,1.4);
+  box(-19,-44,39,29,14,grad(-44,-15,'#fff6db',z,z,z,'#776897'),ink,2.7);
+  box(-13,-38,31,19,9,grad(-38,-19,'#415478','#192137'),ink,1.4);
   box(-10,-36,23,5,3,'#59607d');
   for(const x of [-4,10]){
    if(p.stun)text('×',x,-29,14,paper);
@@ -505,10 +559,22 @@ const game={
   else for(const s of [-9,4])path([s-4,-12,s+6,0,s-4,12],null,line,5);
   c.restore()
  }
- function marker(p){
-  const big=local(p.i),w=big?25:13,dx=p.x<480?1:-1;
-  const x=clamp(p.y<132?p.x+51*dx:p.x,w+3,957-w),y=max(66,p.y-(big?72:66));
-  path([x-6,y+7,x,y+(big?16:12),x+6,y+7],p.col,ink,2);
+ function marker(p,actors,tags){
+  const big=local(p.i),w=big?25:13,side=p.x<480?1:-1;
+  // Reserve label space for the local player first and keep faces clear.
+  const above=p.y-(big?72:66),across=p.y-28,shift=side*(w+32);
+  const places=[[p.x,above],[p.x+shift,across],[p.x-shift,across],[p.x,p.y+20],[p.x+shift,above],[p.x-shift,above]];
+  const spot=places.find(([x,y])=>x>=w+2&&x<=958-w&&y>=63&&y<min(fog-14,488)&&
+   !actors.some(q=>!q.fall&&abs(q.x-x)<w+23&&q.y>y-12&&q.y<y+66)&&
+   !tags.some(tag=>abs(tag.x-x)<tag.w+w+3&&abs(tag.y-y)<24));
+  if(!spot&&!big)return;
+  const [x,y]=spot||[clamp(p.x,w+2,958-w),max(63,above)];
+  tags.push({x,y,w});
+  if(y===above&&x===p.x)path([x-6,y+7,x,y+(big?16:12),x+6,y+7],p.col,ink,2);
+  else if(y===across){
+   const dir=sign(p.x-x);
+   path([x+dir*(w-2),y-5,x+dir*(w+7),y,x+dir*(w-2),y+5],p.col,ink,2)
+  }
   box(x-w,y-(big?11:8),2*w,big?22:16,7,big?p.col:ink,big?ink:p.col,2);
   text(big&&!duo?t('SEN','YOU'):'P'+(p.i+1),x,y+.5,big?15:11,big?ink:p.col)
  }
@@ -559,22 +625,24 @@ const game={
    oval(x,y,r*2.6,r*2.6,'#ffbb6428');box(x-r,y-r*1.4,2*r,2.7*r,3,'#ff965a');box(x-r*.6,y-r,1.2*r,1.85*r,2,'#ffedab')
   }
   for(const d of decks)stone(d);
-  for(const p of cats)for(let j=5;j>=0;j--){
+  if(!a.reducedMotion)for(const p of cats)for(let j=5;j>=0;j--){
    const q=p.trail[j];if(!q)continue;
    c.globalAlpha=(6-j)*.09;oval(q.x,q.y-21,18-j,17-j,p.col);c.globalAlpha=1
   }
-  const actors=guest?cats.map(p=>({...p,x:p.x+p.ex,y:p.y+p.ey})):cats;
+  const actors=guest?cats.map(p=>({...p,x:p.x+p.ex,y:p.deck?p.deck.y:p.y+p.ey})):cats;
+  if(guest)separate(actors);
   for(let i=7;i>=0;i--)if(!local(i))cat(actors[i]);
   for(const p of actors)if(local(p.i))cat(p);
-  for(const p of actors)if(!p.fall&&!local(p.i)&&p.i<humans)marker(p);
-  for(const p of actors)if(!p.fall&&local(p.i))marker(p);
+  const tags=[];
+  for(const p of actors)if(!p.fall&&local(p.i))marker(p,actors,tags);
+  for(const p of actors)if(!p.fall&&!local(p.i)&&p.i<humans)marker(p,actors,tags);
   for(let i=-1;i<24;i++){
    const y=fog+19+6*sin(i*2+time*3),x=i*47;
    oval(x,y,42,28,'#ffc1b2');oval(x,y+5,43,27,'#e47189')
   }
   box(0,fog+14,960,510-fog,0,grad(fog,510,'#e47189','#523b72','#282044'));
   for(const e of fx){c.globalAlpha=e.life/e.max;oval(e.x,e.y,e.r,e.r*.8,e.col)}c.globalAlpha=1;
-  if(hitFlash>0){c.globalAlpha=hitFlash;box(0,49,960,456,0,paper);c.globalAlpha=1}
+  if(hitFlash>0&&!a.reducedMotion){c.globalAlpha=hitFlash;box(0,49,960,456,0,paper);c.globalAlpha=1}
   box(0,0,960,49,0,ink);box(0,48,960,2,0,'#ffc66a');
   for(const p of cats){
    const x=25+p.i*29;

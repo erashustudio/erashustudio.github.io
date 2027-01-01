@@ -1,5 +1,5 @@
 // A local check. Never import the account client, record scores or send a report.
-import {catalog,start,act,view,render} from './games.js';
+import {catalog,start,act,view,render} from './games.js?v=19';
 const $=id=>document.getElementById(id);
 const root=document.documentElement;
 const en=new URLSearchParams(location.search).get('lang')==='en';

@@ -96,7 +96,7 @@
     room('Dört Yankı','Four Echoes',
       'Önce alt yolu aç. Sağdaki basamaklardan çıkıp son düğmeye yukarıdan yaklaş. Her turda biraz daha ilerle.',
       'Clear the lower path. Climb the steps on the right to approach the last switch from above. Go a little further each run.',
-      point(29,238), point(44,103), point(349,123),
+      point(29,238), point(44,103), point(332,123),
       [ground(),rock(369,204,111,34),rock(307,157,66,10),rock(205,137,72),rock(0,103,157)],
       [plate(121,238,0),plate(263,238,1),plate(430,204,2),plate(236,137,3)],
       [gate(155,238,0,160),gate(304,238,1,167),gate(348,157,2,98),gate(112,103,3,40)],
@@ -146,14 +146,16 @@
     const onPlate = (actor, p) => actor.grounded &&
       Math.abs(actor.x-p.x) <= 13 && Math.abs(actor.y-p.y) < 1;
     const bodyOn = b => Math.abs(hero.y-b.y) < EPS && overlapsX(b);
+    const embedded = b => !b.open && overlapsX(b) && overlapsY(b);
     const snapshot = actor => ({
-      x:actor.x, y:actor.y, vx:actor.vx, vy:actor.vy, dir:actor.dir, grounded:actor.grounded
+      x:actor.x, y:actor.y, vx:actor.vx, vy:actor.vy, dir:actor.dir, grounded:actor.grounded,
+      stride:actor.stride, landing:actor.landing
     });
 
     function resetLap() {
       state.tick = 0;
       state.loops = tracks.length;
-      Object.assign(hero, spawn, {vx:0,vy:0,dir:mirror?-1:1,grounded:true});
+      Object.assign(hero, spawn, {vx:0,vy:0,dir:mirror?-1:1,grounded:true,stride:0,landing:0});
       jumpDown = false;
       jumpBuffer = 0;
       coyote = 6;
@@ -233,10 +235,17 @@
       for (let i=0;i<tracks.length;i++) {
         const track = tracks[i], target = ghosts[i];
         if (state.tick < track.length) Object.assign(target,track[state.tick]);
-        else target.vx = target.vy = 0;
+        else target.vx = target.vy = target.landing = 0;
       }
       movePlatforms();
       updateSwitches(events);
+      // If a ferry closes a gap narrower than the body, pushing the hero
+      // through the far wall would teleport them to the other shoreline.
+      if (movers.length && solids.some(embedded)) {
+        resetLap();
+        return ['death'];
+      }
+      if (hero.landing) hero.landing--;
 
       const move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       const change = move*2.65 - hero.vx, accel = move ? .56 : .8;
@@ -246,6 +255,7 @@
       jumpDown = !!input.jump;
       if (jumpBuffer > 0 && (hero.grounded || coyote > 0)) {
         jumpBuffer = coyote = 0;
+        hero.landing = 0;
         hero.vy = -5.65;
         hero.grounded = false;
         events.push('jump');
@@ -272,13 +282,19 @@
         if (hero.vy > 0) {
           hero.y = b.y;
           hero.grounded = true;
-          if (!grounded && hero.vy > 1.8) events.push('land');
+          if (!grounded && hero.vy > 1.8) {
+            hero.landing = 7;
+            events.push('land');
+          }
         } else {
           hero.y = b.y+b.h+HEIGHT;
         }
         hero.vy = 0;
       }
-      if (hero.grounded) coyote = 6;
+      if (hero.grounded) {
+        coyote = 6;
+        hero.stride = (hero.stride + Math.abs(hero.vx)) % 36;
+      }
       else if (coyote > 0) coyote--;
       if (hero.y > 288 || level.spikes.some(s =>
         hero.x+HALF > s.x+2 && hero.x-HALF < s.x+s.w-2 &&

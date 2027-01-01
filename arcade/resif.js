@@ -29,19 +29,22 @@ Arcade.register({
  function glow(x,y,r,col){
   const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,col.slice(0,7)+'00');box(x-r,y-r,2*r,2*r,g)
  }
+ // Propeller, periscope and bow must fit the same channels as the hull.
+ const hull=56,radii=[39,58,36,102];
  const maps=[
   {name:t('Sığ Işık','First Light'),o:72,gems:[[765,364],[1332,818]],rocks:[[438,598,140],[985,537,126],[1292,336,108],[791,1034,175]],tanks:[[475,847]],creatures:[[0,667,701],[0,1260,588]]},
   {name:t('Mavi Kemer','Blue Arch'),o:72,gems:[[430,860],[1360,240],[1080,881]],rocks:[[762,278,182],[785,664,132],[218,703,108],[1340,595,142],[1511,932,114]],tanks:[[982,542]],creatures:[[1,419,517],[0,1000,317],[0,1128,774],[1,638,900]]},
-  {name:t('Batık Hat','Sunken Cable'),o:68,gems:[[690,180],[1420,562],[690,927],[168,789]],rocks:[[520,410,122],[861,610,184],[1220,148,137],[1334,931,148],[292,995,110]],tanks:[[1042,258],[468,830]],creatures:[[2,550,233],[2,1227,514],[2,930,924],[2,355,634],[1,1235,733],[0,740,363],[0,295,864]]},
+  {name:t('Batık Hat','Sunken Cable'),o:68,gems:[[690,180],[1420,562],[690,927],[168,789]],rocks:[[520,410,122],[861,610,184],[1220,148,137],[1334,931,148],[292,995,110]],tanks:[[1042,258],[468,830]],creatures:[[2,550,233],[2,1227,514],[2,930,924],[2,355,634],[1,1235,733],[0,740,363],[0,295,830]]},
   {name:t('Gece Akışı','Night Current'),o:61,gems:[[241,913],[1473,256],[1310,902],[824,557]],rocks:[[533,321,141],[512,739,140],[1103,375,138],[1097,870,145]],tanks:[[787,908],[1467,537]],flow:[[284,478,1084,144,-109],[655,194,274,102,86]],creatures:[[0,361,484],[1,772,797],[0,1348,418],[1,1368,715],[2,605,921],[2,1016,563],[0,767,341]]},
-  {name:t('Sis Labirenti','Mist Maze'),o:58,gems:[[812,238],[1458,208],[1285,911],[680,873],[166,682]],rocks:[[468,189,144],[514,398,121],[995,388,136],[1074,175,83],[766,641,113],[918,885,112],[1036,1067,90],[312,982,155],[1332,616,130],[1514,483,95]],tanks:[[358,571],[1173,761]],creatures:[[1,514,648],[0,1155,485],[0,720,344],[2,642,507],[2,1326,252],[2,683,1000],[2,193,450],[1,1254,899]]},
+  {name:t('Sis Labirenti','Mist Maze'),o:58,gems:[[812,238],[1458,208],[1285,911],[680,873],[166,682]],rocks:[[468,189,125],[514,416,99],[995,388,92],[1074,175,83],[766,641,77],[918,885,112],[1036,1067,90],[312,982,155],[1332,616,124],[1514,483,92]],tanks:[[358,571],[1173,761]],creatures:[[1,514,648],[0,1155,485],[0,720,344],[2,574,841],[2,1326,252],[2,683,1000],[2,193,450],[1,1190,888]]},
   {name:t('Son Muhafız','The Guardian'),o:66,gems:[[814,192],[1429,242],[1442,856],[820,933],[235,858]],rocks:[[557,388,117],[1190,403,111],[1147,717,102],[571,732,87]],tanks:[[992,298],[391,685]],creatures:[[2,394,262],[2,663,908],[0,1354,601],[1,614,175],[1,1095,870],[3,860,547]]}
  ];
  const W=1660,H=1100,home={x:201,y:245},stick={x:126,y:473},sonar={x:846,y:482};
  let stars=a.load('stars',[]);if(!Array.isArray(stars))stars=[];
  let unlocked=0;while(unlocked<5&&stars[unlocked]>0)unlocked++;
+ let tide=0;
  let area=floor(clamp(Number(a.load('next',unlocked))||0,0,unlocked)),state='chart',clock=0;
- let map,sub,camera,wheel=null,drops=[],puffs=[],targets=[],tanks=[],enemies=[],rocks=[],goal,flow=[];
+ let map,sub,camera,solid,wheel=null,drops=[],puffs=[],targets=[],tanks=[],enemies=[],rocks=[],goal,flow=[];
  let oxygen=0,sonic=0,wave=null,hulls=3,guard=0,hurt=0,score=0,remaining=0,msg='',msgTime=0;
  const motes=Array.from({length:158},()=>({x:rand()*1150,y:rand()*750,r:rand()**2*2.6+.4,z:rand()*.7+.2}));
  const plants=Array.from({length:55},()=>({x:rand()*1700,d:rand()*110,z:rand()}));
@@ -50,11 +53,12 @@ Arcade.register({
  function toast(str){msg=str;msgTime=1.56}
  function dive(k){
   if(k>unlocked)return;
-  area=k;map=mapAt(area);state='go';oxygen=map.o;sub={...home,vx:0,vy:0,face:1};camera={x:-161,y:-55};
-  targets=map.gems.map(([x,y])=>({x,y}));remaining=targets.length;
-  tanks=map.tanks.map(([x,y])=>({x,y}));
-  enemies=map.creatures.map(([kind,x,y],i)=>({x,y,ox:x,oy:y,kind,face:1,offset:i*4.67,stun:0,burn:0,phase:0,attack:null,phaseTime:2,cool:0}));
+  clock=0;area=k;map=mapAt(area);state='go';oxygen=map.o;sub={...home,r:hull,vx:0,vy:0,face:1,pitch:0};camera={x:-184,y:-55};
+  targets=map.gems.map(([x,y])=>({x,y,r:35,pickup:true}));remaining=targets.length;
+  tanks=map.tanks.map(([x,y])=>({x,y,r:29,pickup:true}));
+  enemies=map.creatures.map(([kind,x,y],i)=>({x,y,r:radii[kind],ox:x,oy:y,kind,face:1,offset:i*4.67,stun:0,burn:0,phase:0,attack:null,phaseTime:2,cool:0}));
   rocks=map.rocks.map(([x,y,r])=>({x,y,r}));flow=map.flow||[];
+  solid=[...rocks,...enemies,...targets,...tanks,sub];
   wave=null;wheel=null;guard=0;hurt=0;hulls=3;sonic=0;score=0;puffs=[];drops=[];goal=targets[0];
   toast(t('Kristalleri topla','Collect the crystals'));a.sfx('splash')
  }
@@ -118,15 +122,28 @@ Arcade.register({
   toast(t('Gövde hasar aldı','Hull damage'));
   if(hulls===0)finish(false)
  }
- function separate(p,r){
-  for(let b of rocks){
-   const d=dist(p,b),safe=r+b.r;
-   if(d<safe){
-    let nx=(p.x-b.x)/max(.001,d),ny=(p.y-b.y)/max(.001,d);p.x=b.x+nx*safe;p.y=b.y+ny*safe;
-    if(p===sub){const force=min(0,p.vx*nx+p.vy*ny);p.vx-=force*nx;p.vy-=force*ny}
+ // Resolve against every neighbour, including the map edge. Never accept a
+ // correction into a second obstacle in a narrow channel or a crowded corner.
+ function moveBody(p,dx,dy){
+  const x=p.x,y=p.y;
+  p.x+=dx;p.y+=dy;
+  for(let pass=0;pass<7;pass++){
+   let clear=true;
+   p.x=clamp(p.x,65,W-65);p.y=clamp(p.y,111,H-88);
+   for(const b of solid){
+    if(p===b||b.dead||b.done||p===sub&&b.pickup)continue;
+    const safe=p.r+b.r+(b.kind==null&&b!==sub?4:0),d=dist(p,b);
+    if(d>=safe-.001)continue;
+    const nx=d?(p.x-b.x)/d:1,ny=d?(p.y-b.y)/d:0;
+    p.x=b.x+nx*safe;p.y=b.y+ny*safe;
+    if(p===sub){
+     const force=min(0,p.vx*nx+p.vy*ny);p.vx-=force*nx;p.vy-=force*ny
+    }
+    clear=false
    }
+   if(clear)return
   }
-  p.x=clamp(p.x,65,W-65);p.y=clamp(p.y,111,H-88)
+  p.x=x;p.y=y
  }
  function threat(q,dt){
   if(q.dead)return;
@@ -137,21 +154,23 @@ Arcade.register({
   }
   if(q.stun>0)return;
   if(q.kind===0){
-   q.y=q.oy+77*sin(u*.9);q.x=q.ox+43*cos(u*.61);separate(q,18);
-   if(d<48)damage(q)
+   const dx=q.ox+43*cos(u*.61)-q.x,dy=q.oy+77*sin(u*.9)-q.y;
+   const k=min(1,dt*90/max(.01,hypot(dx,dy)));
+   moveBody(q,dx*k,dy*k);
+   if(dist(q,sub)<=q.r+hull+1)damage(q)
   }else if(q.kind===1){
    let chase=d<268&&guard<.5,tx=chase?sub.x:q.ox+136*cos(u*.65),ty=chase?sub.y:q.oy+64*sin(u*.6);
    const speed=chase?125:85,dx=tx-q.x,dy=ty-q.y,l=max(1,hypot(dx,dy));
    if(abs(dx)>2)q.face=dx>0?1:-1;
-   q.x+=speed*dx*dt/l;q.y+=speed*dy*dt/l;separate(q,23);
-   if(d<55)damage(q)
+   moveBody(q,speed*dx*dt/l,speed*dy*dt/l);
+   if(dist(q,sub)<=q.r+hull+1)damage(q)
   }else if(q.kind===2){
    if(d<112&&q.burn===0){q.burn=.95;a.sfx('alert',.88)}
    if(q.burn>0&&(q.burn-=dt)<=0){
     q.dead=true;effect(q,'#ffaf6a',29);a.sfx('boom',.72);if(d<132)damage(q)
    }
   }else{
-   if(d<104)damage(q);
+   if(d<=q.r+hull+1)damage(q);
    q.phaseTime-=dt;
    if(q.phaseTime<=0){
     if(q.phase===0){q.phase=1;q.attack={x:sub.x,y:sub.y};q.phaseTime=1.42;a.sfx('alert',.72)}
@@ -163,7 +182,9 @@ Arcade.register({
   }
  }
  function update(dt){
-  clock+=dt;if(state!=='go')return;
+  if(!a.reducedMotion)tide+=dt;
+  if(state!=='go')return
+  clock+=dt;
   hurt-=dt;guard-=dt;msgTime-=dt;sonic-=dt;oxygen-=dt;
   if(oxygen<=0){finish(false);return}
   if(oxygen<11&&floor(oxygen+dt)>floor(oxygen))a.sfx('alert',1.23);
@@ -171,7 +192,8 @@ Arcade.register({
   for(const [x,y,b,d,r] of flow)if(sub.x>=x&&sub.x<=x+b&&sub.y>=y&&sub.y<=y+d)current+=r;
   if(abs(move.x)>.1)sub.face=move.x>0?1:-1;
   sub.vx+=(move.x*204+current-sub.vx)*dt*5.8;sub.vy+=(move.y*191-sub.vy)*dt*5.8;
-  sub.x+=sub.vx*dt;sub.y+=sub.vy*dt;separate(sub,31);
+  moveBody(sub,sub.vx*dt,sub.vy*dt);
+  sub.pitch+=(clamp(sub.vy/190,-1,1)-sub.pitch)*(1-Math.exp(-dt*9));
   if(wave){wave.r+=550*dt;if(wave.r>357)wave=null}
   for(let m of enemies){threat(m,dt);if(state!=='go')return}
   for(const b of tanks)if(!b.done&&dist(b,sub)<50&&oxygen<map.o-4){
@@ -185,8 +207,10 @@ Arcade.register({
   }
   goal=near||home;
   if(!remaining&&dist(sub,home)<65){finish(true);return}
-  camera.x=clamp(sub.x-480,-161,W-799);camera.y=clamp(sub.y-300,-66,H-482);
-  if(rand()<.16)drops.push({x:sub.x-sub.face*45,y:sub.y+rand()*12,dx:-sub.face*(12+rand()*32),dy:rand()*29+17,l:1.1,r:rand()*4+.7});
+  const pan=a.reducedMotion?1:1-Math.exp(-dt*8);
+  camera.x+=(clamp(sub.x-480,-184,W-784)-camera.x)*pan;
+  camera.y+=(clamp(sub.y-300,-66,H-482)-camera.y)*pan;
+  if(!a.reducedMotion&&rand()<dt*(5+hypot(sub.vx,sub.vy)*.063))drops.push({x:sub.x-sub.face*45,y:sub.y+rand()*12,dx:-sub.face*(12+rand()*32),dy:rand()*29+17,l:1.1,r:rand()*4+.7});
   for(let i=drops.length-1;i>=0;i--){
    let b=drops[i];b.x+=b.dx*dt;b.y-=b.dy*dt;b.l-=dt;if(b.l<=0)drops.splice(i,1)
   }
@@ -200,8 +224,15 @@ Arcade.register({
   box(-8,-8,w+16,h+16,grad(-dy*.6,620,'#087d9f','#123475','#0d1749','#070f2c'));
   glow(287-dx*.15,-62-deep*70,577,'#46f9f784');
   for(let i=0;i<12;i++){
-   const x=i*104+cos(clock*.41+i)*34-dx*.2;
+   const x=i*104+cos(tide*.41+i)*34-dx*.2;
    poly(i%3===0?'#8ffefa19':'#7cd4ff0e',x,-7,x+22,-7,x+223,607,x+51,607)
+  }
+  // Long pools of refracted light drift behind the reef.
+  for(let i=0;i<11;i++){
+   const x=(i*317+980-dx*.22)%1090-75,y=106+i*29-dy*.17;
+   const shift=a.reducedMotion?0:sin(tide*.91+i)*17;
+   c.beginPath();c.moveTo(x-37,y+shift);c.bezierCurveTo(x+11,y-14,x+42,y+17,x+125,y-shift*.7);
+   c.strokeStyle='#a9fff52b';c.lineWidth=1.4;c.stroke()
   }
   for(let j=0;j<3;j++){
    c.beginPath();c.moveTo(-4,610);
@@ -213,24 +244,24 @@ Arcade.register({
   }
   for(let n=0;n<3;n++){
    for(let j=0;j<8;j++){
-    const x=(clock*22+114*j*.22+420*n+1440-dx*.45)%1250-80,y=182+n*123+sin(j*4)*34+sin(clock+j)*6-dy*.19;
+    const x=(tide*22+114*j*.22+420*n+1440-dx*.45)%1250-80,y=182+n*123+sin(j*4)*34+sin(tide+j)*6-dy*.19;
     oval(x,y,12,5,'#07255286');poly('#07255292',x-7,y,x-16,y-5,x-16,y+5)
    }
   }
   for(const p of motes){
-   const x=(p.x-dx*p.z+1800+cos(clock*.72+p.r*5)*8)%1150-75;
-   const y=(p.y-dy*p.z-clock*p.z*28+150000)%750-75;
+   const x=(p.x-dx*p.z+1800+cos(tide*.72+p.r*5)*8)%1150-75;
+   const y=(p.y-dy*p.z-tide*p.z*28+150000)%750-75;
    dot(x,y,p.r,'#a9fbff60')
   }
   if(dy<65)for(let k=0;k<22;k++){
-   const x=k*55-dx%82,y=26+sin(k+clock)*11-dy;
+   const x=k*55-dx%82,y=26+sin(k+tide)*11-dy;
    line('#c8ffff51',3,x,y,x+19,y-5,x+42,y+3,x+82,y-8)
   }
  }
  function coral(x,y,d,hue){
   c.save();c.translate(x,y);c.scale(d,d);c.lineCap='round';
   for(let k=-1;k<=1;k++){
-   const m=k*16+sin(clock*1.6+k+x)*3;
+   const m=k*16+sin(tide*1.6+k+x)*3;
    line(hue,5,0,0,k*7,-13,m,-26,m*1.35,-40+6*k);
    line(hue,3,k*7,-13,k*17+8,-21,k*17+8,-31);
    dot(m*1.35,-40+6*k,3,'#e5ffff');dot(k*17+8,-31,2,'#ffffff');
@@ -239,6 +270,13 @@ Arcade.register({
  }
  function reef(){
   const dx=camera.x,dy=camera.y;
+  for(const [x,y,b,d,q] of flow){
+   box(x,y,b,d,'#54e3ed18');
+   for(let j=0;j<29;j++){
+    const px=x+(clock*q+j*104+b*500)%b,py=y+11+j*51%(d-22),s=q<0?-1:1;
+    line('#84ffff61',2,px,py-6,px+9*s,py,px,py+6);line('#c4ffff6e',1,px-35*s,py,px+7*s,py)
+   }
+  }
   for(const b of rocks){
    const {x,y,r}=b;
    if(x+r<dx||x-r>dx+w||y+r<dy-70||y-r>dy+h+70)continue;
@@ -265,25 +303,35 @@ Arcade.register({
    box(x?x:-175,-82,175,H+231,grad(0,H,'#082e4c','#0a1c3c','#040a23'));
    for(let j=0;j<14;j++){oval(x,j*90,sin(j)*11+21,70,'#0b1d42');if(j%2===1)coral(x+(x?-1:1)*23,j*90,1.2,'#308db8')}
   }
-  for(const [x,y,b,d,q] of flow){
-   box(x,y,b,d,'#54e3ed18');
-   for(let j=0;j<29;j++){
-    const px=x+(clock*q+j*104+b*500)%b,py=y+11+j*51%(d-22),s=q<0?-1:1;
-    line('#84ffff61',2,px,py-6,px+9*s,py,px,py+6);line('#c4ffff6e',1,px-35*s,py,px+7*s,py)
-   }
-  }
  }
  function pilot(x,y,face,v,size){
-  c.save();c.translate(x,y+sin(clock*3.2)*2.1);c.scale(size*face,size);c.rotate(v*.28);
+  c.save();c.translate(x,y+(a.reducedMotion?0:sin(tide*3.2)*1.6));c.scale(size*face,size);c.rotate(v*.28);
   const beam=c.createLinearGradient(28,0,236,0);beam.addColorStop(0,'#fff6b9a4');beam.addColorStop(1,'#ffe48a00');
+  c.save();
+  if(state!=='chart'){
+   // Keep the lamp out of opaque rock, even on a steep dive.
+   c.beginPath();c.rect(-70,-110,340,255);
+   for(const b of rocks){
+    const dx=(b.x-x)*face,dy=b.y-y;
+    if(abs(dx)>b.r+260||abs(dy)>b.r+170)continue;
+    const u=cos(v*.28),z=sin(v*.28),cx=dx*u+dy*z,cy=dy*u-dx*z;
+    c.moveTo(cx+b.r+3,cy);c.arc(cx,cy,b.r+3,0,tau)
+   }
+   c.clip('evenodd')
+  }
   poly(beam,32,6,232,-44,230,90,32,23);
-  for(let j=0;j<3;j++)oval(-48,cos(clock*26+j*2.094)*11,4,7,'#ffc968');
+  poly(beam,39,13,199,-2,202,50,41,15);
+  c.restore();
+  for(let j=0;j<3;j++)oval(-48,cos(tide*26+j*2.094)*11,4,7,'#ffc968');
   panel(-50,-8,26,17,7,ink);line('#264155',10,-3,-20,-3,-42,7,-42);line(gold,5,-3,-31,-3,-42,7,-42);
   panel(3,-48,13,12,4,'#244160');oval(14,-42,4,6,cyan);glow(14,-42,16,'#0beaff77');
   poly(gold,-34,-5,-46,-27,-38,-26,-23,-11);
   oval(0,0,40,31,'#765129');oval(1,-2,39,30,grad(-31,27,'#ffef8e','#ffbd27','#ef7c1f','#ad4923'));
   ring(-22,-4,8,'#20375a',3);dot(-22,-4,6,'#45c8ed');dot(-24,-6,2,'#ecffff');
   dot(14,-3,26,'#173858');dot(14,-3,22,grad(-26,24,'#168fbc','#092955'));
+  for(let i=0;i<8;i++){
+   const a=i*tau/8;dot(14+24*cos(a),-3+24*sin(a),1.1,'#c5f1ff')
+  }
   oval(14,3,12,15,'#071a39');oval(17,6,10,11,'#fcf9e0');oval(16,2,2.5,3.7,'#112039');oval(24,2,2,3,ink);
   poly(gold,20,5,27,6,20,10);line(red,4,5,13,21,16,24,13);
   line('#ffe078',2,3,-9,21,-11);for(let i of [8,19]){dot(i,-10,5,gold);dot(i,-10,3.5,'#233d59')}
@@ -295,6 +343,11 @@ Arcade.register({
  function crystal(x,y,scale){
   c.save();c.translate(x,y);c.scale(scale,scale);
   glow(0,0,69,'#ea9affb0');
+  const phase=a.reducedMotion?0:clock*1.7+x;
+  for(let j=0;j<3;j++){
+   const theta=phase+j*tau/3,px=25*cos(theta),py=32*sin(theta),r=3+2*sin(theta*3+j);
+   poly('#fff9fc',px,py-r*1.3,px+1,py-1,px+r,py,px+1,py+1,px,py+r*1.3,px-1,py+1,px-r,py,px-1,py-1)
+  }
   for(let i=-1;i<=1;i++){
    c.save();c.rotate(i*.5);let r=i?16:30;
    poly('#98ecff',0,-r,-11,0,0,r,11,0);poly('#fafaff',0,-r,-11,0,0,-5);
@@ -317,12 +370,16 @@ Arcade.register({
   if(q.stun>0){ring(0,0,38+sin(clock*9)*4,cyan);c.globalAlpha=.55}
   if(q.kind===0){
    glow(0,0,63,'#db64ff8e');
-   for(let j=-3;j<=3;j++)line('#ffadffb8',2.6,j*7,0,j*6+sin(j+u*3)*7,13,j*8+cos(u*3+j)*5,27,j*6+sin(j+u*4)*7,43+cos(j)*12);
+   for(let j=-3;j<=3;j++){
+    c.beginPath();c.moveTo(j*7,0);
+    c.bezierCurveTo(j*5+sin(j+u*3)*9,14,j*7+cos(u*3+j)*7,21,j*5+sin(j+u*4)*6,31+cos(j)*6);
+    c.strokeStyle='#ffadffbf';c.lineWidth=2.6;c.stroke()
+   }
    oval(0,-4,30+3*sin(u*4),23,grad(-27,20,'#f9c8ff','#b569fa','#873cda65'));
    oval(0,4,27,9,'#6132af88');oval(-7,-19,12,4,'#fff5fe95',-.37);
    for(let j=-3;j<=3;j++)dot(j*7,4+sin(j+u)*3,2,'#ffddff')
   }else if(q.kind===1){
-   c.scale(q.face,1);const tail=sin(u*9)*6;
+   c.scale(q.face*.87,.87);const tail=sin(u*9)*6;
    poly('#465a9a',-29,-7,-59,-24+tail,-52,0,-60,20+tail,-22,7);
    poly('#564682',-27,-8,-37,-32,4,-13);oval(0,0,43,23,grad(-21,23,'#655092','#201446','#5d3575'));
    oval(28,7,16,12,'#180e24');for(let j=0;j<4;j++)poly('#fff3ba',18+j*6,1,21+j*6,7,24+j*6,1);
@@ -359,14 +416,14 @@ Arcade.register({
   dots.forEach(([x,y],i)=>{
    let selected=area===i,ok=i<=unlocked;
    glow(x,y,84,selected?'#ffcf54aa':'#07e3ff55');dot(x,y,42,ok?'#085986':'#111d42');
-   ring(x,y,43,selected?gold:ok?cyan:'#405982',4);if(selected)ring(x,y,56+3*cos(clock*3),'#ffdf937e');
+   ring(x,y,43,selected?gold:ok?cyan:'#405982',4);if(selected)ring(x,y,56+3*cos(tide*3),'#ffdf937e');
    if(ok)text('0'+(i+1),x,y+10,30,selected?gold:'#fff');
    else{ring(x,y-4,11,'#7992be',5);panel(x-15,y-4,30,22,5,'#7992be');dot(x,y+6,3,ink)}
    text(maps[i].name,x,y+82,19,ok?ice:'#96aece');
    if(stars[i])text('★'.repeat(stars[i]),x,y-61,22,gold)
   });
   panel(290,488,380,76,24,gold);text(t('DALIŞA GEÇ','DIVE')+'  •  0'+(area+1),480,536,25,ink);
-  pilot(157,507,1,0,1.2);crystal(803,513+sin(clock*2)*4,1.35)
+  pilot(157,507,1,0,1.2);crystal(803,513+sin(tide*2)*4,1.35)
  }
 
  function hud(){
@@ -412,13 +469,13 @@ Arcade.register({
   if(state==='chart'){chart();return}
   const {x,y}=camera;
   water(x,y);
-  c.save();c.translate(-x+max(0,hurt)*11*sin(clock*113),-y);
+  c.save();c.translate(-x+(a.reducedMotion?0:max(0,hurt)*11*sin(clock*113)),-y);
   reef();beacon();
   for(const t of tanks)if(!t.done){
    const {x,y}=t;glow(x,y,62,'#7afdc67d');panel(x-16,y-23,32,47,10,'#148385');panel(x-10,y-27,20,8,3,air);
    panel(x-13,y-17,26,31,6,air);text('O₂',x,y+5,17,ink)
   }
-  for(const p of targets)if(!p.done)crystal(p.x,p.y+sin(clock*2.7+p.x)*4,1.04);
+  for(const p of targets)if(!p.done)crystal(p.x,p.y+sin(tide*2.7+p.x)*4,1.04);
   for(const q of enemies)if(!q.dead){
    if(q.kind===3&&q.phase){
     dot(q.attack.x,q.attack.y,106,'#ef55bf55');ring(q.attack.x,q.attack.y,q.phaseTime*75,'#ffe7df',3);
@@ -426,11 +483,15 @@ Arcade.register({
    }
    if(q.x>x-200&&q.x<x+w+200&&q.y>y-200&&q.y<y+h+200)beast(q)
   }
-  for(const b of drops)ring(b.x,b.y,b.r,'#befbff8f',1.4);
+  for(const b of drops){
+   c.globalAlpha=min(1,b.l*3);ring(b.x,b.y,b.r,'#befbff8f',1.4);
+   dot(b.x-b.r*.3,b.y-b.r*.4,b.r*.26,'#f7ffff')
+  }
+  c.globalAlpha=1;
   if(wave){ring(wave.x,wave.y,wave.r,cyan,3);ring(wave.x,wave.y,wave.r*.8,'#b5faff8c',1.5)}
   if(guard>0)ring(sub.x,sub.y,55+sin(clock*10)*3,'#83ffebb5');
-  pilot(sub.x,sub.y,sub.face,clamp(sub.vy/190,-1,1),1);
-  for(const v of puffs)dot(v.x,v.y,v.r,v.color);
+  pilot(sub.x,sub.y,sub.face,a.reducedMotion?0:sub.pitch,1);
+  for(const v of puffs){c.globalAlpha=min(1,v.l*3);dot(v.x,v.y,v.r,v.color)}
   c.restore();hud()
  }
  return {update,draw,pointer,key}

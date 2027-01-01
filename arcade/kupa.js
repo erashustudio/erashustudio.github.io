@@ -19,6 +19,7 @@ Arcade.register({
  create(a,mode) {
  const {w:W,h:H,t}=a, duel=!!mode, floor=437, R=21, post=302, line=72;
  const net=duel&&a.net,seat=net?net.seat:0,guest=seat===1,host=!!net&&!guest;
+ const edge=line+48,ceiling=96; // Clear the crossbar and the score panel.
  const rank=duel?0:Math.min(2,Math.max(0,Number(a.load('stage',0))||0))|0;
  const cups=Number(a.load('cups',0))||0, stage=[t('Çeyrek final','Quarterfinal'),t('Yarı final','Semifinal'),t('Final','Final')][rank];
  const art=document.createElement('canvas'); art.width=W*2;art.height=H*2;
@@ -173,10 +174,10 @@ Arcade.register({
   p.kick-=dt;p.cool-=dt;p.wind-=dt;p.jump-=dt;
   const speed=bot?224+44*rank:342;
   p.vx+=clamp(dir*speed-p.vx,-2250*dt,2250*dt);
-  p.x=clamp(p.x+p.vx*dt,61,899);p.step+=Math.abs(p.vx)*dt*.067;
+  p.x=clamp(p.x+p.vx*dt,edge,W-edge);p.step+=Math.abs(p.vx)*dt*.067;
   if(p.jump>0&&p.y>=floor){p.vy=-745;p.jump=0;sound('jump',1.13)}
   p.vy+=1890*dt;p.y+=p.vy*dt;
-  if(p.y>floor){p.y=floor;p.vy=0}
+  if(p.y>floor){if(p.vy>210)p.land=.14;p.y=floor;p.vy=0}
   p.energy=Math.min(100,p.energy+2.6*dt)
  }
  function burst(x,y,col,n,k=1,conf=false){
@@ -194,13 +195,37 @@ Arcade.register({
    B.vy=air?clamp((350-B.y)*2.3,80,420):dy<-72?-240:-425;
    B.hot=hot?1.25:0;p.energy=hot?0:Math.min(100,p.energy+23);
    sound(hot?'boost':'hit',hot?.82:1.14);shake=hot?8:3;flash=hot?.13:0;
-   burst(B.x,B.y,hot?gold:p.col,17);return
+   burst(B.x,B.y,hot?gold:p.col,17)
   }
-  for(const [y,r] of [[p.y-62,33],[p.y-23,23]]){
-   const x=B.x-p.x,b=B.y-y,dist=Math.hypot(x,b)||.01;
+ }
+ // Match the head and shirt silhouettes. When two players contest a low
+ // ball, reserve its width too, so no impulse can squeeze it into a body.
+ const parts=[[65,40],[24,29]];
+ function clearance(p){
+  let gap=0;
+  for(const [offset,r] of parts){
+   const dy=B.y-p.y+offset;
+   if(Math.abs(dy)<r+R)gap=Math.max(gap,Math.sqrt((r+R)**2-dy*dy))
+  }
+  return gap
+ }
+ function separate(){
+  const [l,r]=P[0].x<P[1].x?P:[P[1],P[0]];
+  const dy=Math.abs(l.y-r.y);
+  let gap=dy>=105?0:dy<=68?84:84*Math.sqrt(1-((dy-68)/37)**2);
+  if(l.x<=B.x&&B.x<=r.x)gap=Math.max(gap,clearance(l)+clearance(r)+1);
+  if(r.x-l.x<gap){
+   const middle=clamp((r.x+l.x)/2,edge+gap/2,W-edge-gap/2);
+   l.x=middle-gap/2;r.x=middle+gap/2
+  }
+ }
+ function resolve(p,impulse){
+  for(const [offset,r] of parts){
+   const x=B.x-p.x,b=B.y-p.y+offset,dist=Math.hypot(x,b);
    if(dist>=r+R)continue;
-   const nx=x/dist,ny=b/dist;
+   const nx=dist?x/dist:p.dir,ny=dist?b/dist:0;
    B.x+=nx*(r+R-dist);B.y+=ny*(r+R-dist);
+   if(!impulse)continue;
    let rel=(B.vx-p.vx*.8)*nx+(B.vy-p.vy*.62)*ny;
    if(rel<0){
     const impulse=Math.max(100,-1.71*rel);
@@ -209,6 +234,72 @@ Arcade.register({
     if(hitDelay<=0&&rel<-70){sound('bounce',1.12);hitDelay=.1;p.energy=Math.min(100,p.energy+7)}
    }
   }
+ }
+ // At a three-way pinch (e.g. goalkeeper, ball, crossbar) iterative
+ // correction can oscillate. Project onto the nearest clear edge of the
+ // occupied intervals along either axis, without applying a second impulse.
+ function unpin(){
+  const invalid=(x,y)=>y<ceiling||y>floor-R||
+   (y<=post&&(x<line||x>W-line))||
+   Math.hypot(x-line,y-post)<R+7.999||Math.hypot(x-W+line,y-post)<R+7.999||
+   P.some(p=>parts.some(([h,r])=>Math.hypot(x-p.x,y-p.y+h)<R+r-.001));
+  if(!invalid(B.x,B.y))return;
+  let distance=Infinity,X=B.x,Y=B.y;
+  function tryPoint(x,y){
+   const d=Math.abs(x-B.x)+Math.abs(y-B.y);
+   if(d<distance&&!invalid(x,y)){distance=d;X=x;Y=y}
+  }
+  function edges(x,y,r){
+   const dx=Math.sqrt(Math.max(0,r*r-(B.y-y)**2));
+   const dy=Math.sqrt(Math.max(0,r*r-(B.x-x)**2));
+   for(const s of [-1,1]){
+    tryPoint(x+s*dx,B.y);
+    tryPoint(B.x,y+s*dy)
+   }
+  }
+  for(const p of P)for(const [h,r] of parts)edges(p.x,p.y-h,r+R);
+  edges(line,post,R+8);edges(W-line,post,R+8);
+  B.x=X;B.y=Y
+ }
+ // Resolve goal posts, floor and players as a set. Guest-side projection
+ // corrects geometry without inventing a bounce, reward, sound or goal.
+ function constrain(physical){
+  if(physical){
+   if(B.y>floor-R&&B.vy>0){
+    B.vy=-B.vy*.765;B.vx*=.965;
+    if(B.vy<-145&&hitDelay<=0){sound('bounce',.8);hitDelay=.1}
+   }
+   if(B.y<ceiling)B.vy=Math.abs(B.vy)*.85
+  }
+  B.y=clamp(B.y,ceiling,floor-R);
+  separate();
+  for(let k=0;k<4;k++){
+   for(const p of P)resolve(p,physical&&k===0);
+   if(B.y>floor-R){
+    B.y=floor-R;
+    for(const p of P){
+     const dx=B.x-p.x,gap=clearance(p);
+     if(Math.abs(dx)<gap)B.x=p.x+(dx<0?-gap:gap)
+    }
+   }
+   if(B.y<ceiling)B.y=ceiling;
+   for(const right of [0,1]){
+    const X=right?W-line:line,d=right?-1:1;
+    const bx=B.x-X,by=B.y-post,dst=Math.hypot(bx,by);
+    if(dst<R+8){
+     const nx=dst?bx/dst:d,ny=dst?by/dst:0,s=B.vx*nx+B.vy*ny;
+     B.x=X+nx*(R+8);B.y=post+ny*(R+8);
+     if(physical&&s<0){
+      B.vx-=1.85*s*nx;B.vy-=1.85*s*ny;
+      if(hitDelay<=0){sound('bell',1.15);hitDelay=.2}
+     }
+    }
+    if(B.y<=post&&d*(B.x-X)<0){
+     B.x=X;if(physical)B.vx=d*Math.max(185,Math.abs(B.vx)*.83)
+    }
+   }
+  }
+  unpin()
  }
  function goal(i){
   lead=i;P[i].goals++;P[1-i].energy=Math.min(100,P[1-i].energy+27);phase='goal';freeze=1.85;celebrate()
@@ -233,6 +324,7 @@ Arcade.register({
   a.end({won:win,title,text:result+'  ·  '+txt})
  }
  function updateEffects(dt){
+  for(const p of P)p.land=Math.max(0,(p.land||0)-dt);
   time+=dt;shake=Math.max(0,shake-dt*26);flash=Math.max(0,flash-dt);goalPulse=Math.max(0,goalPulse-dt);
   for(let i=fx.length-1;i>=0;i--){
    let f=fx[i];f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=500*dt;f.ttl-=dt;f.angle+=dt*9;
@@ -257,29 +349,13 @@ Arcade.register({
   }
   hitDelay-=dt;B.hot-=dt;
   for(const p of P)playerStep(p,dt);
-  const [l,r]=P,dx=r.x-l.x;
-  if(Math.abs(dx)<65&&Math.abs(l.y-r.y)<86){
-   const sign=dx<0?-1:1,off=(65-Math.abs(dx))*.5;
-   l.x=clamp(l.x-sign*off,61,899);r.x=clamp(r.x+sign*off,61,899)
-  }
+  separate();
   B.vy+=1260*dt;B.vx*=.9986;B.rot+=B.vx*dt/R;
   B.x+=B.vx*dt;B.y+=B.vy*dt;
-  hit(l);hit(r);
-  if(B.y>=floor-R){B.y=floor-R;B.vy=-Math.abs(B.vy)*.765;B.vx*=.965;
-   if(B.vy<-145&&hitDelay<=0){sound('bounce',.8);hitDelay=.1}
-  }
-  if(B.y<86){B.y=86;B.vy=Math.abs(B.vy)*.85}
-  for(const right of [0,1]){
-   const X=right?W-line:line,d=right?-1:1;
-   const bx=B.x-X,by=B.y-post,dst=Math.hypot(bx,by)||.01;
-   if(dst<R+6){
-    let nx=bx/dst,ny=by/dst,s=B.vx*nx+B.vy*ny;
-    B.x=X+nx*(R+6);B.y=post+ny*(R+6);
-    if(s<0){B.vx-=1.85*s*nx;B.vy-=1.85*s*ny;if(hitDelay<=0){sound('bell',1.15);hitDelay=.2}}
-   }
-   if(B.y<=post&&d*(B.x-X)<0){B.x=X;B.vx=d*Math.max(185,Math.abs(B.vx)*.83)}
-   if(B.y>post&&d*(B.x-X)<-9){goal(1-right);return}
-  }
+  for(const p of P)hit(p);
+  constrain(true);
+  if(B.y>post&&B.x<line-9)return goal(1);
+  if(B.y>post&&B.x>W-line+9)return goal(0);
   rest=Math.abs(B.vx)<27&&B.y>floor-42?rest+dt:0;
   if(rest>1.5){
    B.vy=-756;B.vx=(rand()<.5?1:-1)*290;B.hot=1;rest=0;
@@ -382,12 +458,12 @@ Arcade.register({
     o.vx=vx+Math.sign(delta)*2250*ramp;
     const predictedX=x+vx*age+(o.vx-vx)*(age-ramp*.5);
     o.vy=vy+1890*age;
-    o.x=clamp(blend(o.x,o.vx,predictedX),61,899);
+    o.x=clamp(blend(o.x,o.vx,predictedX),edge,W-edge);
     o.y=Math.min(floor,blend(o.y,o.vy,y+vy*age+945*age*age));
    }else{
     const goalV=342*movement(o);
     o.vx+=clamp(goalV-o.vx,-2250*dt,2250*dt);
-    o.x=clamp(blend(o.x,o.vx,x+vx*age,12),61,899);
+    o.x=clamp(blend(o.x,o.vx,x+vx*age,12),edge,W-edge);
     if(o.jump>0&&o.y>=floor-2){o.jump=0;o.vy=-745}
     o.jump-=dt;
     if(jumpSeq>f.ack){
@@ -403,6 +479,7 @@ Arcade.register({
   const travel=vx*age*(1-.084*age);
   B.x=clamp(blend(B.x,vx,x+travel),line-8,W-line+8);
   B.y=clamp(blend(B.y,vy+1260*age,y+vy*age+630*age*age),86,floor-R);
+  constrain(false);
   B.rot=blend(B.rot,vx/R,rot+travel/R);
   B.hot=Math.max(0,B.hot-coast);
   if(coast&&++steps%2===0){trail.push({x:B.x,y:B.y});if(trail.length>11)trail.shift()}
@@ -427,11 +504,21 @@ Arcade.register({
   const fox=!p.i,col=p.col,f=fox?'#fe8833':'#8583b9',shade=fox?'#b73932':'#403365',mask=fox?'#ffc056':'#241f47';
   const walk=sin(p.step),run=Math.abs(p.vx)>45&&p.y>=floor,k=p.kick>0?Math.sin(p.kick/.23*2.65):0;
   c.save();c.translate(p.x,p.y);c.scale(p.dir,1);
-  c.save();c.translate(-9,-17);c.rotate(sin(time*6+p.i)*.12);
+  const landing=a.reducedMotion?0:(p.land||0)*.65;
+  c.scale(1+landing*.35,1-landing);
+  c.save();c.translate(-9,-17);
+  if(P[1-p.i].x*p.dir<p.x*p.dir&&Math.abs(P[1-p.i].x-p.x)<115)c.scale(.47,1);
+  c.rotate(sin(time*6+p.i)*.12-clamp(p.vy*.00028,-.2,.2));
   c.beginPath();c.moveTo(0,-3);c.bezierCurveTo(-45,15,-42,-10,-56,-21);c.bezierCurveTo(-27,-27,-27,-15,-5,-24);c.closePath();fill(f);stroke(ink,3);
   if(fox)poly([-53,-20,-43,-10,-37,-13,-34,-9,-33,-19],white);
   else for(let i=0;i<2;i++)segment(-36+i*13,-18,-39+i*14,-5+i*4,shade,6);
   c.restore();
+  if(k>.08&&!a.reducedMotion){
+   c.save();c.globalAlpha=k*.86;
+   c.beginPath();c.arc(8,-42,40,-.32,1.27);stroke('#fff8cd',3);
+   c.beginPath();c.arc(8,-42,45,.36,1.29);stroke(col,2);
+   c.restore()
+  }
   for(let j of [-1,1]){
    let x=9*j+(run?walk*9*j:0)+(j===1?k*31:-k*3),y=-6-(run?Math.max(0,-j*walk)*8:0)-(j===1?k*26:0)-(p.y<floor?5:0);
    segment(6*j,-22,x,y,ink,12);segment(6*j,-22,x,y,white,7);
@@ -442,7 +529,8 @@ Arcade.register({
    const x=j*24+(run?walk*5*j:0),y=-19-(p.y<floor?16:0);
    segment(10*j,-36,x,y,ink,16);segment(10*j,-36,x,y,col,11);oval(x,y,7,7,white,ink,3);
   }
-  box(-18,-48,37,35,col,12,ink,3);box(-15,-22,31,7,'#322c65',4);
+  box(-18,-48,37,35,grad(-48,-14,'#fff6e6',col,col,fox?'#11798a':'#983367'),12,ink,3);
+  box(-15,-22,31,7,'#322c65',4);segment(-12,-30,-12,-24,'#fff8d8',2);
   c.save();c.scale(p.dir,1);label(fox?'7':'9',2,-28,13,ink);c.restore();
   c.translate(0,-64);c.rotate((p.vx*p.dir*.0003)+k*.13);
   for(const side of [-1,1]){
@@ -452,7 +540,7 @@ Arcade.register({
    }else{oval(23,-23,13,14,shade,ink,3);oval(23,-22,8,8,'#ffa19a')}
    c.restore()
   }
-  oval(0,0,34,31,f,ink,3);
+  oval(0,0,34,31,grad(-31,31,fox?'#ffc568':'#c8bdeb',f,f,shade),ink,3);
   if(!fox)for(let i=-1;i<=1;i++)segment(4+i*8,-28,4+i*6,-20,mask,4);
   if(fox)poly([-33,0,-23,6,-14,6,22,7,35,0,33,12,38,14,22,23,-24,23,-39,14,-33,13],white,ink,2);
   oval(3,13,27,15,white);
@@ -468,27 +556,42 @@ Arcade.register({
   c.restore();
   if(p.energy>=100){label('⚡',p.x,p.y-117+sin(time*4)*4,24,gold,4)}
  }
- function ball(){
+ function ballTrail(){
   for(let i=0;i<trail.length;i++){
    c.globalAlpha=i*.038;oval(trail[i].x,trail[i].y,i*1.88+1,i*1.88+1,B.hot>0?i<5?'#ff2646':gold:white)
   }
-  c.globalAlpha=1;c.save();c.translate(B.x,B.y);c.rotate(B.rot);
+  c.globalAlpha=1
+ }
+ function ball(){
+  c.save();c.translate(B.x,B.y);
+  if(phase==='goal'&&!a.reducedMotion)c.translate((lead?1:-1)*16*goalPulse,0);
+  c.rotate(B.rot);
   if(B.hot>0){c.shadowColor='#ff5d25';c.shadowBlur=30;oval(0,0,27,gold);c.shadowBlur=0}
   oval(0,0,R,grad(-19,20,'#fff','#fff7ea','#a5a0e1'),ink,3);
   for(let i=0;i<5;i++){
    c.rotate(tau/5);segment(0,0,0,-17,'#67739a',1);
    poly([-6,-19,0,-21,6,-19,5,-15,-4,-14],ink)
   }
-  poly([0,-9,9,-2,5,8,-5,8,-9,-2],ink);oval(-9,-10,4,2,white);
-  c.restore()
+  poly([0,-9,9,-2,5,8,-5,8,-9,-2],ink);
+  c.rotate(-B.rot);
+  const gloss=c.createRadialGradient(-8,-10,1,-8,-10,30);
+  gloss.addColorStop(0,'#ffffff79');gloss.addColorStop(.55,'#ffffff00');gloss.addColorStop(1,'#20104244');
+  oval(0,0,R-1,R-1,gloss);oval(-9,-10,4,2,white);c.restore()
  }
  function goals(){
   for(let i of [0,1]){
    c.save();c.translate(i*W,0);c.scale(i?-1:1,1);
    const col=P[i].col;
    box(0,post,line,137,'#1b154888');
-   for(let j=0;j<6;j++)segment(6+j*13,post,6+j*13,floor,'#bfbbf799',1.7);
-   for(let j=0;j<11;j++)segment(0,306+j*13,line,306+j*13,'#bfbbf799',1.7);
+   const wave=phase==='goal'&&i!==lead&&!a.reducedMotion?goalPulse*Math.sin(time*26):0;
+   for(let j=0;j<6;j++){
+    const x=6+j*13;
+    c.beginPath();c.moveTo(x,post);c.quadraticCurveTo(x+wave*22,366,x,floor);stroke('#bfbbf799',1.7)
+   }
+   for(let j=0;j<11;j++){
+    const y=306+j*13;
+    c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(line/2,y+wave*10,line,y);stroke('#bfbbf799',1.7)
+   }
    segment(5,post,5,floor,ink,11);segment(5,post,5,floor,col,6);
    segment(2,post,line,post,ink,16);segment(2,post,line,post,white,10);
    oval(line,post,7,7,col,ink,2);
@@ -543,11 +646,12 @@ Arcade.register({
    }
    c.restore()
   }
-  c.save();c.translate(shake*sin(time*117),shake*cos(time*143));goals();
+  c.save();if(!a.reducedMotion)c.translate(shake*sin(time*117),shake*cos(time*143));goals();
   for(let p of P)oval(p.x,438,36-(floor-p.y)*.08,7,'#0d384a66');
   oval(B.x,439,11+B.y/36,5,'#0d384a66');
+  if(!a.reducedMotion)ballTrail();
   kit(P[0]);kit(P[1]);ball();
-  if(flash>0)box(0,0,W,475,'#ffe59733');
+  if(flash>0&&!a.reducedMotion)box(0,0,W,475,'#ffe59733');
   for(let f of fx){c.save();c.translate(f.x,f.y);c.globalAlpha=Math.min(f.ttl*5,1);c.rotate(f.angle);box(-4,-2,f.conf?13:7,f.conf?7:4,f.col,1);c.restore()}
   c.restore();
   hud();

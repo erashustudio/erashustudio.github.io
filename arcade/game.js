@@ -172,6 +172,7 @@ function home(){
 function go(n){
  if(!Number.isInteger(n)||n<0||n>highest())return;
  window.ArcadePlayer?.start('zaman-kapak');
+ Valley.clearEffects();
  dismiss();idx=n;scene=EchoEngine.create(n,mirror);justUnlocked=false;elapsed=0;deathCount=0;flash=.4;active=false;stageTime=0;delay=0;winAt=0;
  $('home').hidden=true;$('ingame').hidden=false;document.body.classList.remove('home');
  $('notice').textContent='';toastUntil=0;
@@ -220,22 +221,28 @@ function updateHud(){
  const g=guide();
  if($('guide').textContent!==g)$('guide').textContent=g
 }
+function particles(x,y,kind,count){
+ if(!prefs.reduced)Valley.burst(x,y,kind,count,levelTime)
+}
 function event(ev,from){
  if(ev==='release'||ev==='plate'||ev==='jump'||ev==='land'){
-  audio.play(ev);if(ev==='jump')Valley.burst(from.x,from.y,'jump',4);return
+  audio.play(ev);
+  if(ev==='jump')particles(from.x,from.y,'jump',4);
+  if(ev==='land')particles(scene.hero.x,scene.hero.y,'land',8);
+  return
  }
- if(ev==='shard'){audio.play('shard');Valley.burst(scene.level.shard.x,scene.level.shard.y,'shard',22);return}
+ if(ev==='shard'){audio.play('shard');particles(scene.level.shard.x,scene.level.shard.y,'shard',22);return}
  if(ev==='win'){
   window.ArcadePlayer?.finish(true);
   const was=unlocked();checkpoint(idx===levels.length-1?0:Math.max(highest(),idx+1));
   let prior=records[idx];records[idx]={clear:true,gem:!!(prior?.gem||scene.shard),best:Math.min(elapsed,prior?.best||Infinity)};
   justUnlocked=!was&&unlocked();write();audio.play(idx===levels.length-1?'finish':'win');
-  Valley.burst(from.x,from.y-16,'win',70);clearInput();winAt=stageTime+.69;active=false;flash=.97;return
+  particles(from.x,from.y-16,'win',70);clearInput();winAt=stageTime+.69;active=false;flash=.97;return
  }
  const death=ev==='death';if(death)deathCount++;
  clearInput();delay=stageTime+(death?.31:.16);flash=death?.15:.62;active=false;
  audio.play(death?'death':ev==='undo'?'undo':'rewind');
- Valley.burst(from.x,from.y-10,ev,28);
+ particles(from.x,from.y-10,ev,28);
  const msg=death?T('Tekrar dene','Try again'):ev==='limit'?T('24 kopya doldu. Geri al ile sonuncuyu sil.','Echo limit. Undo the last echo.'):ev==='undo'?T('Son kopya silindi','Last echo removed'):T('Kopya hazır','Echo ready')+'  × '+scene.loops;
  toast(msg,death?.65:.93);setHud()
 }
@@ -261,7 +268,7 @@ function tick(){
  elapsed++;let events=scene.step(keys);
  for(const e of events)event(e,f);
  if(scene.tick>=420&&scene.tick%60===0&&!scene.won)audio.play('tick');
- if(!prefs.reduced&&h.grounded&&Math.abs(h.vx)>1.8&&scene.tick%6===0)Valley.burst(h.x,h.y,'dust',1)
+ if(h.grounded&&Math.abs(h.vx)>1.8&&scene.tick%6===0)particles(h.x,h.y,'dust',1)
 }
 let drawn=0,redraw=true;
 function frame(now){

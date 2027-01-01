@@ -12,7 +12,7 @@ Arcade.register({
  ['Altı hattı tamamla veya Gece postasında dayanabildiğin kadar tren yönet.','Clear six routes or try an endless shift on Night mail.']
  ],
  create(a,mode){
- const {t,w:W,h:H}=a,night=!!mode;
+ const {t,w:W,h:H,reducedMotion}=a,night=!!mode;
  const atlas=document.createElement('canvas');atlas.width=W*1.5;atlas.height=H*1.5;
  let c=a.ctx;
  const pi=Math.PI,tau=pi*2,{sin,cos,hypot}=Math;
@@ -50,11 +50,10 @@ Arcade.register({
  ];
  const medals=maps.map((_,i)=>clamp(Math.floor(+a.load('m'+i,0)||0),0,3));
  let level=clamp(Math.floor(+a.load('line',0)||0),0,5),index=night?5:level;
- let active=false,time=0,clock=0,delivered=0,lives=3,total=0,ending=0,cool=0,focus=0,toast='',ttl=0,combo=0;
- let map,tracks,nodes,switches,arrivals,trains,smoke,sparks,stamp,wind,geese;
+ let active=false,time=0,clock=0,delivered=0,lives=3,total=0,ending=0,cool=0,focus=0,toast=[],ttl=0,combo=0;
+ let map,tracks,nodes,switches,arrivals,trains,smoke,sparks,stamp,wind,ripples;
  let seed=22;
  const dice=()=>((seed=seed*16807%2147483647)/2147483647);
- const stable=(x,y)=>Math.sin(x*87+y*282)*29;
  function makeEdge(n,m){
   const points=[{x:n.x,y:n.y,len:0}];
   const reach=(m.x-n.x)*.45;
@@ -100,12 +99,39 @@ Arcade.register({
  function begin(){
   clock=0;active=true;ending=0;delivered=0;total=0;lives=3;combo=0;focus=cool=0;ttl=0;a.sfx('bell',.9)
  }
+ // Keep a real coupling gap, even on the tightest bends. Treat each vehicle
+ // as an oriented box, so a cab cannot pass through a wagon on a crossing.
+ const coupling=60;
+ function vehicles(k){
+  return [[k.p,31,21,3],[k.tail,17,16,0]].map(([p,w,h,offset])=>{
+   const u=cos(p.angle),v=sin(p.angle);
+   return {x:p.x+offset*u,y:p.y+offset*v,u,v,w,h}
+  })
+ }
+ function contact(b,f){
+  if(Math.abs(b.p.x-f.p.x)>coupling+69||Math.abs(b.p.y-f.p.y)>coupling+69)return;
+  const rear=vehicles(f);
+  for(const u of vehicles(b))for(const v of rear){
+   const dx=u.x-v.x,dy=u.y-v.y;
+   const dot=Math.abs(u.u*v.u+u.v*v.v),cross=Math.abs(u.u*v.v-u.v*v.u);
+   if(Math.abs(dx*u.u+dy*u.v)<u.w+v.w*dot+v.h*cross&&
+      Math.abs(dx*u.v-dy*u.u)<u.h+v.h*dot+v.w*cross&&
+      Math.abs(dx*v.u+dy*v.v)<v.w+u.w*dot+u.h*cross&&
+      Math.abs(dx*v.v-dy*v.u)<v.h+u.h*dot+u.w*cross)
+     return {x:(u.x+v.x)/2,y:(u.y+v.y)/2}
+  }
+ }
  function dispatch(ev){
   const e=nodes[ev.src].out[0];
-  trains.push({edge:e,old:null,dist:0,src:ev.src,id:ev.id,hold:0,steam:0,p:point(e,0),tail:point(e,-36)});
+  trains.push({edge:e,old:null,dist:0,travel:0,src:ev.src,id:ev.id,hold:0,steam:0,p:point(e,0),tail:point(e,-coupling)});
   a.sfx('step',.84)
  }
- function notice(s){toast=s;ttl=1.8}
+ function notice(s){
+  // Reserve the lower information column. A popup drawn over the map can
+  // hide the southern track and its train controls.
+  const cut=s.search(/[.!] /);
+  toast=cut<0?[s,'']:[s.slice(0,cut+1),s.slice(cut+2)];ttl=1.8
+ }
  function stop(train){
   if(!train)return;
   train.hold=train.hold>0?0:3;
@@ -131,9 +157,10 @@ Arcade.register({
   }
   if(active&&x>=728&&y>578){slow();return}
   const q=switches.find(n=>hypot(n.x-x,n.y-y)<46);
-  if(q){flip(q);return}
-  const target=trains.filter(k=>Math.min(hypot(k.p.x-x,k.p.y-y),hypot(k.tail.x-x,k.tail.y-y))<42).sort((b,d)=>hypot(b.p.x-x,b.p.y-y)-hypot(d.p.x-x,d.p.y-y))[0];
-  if(target)stop(target)
+  const distance=k=>Math.min(hypot(k.p.x-x,k.p.y-y),hypot(k.tail.x-x,k.tail.y-y));
+  const target=trains.filter(k=>distance(k)<42).sort((b,d)=>distance(b)-distance(d))[0];
+  if(target&&(!q||distance(target)<=hypot(q.x-x,q.y-y)))stop(target);
+  else if(q)flip(q)
  }
  function key(code,down){
   if(!down||ending)return;
@@ -167,7 +194,10 @@ Arcade.register({
  }
  function advance(k,d){
   k.hold=Math.max(0,k.hold-d);
-  if(!k.hold)k.dist+=d*(map.speed+(night?Math.min(66,delivered*2):0));
+  if(!k.hold){
+   const traveled=d*(map.speed+(night?Math.min(66,delivered*2):0));
+   k.dist+=traveled;k.travel+=traveled
+  }
   if(k.dist>=k.edge.len){
    const n=k.edge.to;
    if(!n.out.length){arrive(k);return}
@@ -175,7 +205,7 @@ Arcade.register({
    if(n.out.length>1)a.sfx('step',1.33)
   }
   k.p=point(k.edge,k.dist);
-  k.tail=k.dist>36||!k.old?point(k.edge,k.dist-36):point(k.old,k.old.len+k.dist-36);
+  k.tail=k.dist>coupling||!k.old?point(k.edge,k.dist-coupling):point(k.old,k.old.len+k.dist-coupling);
   k.steam-=d;if(k.steam<0){
    k.steam=k.hold?.29:.11;
    smoke.push({x:k.p.x+13*cos(k.p.angle),y:k.p.y+13*sin(k.p.angle)-9,age:0})
@@ -195,12 +225,15 @@ Arcade.register({
   if(!active)return;
   if(ending>0){ending-=dt;if(ending<=0)finish();return}
   clock+=d;
-  if(arrivals[0].at<=clock){dispatch(arrivals.shift());schedule(stamp++)}
+  if(arrivals[0].at<=clock&&!trains.some(k=>k.src===arrivals[0].src&&k.travel<coupling+54)){
+   dispatch(arrivals.shift());schedule(stamp++)
+  }
   for(let k of trains){advance(k,d);if(ending)return}
   for(let i=0;i<trains.length;i++)for(let j=i+1;j<trains.length;j++){
    let b=trains[i],f=trains[j];if(b.remove||f.remove)continue;
-   if([b.p,b.tail].some(u=>[f.p,f.tail].some(v=>hypot(u.x-v.x,u.y-v.y)<30))){
-    b.remove=f.remove=true;miss(t('Çarpışma! Bir treni beklet.','Collision! Stop one train.'),b.p.x,b.p.y);
+   const impact=contact(b,f);
+   if(impact){
+    b.remove=f.remove=true;miss(t('Çarpışma! Bir treni beklet.','Collision! Stop one train.'),impact.x,impact.y);
     if(ending)return
    }
   }
@@ -295,22 +328,49 @@ Arcade.register({
    let y=60+dice()*520,x=riverX(y)+(dice()-.5)*62;
    seg(x-4,y,x+6,y,'#c4fff559',2)
   }
-  const far=(x,y,r)=>Math.abs(x-riverX(y))>42+r&&tracks.every(e=>e.points.every((p,i)=>i%3!==0||hypot(p.x-x,p.y-y)>r+15));
+  // Use canopy and roof centres, not the foot of each tree. Reserve the
+  // stations, switch controls and the entire windmill sweep before planting.
+  const occupied=nodes.map(n=>n.type==='split'?{x:n.x,y:n.y,r:40}:
+   {x:n.x+(n.type==='src'?-27:27),y:n.y-16,r:69});
+  const clear=(x,y,r)=>occupied.every(o=>hypot(x-o.x,y-o.y)>r+o.r+3);
+  const far=(x,y,r)=>y-r>80&&y+r<576&&Math.abs(x-riverX(y))>44+r&&clear(x,y,r)&&
+   tracks.every(e=>e.points.every(p=>hypot(p.x-x,p.y-y)>r+23));
+  ripples=[];
+  for(let i=0;i<44;i++){
+   const y=87+i*11,x=riverX(y)+sin(7*i)*19;
+   if(tracks.every(e=>e.points.every(p=>hypot(p.x-x,p.y-y)>46)))ripples.push({x,y})
+  }
   wind=undefined;
   for(let j=0;j<95;j++){
    let x=29+dice()*899,y=146+dice()*411;
-   if(far(x,y,58)&&x>113&&x<798){wind={x,y};break}
+   if(far(x,y-8,45)&&x>113&&x<798){wind={x,y};occupied.push({x,y:y-8,r:45});break}
   }
   const scenery=[];
   for(let j=0;j<435;j++){
    let x=dice()*W,y=80+dice()*518,k=dice(),size=.56+dice()*.71;
    const home=k>.94;
-   if(!far(x,y-13,home?42:22)||wind&&hypot(wind.x-x,wind.y-y)<62)continue;
    scenery.push({x,y,k,size,home})
   }
-  for(let o of scenery.sort((l,r)=>l.y-r.y)){
+  // Place larger footprints first; fill remaining spaces with younger trees.
+  const planted=[];
+  for(let o of scenery.sort((l,r)=>Number(r.home)-Number(l.home))){
+   const pine=o.k<.5,cy=o.y-(o.home?20:pine?25:19)*o.size;
+   const r=o.size*(o.home?41:pine?27:21);
+   if(o.x-r<0||o.x+r>W||!far(o.x,cy,r))continue;
+   occupied.push({x:o.x,y:cy,r});planted.push(o)
+  }
+  for(let o of planted.sort((l,r)=>l.y-r.y)){
    if(o.home)cottage(o.x,o.y,o.size);
    else tree(o.x,o.y,o.size,o.k<.5?0:o.k>(autumn?.57:.81)?2:1)
+  }
+  for(let i=0;i<180;i++){
+   const x=12+i*233%925,y=98+i*181%461;
+   if(!far(x,y,7))continue;
+   for(let j=-1;j<=1;j++){
+    const xx=x+j*5,yy=y+3*sin(i+j);
+    seg(xx,yy,xx-2,yy+4,'#52773788',1.6);
+    oval(xx,yy,1.9,1.6,i%3?'#fff4b7':'#ee8650')
+   }
   }
   if(wind){
    c.save();c.translate(wind.x,wind.y);oval(5,25,29,9,'#3b542d70');
@@ -328,6 +388,10 @@ Arcade.register({
   c.beginPath();
   for(let i=0;i<=86;i+=3){const p=point(e,i);if(!i)c.moveTo(p.x,p.y);else c.lineTo(p.x,p.y)}
   path(null,'#563c24',9);path(null,gold,5);
+  if(!reducedMotion){
+   const p=point(e,32+(time*49)%52);
+   oval(p.x,p.y,3,3,milk)
+  }
   const {x,y,angle}=point(e,58);
   c.save();c.translate(x,y);c.rotate(angle);
   poly([16,0,-7,-13,-4,0,-7,13],gold,ink,2.5);c.restore();
@@ -340,7 +404,9 @@ Arcade.register({
  function engine(k){
   const col=flag[k.id];
   const u=k.tail,p=k.p;
-  seg(u.x,u.y,p.x,p.y,ink,9);
+  c.save();c.beginPath();c.rect(77,80,763,497);c.clip();
+  seg(u.x,u.y,p.x,p.y,ink,8);seg(u.x,u.y,p.x,p.y,copper,3);
+  oval(u.x*.63+p.x*.37,u.y*.63+p.y*.37,4,4,gold,ink,1.6);
   c.save();c.translate(u.x,u.y);c.rotate(u.angle);
   box(-15,-12,31,29,ink,5);box(-16,-15,32,27,col,5,ink,2);box(-12,-11,24,19,'#4e4042',3,gold,2);
   for(let i=0;i<8;i++)oval(-8+i*5%18,-6+i*9%14,4,3,ink);
@@ -355,14 +421,19 @@ Arcade.register({
   for(let j=-1;j<=1;j++){
    oval(j*15,14,7,7,copper,ink,2.3);oval(j*15,14,3,3,gold)
   }
-  box(-15,-13,42,23,col,8,ink,2);
+  const turn=reducedMotion?0:k.travel/7,dx=cos(turn)*3.3,dy=sin(turn)*3.3;
+  seg(-15+dx,14+dy,15+dx,14+dy,ink,4);
+  seg(-15+dx,14+dy,15+dx,14+dy,milk,2.2);
+  box(-15,-13,42,23,shade(-13,10,col,'#fff0b0',col,col,'#5c3744'),8,ink,2);
   for(let j of [3,18])seg(j,-12,j,8,gold,2);
   box(-27,-19,23,34,ink,5);box(-24,-17,18,29,col,4,gold,2);
   oval(16,-5,8,10,ink,gold,2);oval(16,-7,4,6,'#5c4d42');oval(29,-2,3,5,milk);
-  c.restore();
-  badge(k.id,p.x-5,p.y-24,17.5);
+  c.restore();c.restore();
+  const bx=clamp(p.x-3,99,819),by=p.y-38;
+  badge(k.id,bx,by,16);
   if(k.hold){
-   box(p.x-30,p.y-73,61,28,ink,13,gold,2);text('Ⅱ '+Math.ceil(k.hold),p.x,p.y-58,18,gold)
+   const x=bx<750?bx+51:bx-51;
+   box(x-29,by-14,58,28,ink,13,gold,2);text('Ⅱ '+Math.ceil(k.hold),x,by+1,18,gold)
   }
  }
  function sign(x,y){
@@ -394,7 +465,7 @@ Arcade.register({
     let ev=arrivals[j],x=175+j*106;
     badge(ev.id,x,628,22);text((ev.src?'B':'A'),x+42,616,19);text(Math.max(0,Math.ceil(ev.at-clock))+'s',x+42,645,18,gold)
    }
-   const info=map.src.length===1?[t('Rakamla veya','Tap or press'),t('dokunarak yön ver','a switch number')]:[t('Trene dokun','Tap a train'),t('3 sn beklet','Hold 3 s')];
+   const info=ttl>0?toast:map.src.length===1?[t('Rakamla veya','Tap or press'),t('dokunarak yön ver','a switch number')]:[t('Trene dokun','Tap a train'),t('3 sn beklet','Hold 3 s')];
    text(info[0],585,614,20,milk,232);text(info[1],585,642,20,gold,232);
    box(728,596,211,66,cool>0?'#2b615a':gold,16,gold,2.5);
    text(focus>0?'× 0.23':cool>0?t('Doluyor ','Ready in ')+Math.ceil(cool):t('ODAK','FOCUS'),834,630,24,cool?milk:ink,199);
@@ -404,14 +475,20 @@ Arcade.register({
  function draw(){
   c.lineCap='round';c.lineJoin='round';c.drawImage(atlas,0,0,W,H);
   c.save();c.beginPath();c.rect(0,78,W,500);c.clip();
+  if(!reducedMotion)for(const {x,y} of ripples){
+   const u=(time*.42+y/19)%1;
+   c.globalAlpha=sin(pi*u)*.54;
+   seg(x-5,y+17*u-8,x+5,y+17*u-8,night?'#82bcdc':'#ecffdd',1.9)
+  }
+  c.globalAlpha=1;
   if(wind){
-   c.save();c.translate(wind.x,wind.y-8);c.rotate(time*.67);
+   c.save();c.translate(wind.x,wind.y-8);c.rotate(reducedMotion?.37:time*.67);
    for(let i=0;i<4;i++){
     c.rotate(pi/2);seg(0,0,0,39,rail,3);box(-4,14,10,24,milk,2,rail,1.5);seg(-3,25,5,25,copper,2)
    }
    oval(0,0,6,6,copper,rail,2);c.restore()
   }
-  if(night)for(let i=0;i<22;i++){
+  if(night&&!reducedMotion)for(let i=0;i<22;i++){
    let x=(i*131)%940+sin(i+time)*13,y=(i*347)%485+83+cos(i+time)*11;
    c.globalAlpha=.5+.46*sin(i+time*2);oval(x,y,4,4,'#ffde7066');oval(x,y,2,2,gold)
   }
@@ -419,11 +496,15 @@ Arcade.register({
   for(let n of nodes)if(n.input>1)sign(n.x,n.y);
   if(map.cross)sign(353,327);
   for(let n of switches)mark(n);
-  for(let b of smoke){c.globalAlpha=.7*(1-b.age/.82);oval(b.x,b.y,5+b.age*10,5+b.age*8,'#ffeed9')}
+  if(!reducedMotion)for(let b of smoke){
+   c.globalAlpha=.62*(1-b.age/.82);
+   const r=4+b.age*11;
+   oval(b.x,b.y,r,r*.81,'#d9ceca');
+   oval(b.x-r*.27,b.y-r*.35,r*.85,r*.67,'#fff7de')
+  }
   c.globalAlpha=1;
   for(let k of trains)if(!k.remove)engine(k);
   for(let p of sparks)star(p.x,p.y,clamp(p.life*3)*6,p.col);
-  if(ttl>0&&!ending){box(235,521,490,44,'#15312cf0',17,copper,2);text(toast,480,544,20,milk,458)}
   if(ending){box(263,280,434,88,dark,21,gold,3);text(lives>0?t('Hat tamam!','Line complete!'):t('Sefer sonu','Service over'),480,325,33,gold)}
   c.restore();board()
  }

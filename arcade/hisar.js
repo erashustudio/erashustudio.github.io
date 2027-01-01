@@ -3,16 +3,16 @@
 const maps=[
  {name:['Baharköy','Spring Vale'],palette:['#8aba5d','#66a652','#407f4f','#25564b','#427e44','#60a650','#a1ca58','#d6e671','#ffef99'],
  route:[[-38,181],[199,181],[278,228],[278,325],[182,373],[102,447],[102,567],[240,625],[374,593],[459,517],[459,356],[418,263],[470,179],[599,179],[642,273],[596,378],[596,565]],
- pads:[[178,274],[361,212],[275,452],[187,523],[360,548],[529,354],[527,490],[539,249]]},
+ pads:[[178,274],[361,212],[275,452],[187,523],[357,510],[529,354],[495,573],[539,249]]},
  {name:['Kehribar Sırtı','Amber Ridge'],palette:['#e9b763','#bd803d','#a56038','#6d3f39','#af4e36','#dc6830','#f29e33','#ffcd55','#fff0b1'],
  route:[[58,41],[58,365],[136,450],[300,449],[371,390],[371,216],[279,163],[207,214],[207,297],[314,314],[536,314],[631,382],[632,528],[520,602],[299,602],[117,580]],
- pads:[[131,352],[133,198],[279,236],[292,378],[216,522],[447,240],[510,416],[543,518]]},
+ pads:[[144,345],[133,198],[285,243],[279,375],[228,522],[447,240],[510,416],[516,516]]},
  {name:['Buz Kıyısı','Frost Harbor'],palette:['#cee2ef','#95c1d6','#598fb3','#3d5371','#315984','#42809e','#6cabb6','#a7dfdd','#fafff9'],
  route:[[760,265],[563,265],[484,182],[312,182],[255,248],[269,390],[330,455],[498,455],[586,489],[602,572],[475,636],[181,636],[113,565],[113,333],[67,259]],
- pads:[[602,353],[472,283],[365,341],[175,246],[181,420],[285,544],[493,548],[184,546]]},
+ pads:[[602,353],[472,283],[365,341],[175,246],[181,420],[285,544],[493,548],[189,519]]},
  {name:['Akşam Geçidi','Dusk Pass'],palette:['#8784b8','#71669d','#514778','#302e59','#544483','#905aaf','#ad79c2','#f6a7c4','#ffe0ab'],
  route:[[133,722],[133,523],[217,449],[475,449],[582,527],[542,610],[385,608],[326,504],[326,261],[414,180],[585,184],[630,278],[522,340],[231,340],[146,283],[109,252]],
- pads:[[216,539],[400,535],[526,525],[422,396],[242,396],[242,251],[412,267],[547,256]]}
+ pads:[[219,543],[417,525],[510,546],[423,396],[201,393],[243,252],[426,267],[525,255]]}
 ];
 const distance=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),TAU=2*Math.PI;
 const minCost=[60,105,85];
@@ -35,6 +35,23 @@ function along(path,d){
  let i=1,j=path.length-1;
  while(i<j){let k=(i+j)>>1;if(path[k].len<d)i=k+1;else j=k}
  const a=path[i-1],b=path[i],t=Math.min(1,(d-a.len)/(b.len-a.len||1));return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,dir:b.x<a.x?-1:1}
+}
+// Keep the footprint tied to each sprite. Reserve enough room in each
+// loop for the leading unit to leave, even when the rear is frozen.
+const mobScale=[.91,.74,1.09,.91,1.45];
+const radius=type=>Math.ceil(mobScale[type]*(type===2||type===4?30:26));
+function crossings(road){
+ const turns=[];
+ for(let i=1;i<road.length;i++){
+   const a=road[i-1],b=road[i],dx=b.x-a.x,dy=b.y-a.y;
+   for(let j=i+2;j<road.length;j++){
+     const p=road[j-1],q=road[j],x=q.x-p.x,y=q.y-p.y,k=dx*y-dy*x;
+     if(!k)continue;
+     const u=((p.x-a.x)*y-(p.y-a.y)*x)/k,v=((p.x-a.x)*dy-(p.y-a.y)*dx)/k;
+     if(u>=0&&u<1&&v>=0&&v<1)turns.push([a.len+(b.len-a.len)*u,p.len+(q.len-p.len)*v])
+   }
+ }
+ return turns
 }
 const enemyData=[
  // health, speed, reward, gate damage
@@ -60,11 +77,11 @@ Arcade.register({
  const names=[t('Okçu','Archer'),t('Top','Cannon'),t('Buz','Frost')],perks=[t('Hızlı atış','Rapid fire'),t('Alan hasarı','Splash'),t('Yavaşlatır','Slow')];
  const mobNames=[t('Akıncı','Raider'),t('Koşucu','Runner'),t('Zırhlı','Heavy'),t('Şifacı','Healer'),t('Dev','Ogre')];
  const saved=a.load('badges',[]),medals=maps.map((_,i)=>saved?.[i]||0);
- let idx,map,road,gate,bg,towers,mobs,shots,fx,life,gold,wave,turn,pace,deck,spawn,focus,magic,cooldown,tick=0,rt=0,msg='',msgtime=0,finish=0,outcome,points,snd=0,seed;
+ let idx,map,road,gate,junctions,bg,towers,mobs,shots,fx,life,gold,wave,turn,pace,deck,spawn,focus,magic,cooldown,tick=0,rt=0,msg='',msgtime=0,finish=0,outcome,points,snd=0,seed;
  const rnd=()=>(seed=(1664525*seed+1013904223)>>>0,seed/4294967296);
  function begin(i){
-   idx=i;map=maps[i];road=smooth(map.route);gate=road[road.length-1];bg=null;
-   towers=map.pads.map(([x,y])=>({x,y,type:-1,level:0,aim:0,cd:0,spent:0,kick:0}));
+   idx=i;map=maps[i];road=smooth(map.route);junctions=crossings(road);gate=road[road.length-1];bg=null;
+   towers=map.pads.map(([x,y])=>({x,y,type:-1,level:0,aim:0,cd:0,spent:0,kick:0,rise:0}));
    mobs=[];shots=[];fx=[];life=12;gold=180;wave=0;turn='ready';pace=1;deck=[];spawn=0;focus=null;magic=false;cooldown=0;msgtime=0;finish=0;points=0;tick=0;
    a.save('map',idx);
  }
@@ -94,7 +111,7 @@ Arcade.register({
    if(!b||b.level>=3)return;
    const pay=cost(type,b.level);
    if(gold<pay){note(t('Eksik altın','Need more gold')+'  ·  '+(pay-gold));a.sfx('alert');return}
-   gold-=pay;b.type=type;b.level++;b.spent+=pay;b.kick=.22;b.cd=.18;focus=null;a.sfx('score',.8+b.level*.1);puff(b.x,b.y,themes[b.type],12)
+   gold-=pay;b.type=type;b.level++;b.spent+=pay;b.rise=.32;b.cd=.18;focus=null;a.sfx('score',.8+b.level*.1);puff(b.x,b.y,themes[b.type],12)
  }
  function done(win){
    turn='finish';finish=1.22;focus=null;magic=false;outcome=win;
@@ -104,6 +121,8 @@ Arcade.register({
    }else puff(gate.x,gate.y-30,'#ff7566',24)
  }
  function arrive(){
+   const last=mobs.at(-1);
+   if(last&&last.hp>0&&last.dist<radius(last.type)+radius(deck[0])+8)return;
    const type=deck.shift(),[hp,speed]=enemyData[type],b=Math.floor((wave-1)/7);
    const scale=(1.02+.18*idx+([.268,.35,.345,.5][idx])*((wave-1)%7))*(1+1.5*b+.7*b*b);
    const max=Math.round(hp*scale);
@@ -111,16 +130,26 @@ Arcade.register({
    spawn=(type===1?.47:type===4?2:.88)/(1+.03*idx)
  }
  function simulate(dt){
-   tick+=dt;snd-=dt;
-   for(const b of towers){b.kick=Math.max(0,b.kick-dt);b.cd=Math.max(0,b.cd-dt)}
-   fx=fx.filter(p=>{p.x+=p.u*dt;p.y+=p.v*dt;if(!p.text)p.v+=dt*150;p.l-=dt;return p.l>0});
+   if(!a.reducedMotion)tick+=dt;snd-=dt;
+   for(const b of towers){b.kick=Math.max(0,b.kick-dt);b.rise=Math.max(0,b.rise-dt);b.cd=Math.max(0,b.cd-dt)}
+   fx=fx.filter(p=>{p.x+=p.u*dt;p.y+=p.v*dt;if(!p.text&&!p.wave&&!p.bolt)p.v+=dt*150;p.l-=dt;return p.l>0});
    if(turn!=='battle')return;
    cooldown=Math.max(0,cooldown-dt);
    if(deck.length&&(spawn-=dt)<=0)arrive();
+   let front;
    for(const o of mobs){
      if(o.hp<=0)continue;
      o.flash-=dt;o.frozen-=dt;
-     o.dist+=o.speed*dt*(o.frozen>0?(o.type===4?.74:.48):1);Object.assign(o,along(road,o.dist));
+     let next=o.dist+o.speed*dt*(o.frozen>0?(o.type===4?.74:.48):1);
+     if(front)next=Math.min(next,front.dist-radius(o.type)-radius(front.type)-8);
+     if(next>o.dist){
+       const pos=along(road,next);
+       const waiting=junctions.some(([entry,exit])=>
+         o.dist<=entry-88&&next>entry-88&&mobs.some(v=>v.hp>0&&v.dist>exit-280&&v.dist<exit+88)||
+         o.dist<=exit-88&&next>exit-88&&mobs.some(v=>v.hp>0&&Math.abs(v.dist-entry)<88));
+       if(!waiting){o.dist=next;Object.assign(o,pos)}
+     }
+     front=o;
      if(o.type===3&&(o.mend-=dt)<=0){
        o.mend=2.5;for(let v of mobs)if(v!==o&&v.hp>0&&v.hp<v.max&&distance(o,v)<112){
          v.hp=Math.min(v.max,v.hp+Math.min(60,v.max*.15));float(v.x,v.y-30,'+','#98ffbe')
@@ -136,15 +165,17 @@ Arcade.register({
      const r=range(b.type,b.level);let target=null;
      for(let o of mobs)if(o.hp>0&&(!target||o.dist>target.dist)&&distance(o,b)<=r)target=o;
      if(!target)continue;
-     b.aim=Math.atan2(target.y+25-b.y,target.x-b.x);b.kick=.14;b.cd=wait(b.type,b.level);
+     const pivot=b.y-[36,44,55][b.type],reach=[36,40,0][b.type];
+     b.aim=Math.atan2(target.y-21*mobScale[target.type]-pivot,target.x-b.x);b.kick=.16;b.cd=wait(b.type,b.level);
      const duration=.08+distance(target,b)/(b.type===1?630:970);
-     shots.push({x:b.x,y:b.y-39,to:target,age:0,duration,type:b.type,level:b.level});
+     shots.push({x:b.x+reach*Math.cos(b.aim),y:pivot+reach*Math.sin(b.aim),to:target,age:0,duration,type:b.type,level:b.level});
      if(snd<=0){a.sfx(['swish','hit','slide'][b.type],.86+.1*b.level);snd=.24}
    }
    shots=shots.filter(s=>{
      s.age+=dt;if(s.age<s.duration)return true;
      const o=s.to,q=damage(s.type,s.level);
      hit(o,q,s.type);
+     if(!a.reducedMotion)fx.push({wave:s.type===1?65+s.level*6:s.type===2?45:16,x:o.x,y:o.y-16,k:themes[s.type],l:.28,u:0,v:0});
      if(s.type===1||s.type===2&&s.level>1){
        for(let m of mobs)if(m!==o&&distance(o,m)<(s.type===1?65+s.level*6:48))hit(m,q*.75,s.type);
        puff(o.x,o.y-12,themes[s.type],8)
@@ -158,7 +189,7 @@ Arcade.register({
    }
  }
  function update(dt){
-   rt+=dt;msgtime-=dt;
+   if(!a.reducedMotion)rt+=dt;msgtime-=dt;
    if(turn==='map'||turn==='end')return;
    if(turn==='finish'&&(finish-=dt)<=0){
      turn='end';
@@ -182,7 +213,7 @@ Arcade.register({
    }
    if(y<685){
      if(magic){
-       if(mobs.every(o=>distance({x,y},o)>103)){note(t('Düşmana daha yakın dokun.','Tap closer to a target.'));return}
+       if(mobs.every(o=>o.hp<=0||distance({x,y},o)>=103)){note(t('Düşmana daha yakın dokun.','Tap closer to a target.'));return}
        for(let o of mobs)if(distance(o,{x,y})<103)hit(o,186+idx*20,3);
        magic=false;cooldown=17;puff(x,y,'#e8ffff',24);fx.push({bolt:true,x,y,k:'#fff',l:.32,u:0,v:0});a.sfx('boom',1.25);return
      }
@@ -311,7 +342,11 @@ Arcade.register({
      if(!wave&&!towers.some(v=>v.level))el(0,-6,39+Math.sin(rt*5)*3,28+Math.sin(rt*5)*3,null,'#fff1ae',3);
      poly([-10,-7,10,-7],null,'#fff9d9',6);poly([0,-17,0,3],null,'#fff9d9',6)
    }else{
-     const col=themes[k];c.scale(1,1+b.kick*.6);
+     const col=themes[k],recoil=a.reducedMotion?0:Math.sin(Math.PI*b.kick/.16);
+     if(b.rise&&!a.reducedMotion){
+       const phase=b.rise/.32;
+       c.scale(1,1-.35*phase*phase+.14*Math.sin(phase*Math.PI));
+     }
      rr(-29,-30,58,30,7,'#624433','#443035',3);rr(-26,-30,43,26,4,'#bb8b5d');rr(-21,-27,18,21,3,'#eabe7d');
      rr(-34,-36,68,17,5,'#875f4e','#432f33',3);rr(-32,-35,64,8,3,'#ffeab3');
      el(0,-36,33,13,'#916f5b','#523943',2);el(0,-37,26,10,'#594455');
@@ -319,14 +354,24 @@ Arcade.register({
        rr(-17,-60,34,25,10,'#734238','#412f32',3);rr(-14,-55,28,16,7,'#262134');
        for(let i of [-1,1])el(i*6,-47,2,4,'#ffe889');
        poly([-25,-54,-5,-76,20,-75,9,-66,24,-54],col,'#65372e',3);poly([-15,-58,-5,-74,12,-73,-6,-68],'#ffe8a1');
-       c.save();c.translate(0,-36);c.rotate(b.aim);poly([12,-19,23,0,12,19],null,'#ffdf99',5);poly([-1,0,34,0],null,'#78362a',3);poly([26,-6,37,0,26,6],'#fff5bf');c.restore()
+       c.save();c.translate(0,-36);c.rotate(b.aim);c.translate(-recoil*5,0);poly([12,-19,23,0,12,19],null,'#ffdf99',5);poly([-1,0,34,0],null,'#78362a',3);poly([26,-6,37,0,26,6],'#fff5bf');c.restore()
      }else if(k===1){
        el(0,-42,22,20,'#676577','#332938',3);el(-4,-49,14,10,'#9194a0');
-       c.save();c.translate(0,-44);c.rotate(b.aim);
+       c.save();c.translate(0,-44);c.rotate(b.aim);c.translate(-recoil*9,0);
        rr(2,-10,37,20,4,'#36394a','#2a2330',3);rr(5,-8,33,5,2,'#777793');
-       rr(26,-13,14,26,3,col,'#342435',2);el(39,0,4,9,'#1d1b33');c.restore()
+       rr(26,-13,14,26,3,col,'#342435',2);el(39,0,4,9,'#1d1b33');
+       if(recoil>.2){
+         el(46,0,13*recoil,16*recoil,'#ffc34f73');
+         poly([40,-6,47,-4,44,-10,43+recoil*22,0,44,10,47,4,40,6],'#ffe396');
+         el(42,0,6,6,'#fffbd8')
+       }
+       c.restore()
      }else{
-       const y=Math.sin(tick*3)*4-55;
+       const y=Math.sin(tick*3+b.x)*4-55;
+       el(0,y,22+recoil*10,26+recoil*9,'#94edff48');
+       for(let i=0;i<3;i++){
+         const a=tick*2+i*TAU/3;el(24*Math.cos(a),y+10*Math.sin(a),2.5,2.5,'#e4ffff')
+       }
        el(0,-38,16,7,'#4bcfff');poly([-18,y,0,y-28,18,y,0,y+18],'#2778e6','#173257',3);
        poly([-17,y,0,y-27,0,y+2],'#d1fcff');poly([0,y-27,0,y+2,17,y],col);
        poly([-17,y,0,y+2,0,y+17],'#50b9e7')
@@ -336,15 +381,17 @@ Arcade.register({
    c.restore()
  }
  function mob(o){
-   c.save();c.translate(o.x,o.y);const v=[1,.75,1.25,1,1.65][o.type];
+   c.save();c.translate(o.x,o.y);const v=mobScale[o.type];
    c.scale(o.dir*v,v);el(1,2,18,7,'#40241962');
-   const k=['#499a5b','#ef7653','#74639b','#39b1b5','#ab579c'][o.type],dk='#36213c',bob=Math.sin(o.dist*.21);
+   const k=['#499a5b','#ef7653','#74639b','#39b1b5','#ab579c'][o.type],dk='#36213c',bob=a.reducedMotion?0:Math.sin(o.dist*.21/v);
    for(let d of [-1,1])rr(d*7-5,-9+3*d*bob,11,10,4,'#523333',dk,2);
    c.translate(0,-Math.abs(bob)*3);
    rr(-13,-25,27,21,6,o.type===3?'#365091':'#7e4545',dk,2);
    rr(-14,-13,28,4,2,'#e3ad55');
    for(let d of [-1,1])poly([d*13,-22,d*25,-38,d*11,-33],k,dk,2);
    rr(-17,-42,35,27,10,o.flash>0?'#ffecd6':k,dk,2.6);
+   rr(-12,-39,23,3,2,'#fff7da52');
+   rr(-13,-19,25,4,2,'#39173c40');
    el(5,-25,13,8,dk);for(let d of [-1,1])el(5+d*6,-26,2,3,'#fff271');
    if(o.type===4||o.type===2){
      poly([-19,-33,-14,-45,0,-50,14,-45,19,-33],'#675570',dk,2);
@@ -435,13 +482,16 @@ Arcade.register({
    const order=[...towers,gate,...mobs].sort((p,q)=>p.y-q.y);
    for(const o of order){if(o===gate)castle();else if(o.level!=null)tower(o);else mob(o)}
    for(let s of shots){
-     let k=s.age/s.duration,x=s.x+(s.to.x-s.x)*k,y=s.y+(s.to.y-21-s.y)*k;
-     if(s.type===1){y-=Math.sin(Math.PI*k)*40;el(x,y,8,8,'#333039','#f8b858',2)}
-     else{let dx=(s.to.x-s.x)*.15,dy=(s.to.y-21-s.y)*.15;poly([x-dx,y-dy,x,y],null,themes[s.type],6);poly([x-dx,y-dy,x,y],null,'#fffada',2)}
+     let k=s.age/s.duration,x=s.x+(s.to.x-s.x)*k,y=s.y+(s.to.y-21*mobScale[s.to.type]-s.y)*k;
+     if(s.type===1){y-=Math.sin(Math.PI*k)*40;el(x,y,11,11,'#ffb05a55');el(x,y,8,8,'#333039','#f8b858',2);el(x-2,y-3,3,2,'#fff6cb')}
+     else{let dx=(s.to.x-s.x)*.15,dy=(s.to.y-21*mobScale[s.to.type]-s.y)*.15;poly([x-dx,y-dy,x,y],null,themes[s.type],6);poly([x-dx,y-dy,x,y],null,'#fffada',2)}
    }
    for(let o of fx){
      c.globalAlpha=Math.min(1,o.l*5);
-     if(o.bolt){
+     if(o.wave){
+       const r=o.wave*(1-(o.l/.28)**2);
+       el(o.x,o.y,r,r*.72,null,o.k,1+o.l*10)
+     }else if(o.bolt){
        let v=[o.x,70,o.x-44,o.y*.55,o.x+18,o.y*.52,o.x,o.y];
        poly(v,null,'#75dfff',15);poly(v,null,'#fff',6);el(o.x,o.y,103,103,'#9ef8ff55','#eeffff',4)
      }else if(o.text)label(o.text,o.x,o.y,22,o.k,'center',110,'#61373b');

@@ -95,7 +95,8 @@ li:before{content:counter(item);position:absolute;left:0;top:1px;font-size:12px;
 #rack>div{gap:8px;margin-left:auto}#now{font-size:18px;line-height:1.1;letter-spacing:-.04em}#pause{background:#ffffff16;color:var(--glow)}
 #screen{flex:1;min-height:0;min-width:0;position:relative}
 #surface{position:absolute;inset:0;margin:auto;display:block;box-shadow:0 4px 50px #0006;border-radius:10px;touch-action:none;outline:none;-webkit-touch-callout:none;user-select:none;cursor:default}
-#turn{position:absolute;bottom:7%;align-self:center;pointer-events:none;color:#b4b4ca;text-align:center;font-size:13px;max-width:90%}
+#turn{position:absolute;bottom:12px;left:5%;width:90%;margin:0;pointer-events:none;color:#b4b4ca;text-align:center;font-size:13px}
+#turn.side{inset:50% 12px auto auto;transform:translateY(-50%);width:min(19%,146px);font-size:12px}
 @keyframes appear{from{opacity:.6;transform:translateY(12px) scale(.99)}}
 @keyframes fade{from{opacity:.3;transform:scale(1.025)}}
 @media(max-width:1100px){
@@ -142,7 +143,6 @@ li:before{content:counter(item);position:absolute;left:0;top:1px;font-size:12px;
 @media(orientation:landscape) and (max-height:580px){
  #cabinet{flex-direction:row}#rack,#rack>div{flex-direction:column;height:auto;width:44px;gap:8px;justify-content:space-between;padding:0 3px;align-items:center}#rack>div{margin:0}#rack .ico{height:36px;width:36px;font-size:14px}
  #now{display:none}
- #turn{right:1%;max-width:19%;font-size:12px}
  .detail #page{display:grid;grid-template-columns:32% 68%}.detail{width:93vw;max-width:865px}
  .jacket{height:100%;padding:16px}.detail .copy{padding:16px 18px}.detail .copy p{padding-right:32px;font-size:14px}.jacket h2{font-size:23px!important}
  li{font-size:13px}.modes{margin-top:14px;flex-direction:row;gap:6px}.modes button{font-size:13px;min-height:40px;padding:10px}.close{width:34px;height:34px;top:8px;right:8px}

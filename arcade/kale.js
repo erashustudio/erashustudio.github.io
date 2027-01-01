@@ -31,6 +31,9 @@ Arcade.register({
   {cost:42,hp:140,spd:94,range:55,cool:4,atk:29,delay:.87},
   {cost:55,hp:277,spd:36,range:56,cool:7,atk:19,delay:1.58}
  ];
+ // Half-widths include helmets, wheels and bows. Weapon tips may reach a rival.
+ const radius=[22,25,33,29];
+ const spacing=(k,j)=>radius[k]+radius[j]+3;
  const fort=[0,1].map(i=>({i,x:gates[i],hp:760,max:760,base:true,cash:i&&!net?(hold?119:hard?80:65):85,mana:45,ward:0,fire:[.6,.6],hurt:0,cd:[0,0,0,0],kills:0,flags:0}));
  const laneOwner=[-1,-1],captureTime=[0,0],army=[],bolts=[],debris=[],ripples=[];
  const sky=document.createElement('canvas');sky.width=1920;sky.height=1200;let c=sky.getContext('2d');c.scale(2,2);
@@ -200,10 +203,17 @@ Arcade.register({
   if(k<4){
    const u=units[k];
    if(f.cd[k]>0||f.cash<u.cost)return deny(i,f.cd[k]>0?1:2);
-   const queue=army.filter(o=>o.i===i&&o.l===l&&abs(o.x-gates[i])<36);
-   if(queue.length>=3||army.filter(o=>o.i===i).length>=24)return deny(i,3);
+   // Reserve the space *before* charging. A moving queue can extend to the
+   // mouth of the gate but never through a neighbour or the bridge button.
+   const dir=sgn(i);
+   let spawn=gates[i];
+   for(const o of army)if(o.l===l&&o.hp>0){
+    const limit=o.x-dir*spacing(k,o.k);
+    if(dir*(spawn-limit)>0)spawn=limit
+   }
+   if((spawn-gates[i])*dir<radius[k]-66||army.filter(o=>o.i===i).length>=24)return deny(i,3);
    f.cd[k]=u.cool;f.cash-=u.cost;
-   army.push({sid:++serial,i,k,l,x:gates[i]-sgn(i)*queue.length*22,hp:u.hp,max:u.hp,atk:.18,hit:0,hurt:0,walk:0,charge:0,step:0});
+   army.push({sid:++serial,i,k,l,x:spawn,hp:u.hp,max:u.hp,atk:.18,hit:0,hurt:0,walk:0,charge:0,step:0});
    fx(gates[i],ground[l]-17,bright[i],10);
    if(!active){active=true;say(t('Sancakları ele geçir!','Claim the banners!'))}
    if(i===seat)a.sfx('card',.85+k*.12)
@@ -254,12 +264,12 @@ Arcade.register({
    if(e===o||e.l!==o.l||e.hp<=0)continue;
    let v=(e.x-o.x)*dir;
    if(e.i===o.i){
-    if(e.k===1&&o.k!==1)continue;
-    if(v>.01||v>=-.01&&o.sid>e.sid)space=min(space,v-((o.k>=2||e.k>=2)?45:31))
+    if(v>.01||v>=-.01&&o.sid>e.sid)space=min(space,v-spacing(o.k,e.k))
    }else if(v>-20&&v<gap){target=e;gap=v}
   }
-  if(gap>u.range){
-   let advance=max(0,min(space,d*u.spd,gap-u.range));
+  const reach=target.base?u.range:max(u.range,spacing(o.k,target.k));
+  if(gap>reach+.001){
+   let advance=max(0,min(space,d*u.spd,gap-reach));
    o.x+=dir*advance;o.walk+=advance*.12;o.charge+=advance;o.step=advance>0?1:0;return
   }
   o.step=0;if(o.atk>0)return;
@@ -360,6 +370,22 @@ Arcade.register({
    o.x=mix(o.x+travel*dt,o.goal+travel*frameAge,1-Math.exp(-dt*24));
    o.walk+=abs(o.x-prev)*.12;o.hurt-=dt;o.hit-=dt
   }
+  // Resolve the front line first, then each queue from front to back.
+  // This keeps several following units from piling onto a stopped rider
+  // while the guest waits for the next authoritative snapshot.
+  for(let l=0;l<2;l++){
+   const sides=[0,1].map(i=>army.filter(o=>o.l===l&&o.i===i).sort((a,b)=>sgn(i)*(b.goal-a.goal)));
+   const left=sides[0][0],right=sides[1][0];
+   if(left&&right){
+    const overlap=spacing(left.k,right.k)-(right.x-left.x);
+    if(overlap>0){left.x-=overlap/2;right.x+=overlap/2}
+   }
+   for(const row of sides)for(let j=1;j<row.length;j++){
+    const front=row[j-1],follower=row[j],dir=sgn(front.i);
+    const overlap=spacing(front.k,follower.k)-dir*(front.x-follower.x);
+    if(overlap>0)follower.x-=dir*overlap
+   }
+  }
   for(let j=bolts.length-1;j>=0;j--)if((bolts[j].t+=dt)>=bolts[j].flight)bolts.splice(j,1)
  }
  function resumeNet(){down=null;if(host&&delay!==-1)post()}
@@ -453,7 +479,7 @@ Arcade.register({
   }else{
    path([-3,-10,-2,-20,-13,-25,-21,-18,-25,-9,-16,-13,-6,-12],mid[i],black);
    path([-23,-13,-15,-22,-6,-21,-2,-16,-13,-18],bright[i]);
-   dot(0,0,14,13,'#77819f',black,2.2);
+   dot(0,0,14,13,col(-14,0,14,0,'#536583','#a2b8d2','#e2eff5','#647493'),black,2.2);
    path([-12,-6,-6,-11,4,-13,13,-7,15,-1,-13,-1],'#cedcea');
    path([0,-12,3,-17,5,-12,7,-1,1,-1],gold,'#5c433b',1);
    box(-11,-2,26,6,black,2);box(4,-1,9,2,ice,1);
@@ -462,15 +488,17 @@ Arcade.register({
   }
  }
  function shield(i){
-  path([-15,-15,0,-19,15,-15,14,4,9,13,0,19,-9,13,-14,4],mid[i],black,3);
+  path([-15,-15,0,-19,15,-15,14,4,9,13,0,19,-9,13,-14,4],col(-14,-16,11,11,bright[i],mid[i],dark[i]),black,3);
   path([-12,-12,0,-15,12,-12,11,4,6,11,0,15,-6,11,-11,4],null,gold,2);
   path([0,-14,0,13,-9,5,-11,-11],'#fff2');
   path([0,-9,6,-1,0,8,-6,-1],paper)
  }
- function bow(i){
+ function bow(i,draw=0){
   c.beginPath();c.arc(-11,0,23,-1.15,1.15);stroke(black,6);stroke(gold,3);
-  line([-2,-21,-13,0,-2,21],paper,1.5);
-  line([-18,0,22,0],paper,3);path([15,-6,27,0,15,6],bright[i],black,1.4)
+  const pull=8*draw;
+  line([-2,-21,-13-pull,0,-2,21],paper,1.5);
+  c.save();c.translate(-pull,0);
+  line([-18,0,22,0],paper,3);path([15,-6,27,0,15,6],bright[i],black,1.4);c.restore()
  }
  function horse(i){
   path([-13,7,-15,-5,-6,-21,7,-16,12,-25,17,-17,24,-20,23,-9,32,5,28,12,13,8,11,19,-5,19,-18,16],dark[i],black,3);
@@ -478,29 +506,39 @@ Arcade.register({
   line([3,-13,12,-4,20,8],mid[i],5);dot(17,-5,2.8,2.8,black);
   for(let j=0;j<3;j++)line([-12-j*3,j*6,-21-j*3,6+j*6],bright[i],2.4)
  }
- function ram(i,bob){
+ function ram(i,bob,thrust=0){
   for(let dx of [-15,15]){
    dot(dx,0,9,9,'#623340',black);dot(dx,0,5,5,'#a86b4d',gold,1.5);
    line([dx-5*cs(bob),-5*sn(bob),dx+5*cs(bob),5*sn(bob)],'#ffc980',2)
   }
   for(let x of [-15,11])box(x,-22,5,19,'#a96040',0,black,1.5);
-  box(-25,-15,52,11,'#995737',4,black);box(19,-17,12,15,'#d5e1e8',3,black);
+  c.save();c.translate(11*thrust,0);
+  box(-25,-15,52,11,col(0,-15,0,-4,'#ffcf80','#a45c35','#653540'),4,black);
+  box(19,-17,12,15,col(19,-17,30,-2,'#f4faff','#89a5bc'),3,black);
+  dot(24,-10,2,2,black);c.restore();
   path([-26,-18,-18,-33,14,-33,24,-18],mid[i],black);
   for(let x of [-13,0,13])line([x,-32,x-5,-19],bright[i],3);
   line([-26,-18,24,-18],gold,2)
  }
  function soldier(o){
-  const x=o.x,y=ground[o.l]+(o.sid%2?3:-1),dir=sgn(o.i),i=o.i,k=o.k,walk=o.step?sn(o.walk):0;
+  const x=o.x,y=ground[o.l]+1,dir=sgn(o.i),i=o.i,k=o.k,walk=o.step?sn(o.walk):0;
   const thrust=max(0,sn(clamp(o.hit/.3,0,1)*pi));
   c.save();c.translate(x,y);c.scale(dir,1);dot(0,3,k>=2?29:20,6,'#27173263');
   if(k===2&&o.charge>=85&&o.step){
    for(let j=0;j<3;j++)line([-20,-12-j*7,-48-9*sn(j+time*20),-10-j*7],j===1?gold:bright[i],2);
    dot(-26,0,6,3,'#f8d5a57d')
   }
-  c.translate(thrust*7,-abs(walk)*1.6);
-  if(k===3)ram(i,o.walk);
+  // Anchor the wheels, articulate the hammer and absorb each impact with
+  // the upper body. The charge and walk cycles are tied to distance.
+  const bob=a.reducedMotion?0:o.step?-abs(walk)*(k===2?3:1.8):sn(time*3+o.sid)*.7;
+  c.scale(.9,.9);
+  if(k===3){c.translate(0,-9);ram(i,o.walk,thrust)}
   else {
-   for(let j of [-1,1])line([j*(k===2?14:5),-12,j*(k===2?12:5)+j*walk*7,1],black,5.5);
+   for(let j of [-1,1]){
+    const hoof=j*(k===2?12:5)+j*walk*(k===2?10:6);
+    line([j*(k===2?14:5),-12+bob,hoof,-max(0,j*walk*4)],black,5.5)
+   }
+   c.translate((k===1?-2:3)*thrust,bob);
    if(k===2){
     dot(-3,-16,21,11,'#ab6845',black);
     c.save();c.translate(7,-24);c.scale(.84,.84);horse(i);c.restore();
@@ -511,12 +549,12 @@ Arcade.register({
    line([-7,-13,9,-13],gold,3);
    c.save();c.translate(3,-34);c.scale(.89,.89);helm(i,k===1);c.restore();
    c.save();c.translate(13,-19);
-   if(k===1){c.scale(.8,.8);bow(i)}
+   if(k===1){c.rotate(-.15-.28*thrust);c.scale(.78,.78);bow(i,thrust)}
    else{
     if(thrust>.2){
      c.beginPath();c.arc(0,0,k===2?42:29,-1,.1);stroke('#fff2b36b',5)
     }
-    c.rotate(-.78+.77*thrust);
+    c.rotate(-1.24+1.23*thrust);
     line([0,0,k===2?42:29,0],black,6);line([0,0,k===2?42:29,0],paper,3.5);
     path([k===2?35:23,-4,k===2?50:35,0,k===2?35:23,4],gold,black,1.3)
    }
@@ -525,7 +563,7 @@ Arcade.register({
   }
   if(o.hurt>0)dot(0,-20,20,20,'#fff6');
   c.restore();
-  const top=y-(k===2?77:k===3?47:65);
+  const top=y-(k===2?79:k===3?49:66);
   box(x-16,top,32,7,black,4);box(x-14,top+2,28*o.hp/o.max,3,bright[i],2)
  }
  function hud(){
@@ -588,7 +626,7 @@ Arcade.register({
  }
  function draw(){
   c.lineCap='round';c.lineJoin='round';
-  c.save();if(shiver>0)c.translate(sn(time*153)*shiver,cs(time*100)*shiver);
+  c.save();if(shiver>0&&!a.reducedMotion)c.translate(sn(time*153)*shiver,cs(time*100)*shiver);
   c.drawImage(sky,0,0,W,H);
   for(let j=0;j<44;j++){
    const x=143+(j*271+time*(hold?11:18))%685,y=hold?68+(j*67+time*30)%350:420-(j*69+time*21)%350;
@@ -644,6 +682,7 @@ Arcade.register({
     path([-75,0,-7,-7,4,0,-7,7],col(-75,0,0,0,'#ffe58900',gold));
     dot(0,0,13,13,'#ffb55655');dot(0,0,7,7,paper,gold)
    }
+   if(!a.reducedMotion)line([-48,0,-8,0],col(-48,0,-8,0,'#fff6bf00',b.k===4?'#ffe279aa':bright[b.i]+'77'),2);
    line([-27,0,0,0],black,4);line([-25,0,0,0],b.k===4?gold:bright[b.i],2.5);path([-7,-4,3,0,-7,4],paper);c.restore()
   }
   for(let p of debris){c.globalAlpha=min(1,p.t*4);dot(p.x,p.y,2.8,2.8,p.color)}
@@ -654,7 +693,7 @@ Arcade.register({
   if(!a.preview&&(!active||fade>0||over)){
    let msg=!active?t('Köprü seç ve ilk birliğini gönder','Select a bridge, then deploy a unit'):over?t('Savaş sona erdi','Battle over'):toast;
    if(net&&!active)msg=(guest?t('Sağdaki kızıl kale senin','You defend the red keep on the right'):t('Soldaki mavi kale senin','You defend the blue keep on the left'))+'  ·  '+max(1,Math.ceil(countdown));
-   box(240,127,480,41,'#201b38e6',21,gold,1.5);text(msg,480,148,20,paper,452)
+   box(240,93,480,41,'#201b38e6',21,gold,1.5);text(msg,480,114,20,paper,452)
   }
   hud();
   if(down&&down.y<431){
@@ -687,8 +726,8 @@ Arcade.register({
  }
  if(a.preview){
   // A staged clash in the catalogue. It never touches the player's run or records.
-  for(const [i,l,k,x] of [[0,0,0,420],[0,0,2,495],[0,0,3,335],[0,0,1,238],
-    [1,0,0,541],[1,0,2,623],[1,0,1,709],[0,1,2,305],[0,1,0,236],[1,1,3,430],[1,1,1,514],[1,1,0,369]]){
+  for(const [i,l,k,x] of [[0,0,0,405],[0,0,2,482],[0,0,3,335],[0,0,1,238],
+    [1,0,0,547],[1,0,2,623],[1,0,1,709],[0,1,2,305],[0,1,0,236],[1,1,3,430],[1,1,1,514],[1,1,0,369]]){
    army.push({i,l,k,x,sid:++serial,walk:x,step:1,hit:.12,hp:units[k].hp,max:units[k].hp});
   }
   laneOwner[0]=0;laneOwner[1]=1;fort[0].mana=100;

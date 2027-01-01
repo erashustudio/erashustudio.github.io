@@ -45,7 +45,7 @@ function trace(A,mask){
    while(true){
      const k=p*16+d*4+ch;if(seen.has(k))break;seen.add(k);
      const q=step(p,d);
-     lines.push([X(p),Y(p),d,ch,q<0||q>=49?42:A.B.includes(q)?57:84]);
+     lines.push({p,q,d,ch,key:k});
      if(q<0||q>=49||A.B.includes(q)||A.S.some(s=>s[0]===q))break;
      if(q in A.T){if(A.T[q]===ch)lit.add(q);break}
      p=q;
@@ -55,6 +55,35 @@ function trace(A,mask){
    }
  }
  return {lines,lit,won:lit.size===Object.keys(A.T).length}
+}
+// Avoid additive white streaks when several colours share an edge. Assign
+// small parallel channels, rejoining at the centre of every turning mirror.
+function beams(A,route,prev){
+ const shared=new Map(),old=new Set(prev?.lines.map(l=>l.key));
+ for(const l of route.lines){
+   const {p,q}=l;
+   l.edge=q<0||q>=49?-(l.key+1):Math.min(p,q)*49+Math.max(p,q);
+   if(!shared.has(l.edge))shared.set(l.edge,new Set());
+   shared.get(l.edge).add(l.ch)
+ }
+ let delay=0;
+ for(const l of route.lines){
+   const {p,q,ch,d}=l,lanes=[...shared.get(l.edge)].sort();
+   const offset=(lanes.indexOf(ch)-(lanes.length-1)/2)*8;
+   const emitter=u=>A.S.some(s=>s[0]===u);
+   const start=emitter(p)?34:A.P.includes(p)?29:0;
+   const end=q<0||q>=49?41:A.B.includes(q)?52:q in A.T?51:A.P.includes(q)?55:emitter(q)?57:84;
+   const dx=D[d],dy=D[d+1],x=X(p),y=Y(p);
+   const point=(v,r=0)=>[x+v*dx+r*Math.abs(dy),y+v*dy+r*Math.abs(dx)];
+   const turnIn=A.M.includes(p),turnOut=A.M.includes(q);
+   const drawPath=point(start,turnIn?0:offset);
+   if(offset&&turnIn)drawPath.push(...point(start+8,offset));
+   if(offset&&turnOut)drawPath.push(...point(end-8,offset));
+   drawPath.push(...point(end,turnOut?0:offset));
+   l.points=drawPath;l.start=start;l.end=end;l.offset=offset;
+   l.delay=!prev||old.has(l.key)?-1:Math.min(.24,delay+=.018)
+ }
+ return route
 }
 Arcade.register({
  id:'prizma',w:640,h:850,title:['Prizma','Prism'],genre:['Optik bulmaca','Light puzzle'],accent:'#63efff',
@@ -66,20 +95,21 @@ Arcade.register({
  ['İpucu, çözümde döndürmen gereken bir aynayı işaretler. Bölümlerden dilediğin odaya dön.','Hint highlights a mirror to rotate. Revisit unlocked rooms via Levels.']
  ],modes:[['Işık yolculuğu','Journey']],
  create(a){
- const {ctx:c,t,w,h}=a,PI=Math.PI,TAU=PI*2;
+ const {ctx:c,t,w,h,reducedMotion}=a,PI=Math.PI,TAU=PI*2;
  const chapters=[t('İlk ışık','First light'),t('İkili tayf','Dual spectrum'),t('Ayrışma','Splitting'),t('Solucan deliği','Wormhole'),t('Süpernova','Supernova')];
  const rec=a.load('stars',[]), stars=boards.map((_,i)=>between(+rec?.[i]||0,0,3)),total=()=>stars.reduce((i,j)=>i+j,0);
  const num=n=>String(n).padStart(2,'0');
  let time=0,idx,A,mask,route,angles,undo,cursor=-1,focus=false,hint=-1,flash=0,phase='play',result=0,dust=[],next=0;
- let reward=null;
+ let reward=null,rayAge=0;
  function select(n){
    reward=null;a.progress?.start('prizma');
-   idx=n;A=boards[idx];mask=A.mask;route=trace(A,mask);undo=[];phase='play';focus=false;cursor=hint=-1;flash=0;dust=[];result=0;
+   idx=n;A=boards[idx];mask=A.mask;route=beams(A,trace(A,mask));undo=[];phase='play';focus=false;cursor=hint=-1;flash=0;dust=[];result=0;
    angles=A.M.map((_,i)=>PI/4-(mask>>i&1)*PI/2);a.save('room',n);
  }
  const highest=()=>stars.indexOf(0)<0?29:stars.indexOf(0);
  select(between(Math.floor(+a.load('room',0))||0,0,highest()));
  function burst(x,y,k,n=12){
+   if(reducedMotion)return;
    for(let i=0;i<n;i++){
      let u=TAU*i/n,v=25+Math.random()*90;
      dust.push({x,y,vx:Math.cos(u)*v,vy:Math.sin(u)*v,k,l:1});
@@ -88,7 +118,7 @@ Arcade.register({
  function flip(m,back=false){
    if(m<0||phase!=='play')return;
    if(!back)undo.push(m);
-   mask^=1<<m;hint=-1;const prev=route;route=trace(A,mask);
+   mask^=1<<m;hint=-1;const prev=route;route=beams(A,trace(A,mask),prev);rayAge=0;
    a.sfx('click',1+m*.06);burst(X(A.M[m]),Y(A.M[m]),'#8cbdff',6);
    for(const q of route.lit)if(!prev.lit.has(q)){burst(X(q),Y(q),colors[A.T[q]],24);a.sfx('bell',.85+A.T[q]*.2)}
    if(route.won){
@@ -120,15 +150,15 @@ Arcade.register({
    focus=false;
    if(phase==='map'){
      const u=x-20,v=y-119,i=Math.floor(u/100)+6*Math.floor(v/117);
-     if(y>=744){phase='play';a.sfx('tap');return}
-     if(u>=0&&u<600&&v>=0&&v<585&&v%117>=22&&i<=highest()){a.sfx('swish');select(i)}
+     if(y>=744&&y<=830&&x>=55&&x<=585){phase='play';a.sfx('tap');return}
+     if(u>=0&&u<600&&v>=0&&v<585&&v%117>=22&&v%117<111&&i<=highest()){a.sfx('swish');select(i)}
    }else if(phase==='result'){
      if(y>=446&&y<540&&x>103&&x<537){
        if(x<230){select(idx);a.sfx('swish')}else advance()
      }
    }else if(phase==='play'){
-     if(y>=749&&x>=15&&x<625){action(Math.floor((x-15)*4/610));return}
-     if(x<25||x>=614||y<123||y>=711)return;
+     if(y>=756&&y<=840&&x>=15&&x<625){action(Math.floor((x-15)*4/610));return}
+     if(x<26||x>=614||y<123||y>=711)return;
      const q=Math.floor((x-26)/84)+7*Math.floor((y-123)/84);
      flip(A.M.indexOf(q));
    }
@@ -147,12 +177,14 @@ Arcade.register({
    else if(phase==='map'){
      if(move){cursor=between(cursor+move,0,highest());focus=true}
      if(ok)select(cursor);
-     if(code==='KeyM')phase='play';
+     if(code==='KeyM'){focus=false;phase='play'}
    }
  }
  function update(dt){
-   time+=dt;flash=Math.max(0,flash-dt);
-   angles.forEach((v,i)=>angles[i]+=(PI/4-(mask>>i&1)*PI/2-v)*dt*27);
+   if(!reducedMotion)time+=dt;
+   rayAge+=dt;flash=Math.max(0,flash-dt);
+   const turn=reducedMotion?1:1-Math.exp(-dt*28);
+   angles.forEach((v,i)=>angles[i]+=(PI/4-(mask>>i&1)*PI/2-v)*turn);
    dust=dust.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=dt*65;p.l-=dt*1.5;return p.l>0});
    if(phase==='solved'&&(next-=dt)<=0){phase='result';a.sfx('win')}
  }
@@ -194,11 +226,20 @@ Arcade.register({
    path([0,-28,-7,-7,10,-4],lit?'#fff':k+'55');
    path([0,27,10,-4,23,-4],lit?'#ffffffc0':k+'90');
    path([0,27,-7,-7,10,-4],lit?'#fff':k+'29',k,1);
+   if(lit){
+     const gleam=2+Math.sin(time*5+ch)*1.6;
+     path([11,-18-gleam*2,13,-14,17+gleam,-12,13,-11,11,-7+gleam,10,-11,6-gleam,-12,10,-14],'#fff');
+     for(let r of [-1,1]){
+       c.beginPath();const start=time*1.6+r*PI/2;
+       c.arc(0,0,36,start,start+1.1);c.strokeStyle=k;c.lineWidth=2;c.stroke()
+     }
+   }
    rect(-14,10,28,14,6,'#09172e');logo(0,17,ch,k);c.restore()
  }
- function tile(p){
+ function tile(p,surface){
    const x=X(p),y=Y(p);
-   rect(x-40,y-40,80,80,11,'#0e2039','#213557');
+   rect(x-40,y-40,80,80,11,surface,'#213557');
+   path([x-29,y-38,x+29,y-38],null,'#5679a045',1.6);
    for(let u of [-1,1])for(let v of [-1,1])circle(x+u*31,y+v*31,1.25,'#385575');
    if(A.B.includes(p)){
      rect(x-31,y-29,62,62,11,'#030a19');rect(x-30,y-32,60,58,10,'#273953','#4b6081',2);
@@ -216,21 +257,37 @@ Arcade.register({
      c.beginPath();c.arc(0,0,25,s>0?.6:PI+.6,s>0?2.34:PI+2.34);c.strokeStyle=k+'99';c.lineWidth=2;c.stroke()
    }
    rect(-39,-4,78,16,6,'#060c1c');
-   rect(-38,-8,76,15,5,split?'#8652eb':'#4176a4',k,2);
-   rect(-34,-6,68,6,2,'#efffff');
+   const glass=c.createLinearGradient(0,-7,0,7);
+   glass.addColorStop(0,'#efffff');glass.addColorStop(.33,k);
+   glass.addColorStop(.55,split?'#8652eb':'#4176a4');glass.addColorStop(1,'#182451');
+   rect(-38,-8,76,15,5,glass,k,2);
+   rect(-34,-6,68,3,2,'#efffff');
+   const gleam=Math.sin(time*1.66+q*2)*17;
+   path([gleam-9,6,gleam,-7,gleam+7,-7,gleam-2,6],'#ffffff84');
    if(split)for(let j=-2;j<=2;j++)rect(8*j-2,-8,4,15,1,'#6530a9');
    for(let d of [-32,32])circle(d,0,5,'#dfefff','#fff',1.5);
    c.restore()
  }
  function board(){
    rect(20,117,600,600,20,'#040c1e','#455478',2);
-   for(let q=0;q<49;q++)tile(q);
-   c.save();c.globalCompositeOperation='lighter';
-   for(const [x,y,d,ch,L] of route.lines){
-     const k=colors[ch],dx=D[d],dy=D[d+1],z=(time*145-((x*dx+y*dy)%84)+840)%84;
-     const v=[x,y,x+dx*L,y+dy*L];path(v,null,k+'16',24);path(v,null,k+'44',11);path(v,null,k,4);path(v,null,'#fff',1.5);
-     if(z<L)circle(x+dx*z,y+dy*z,3.8,'#fff')
-   }c.restore();
+   const surface=c.createLinearGradient(0,123,0,711);
+   surface.addColorStop(0,'#112846');surface.addColorStop(1,'#0b1730');
+   for(let q=0;q<49;q++)tile(q,surface);
+   c.save();c.beginPath();c.rect(26,123,588,588);c.clip();c.lineCap='butt';
+   for(const [width,alpha] of [[19,'1a'],[10,'47'],[5,'ff'],[1.5,null]]){
+     for(const {points,ch,delay} of route.lines){
+       c.globalAlpha=reducedMotion?1:between((rayAge-delay)*12,0,1);
+       path(points,null,alpha?colors[ch]+alpha:'#fff',width)
+     }
+   }
+   if(!reducedMotion)for(const {p,q,d,ch,start,end,offset,delay} of route.lines){
+     const dx=D[d],dy=D[d+1],pos=(time*154+ch*21)%84;
+     if(rayAge<delay||pos<start+3||pos>end-3)continue;
+     const r=offset*Math.min(1,A.M.includes(p)?(pos-start)/8:1,A.M.includes(q)?(end-pos)/8:1);
+     c.globalAlpha=1;
+     circle(X(p)+dx*pos+r*Math.abs(dy),Y(p)+dy*pos+r*Math.abs(dx),3.4,'#fff',colors[ch],1)
+   }
+   c.restore();
    for(const [q,d,ch] of A.S){
      c.save();const x=X(q),y=Y(q),k=colors[ch];
      glow(x,y,58,k,.55);c.translate(x,y);c.rotate(-d*PI/2);

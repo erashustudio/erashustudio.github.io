@@ -335,16 +335,31 @@ let last=0,remain=0;
 function fit(){
  if(stage.hidden||!selected)return;
  const r=$('#screen').getBoundingClientRect(),w=selected.w,h=selected.h;
+ if(!r.width||!r.height)return;
  const scale=Math.min(r.width/w,r.height/h);
  canvas.style.width=(scale*w)+'px';canvas.style.height=(scale*h)+'px';
- const ratio=Math.max(1,Math.min(scale*(devicePixelRatio||1),2.2,2048/Math.max(w,h)));
- const width=Math.ceil(w*ratio),height=Math.ceil(h*ratio);
+ // Match the displayed pixel grid even at fractional zoom. Bound fill rate
+ // on high-DPI screens while keeping a full game pixel on small screens.
+ const ratio=Math.max(1,Math.min(scale*(devicePixelRatio||1),2560/Math.max(w,h),Math.sqrt(3200000/(w*h))));
+ const width=Math.round(w*ratio),height=Math.round(h*ratio);
  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
  ctx.setTransform(width/w,0,0,height/h,0,0);
- $('#turn').hidden=!(matchMedia('(pointer:coarse)').matches&&(w/h>1.2&&r.height/r.width>1.2||h/w>1.15&&r.width/r.height>1.3));
+ const turn=$('#turn'),vertical=h>w;
+ const margin=(vertical?r.width-scale*w:r.height-scale*h)/2;
+ turn.hidden=!(matchMedia('(pointer:coarse)').matches&&(vertical?h/w>1.15&&r.width/r.height>1.3:w/h>1.2&&r.height/r.width>1.2));
+ if(!turn.hidden){
+  // Keep the orientation hint entirely within the unoccupied letterbox.
+  turn.classList.toggle('side',vertical);
+  turn.hidden=margin<(vertical?turn.offsetWidth:turn.offsetHeight)+24;
+ }
  paint()
 }
-function paint(){if(!instance)return;ctx.save();ctx.font='16px Arial';ctx.textBaseline='alphabetic';instance.draw();ctx.restore()}
+function paint(){
+ if(!instance)return;
+ ctx.save();ctx.beginPath();
+ ctx.font='16px Arial';ctx.textBaseline='alphabetic';
+ instance.draw();ctx.restore()
+}
 function tick(ts){
  if(state==='run'){
   if(last)remain+=Math.min(.09,(ts-last)/1000);last=ts;
@@ -369,6 +384,7 @@ function start(m,net=null){
  const ns='game.'+id+'.';
  if(id!=='prizma')window.ArcadePlayer?.start(id,!!net,!net&&(id==='sabotaj'||selected.duo&&mode===selected.modes.length-1));
  instance=selected.create({net,ctx,w,h,t:T,en,sfx,keys:held,touch:matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0,
+ reducedMotion:matchMedia('(prefers-reduced-motion:reduce)').matches,
  progress:window.ArcadePlayer,
  load:(k,f)=>get(ns+k,f),save:(k,v)=>set(ns+k,v),end},mode);
  canvas.focus({preventScroll:true});last=0;remain=0;paint()

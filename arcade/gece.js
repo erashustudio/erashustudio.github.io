@@ -36,7 +36,8 @@ Arcade.register({
  '..................'];
  const x0=i=>L+(i%W+.5)*U,y0=i=>T+(floor(i/W)+.5)*U;
  const clamp=(x,l,h)=>max(l,min(h,x));
- const wall=(x,y)=>x<0||x>=W||y<0||y>=H||grid[y][x]==='#';
+ const consoles=[20,128,142,34];
+ const wall=(x,y)=>x<0||x>=W||y<0||y>=H||grid[y][x]==='#'||consoles.includes(y*W+x);
  const blocked=(x,y)=>wall(floor((x-L)/U),floor((y-T)/U));
  const cell=p=>floor((p.x-L)/U)+W*floor((p.y-T)/U);
  const point=i=>({x:x0(i),y:y0(i)});
@@ -72,7 +73,7 @@ Arcade.register({
  }
  function layer(){let el=document.createElement('canvas');el.width=960;el.height=600;return el.getContext('2d')}
  const bg=layer(),mask=layer();
- const relays=[19,127,141,33].map((b,i)=>({a:point(b),b:point(b+2),id:i,x:x0(b+1),y:y0(b+1),charge:0,on:false}));
+ const relays=consoles.map((b,i)=>({a:point(b-1),b:point(b+1),id:i,x:x0(b),y:y0(b),charge:0,on:false}));
  const actors=[0,1].map(i=>({...point(79+3*i),angle:i?0:PI,move:0,step:0,i,col:i?amber:cyan,flash:0,cool:0,stick:{dx:0,dy:0},path:null}));
  const shadow={...point(4),angle:0,stun:0,anger:0,plan:0,trail:[]};
  const batteries=[55,80,105].map(point);
@@ -115,7 +116,7 @@ Arcade.register({
    for(let j of [-1,1])line(g,x-40,y+j*3,x+40,y+j*3,'#09131f',3);
    text(id===3?'04':'0'+(id+1),x,y+9,72,'#9ebfe919','center',95,g)
   }
-  for(let i=0;i<W*H;i++)if(wall(i%W,floor(i/W))){
+  for(let i=0;i<W*H;i++)if(grid[floor(i/W)][i%W]==='#'){
    let x=x0(i)-24,y=y0(i)-24;
    box(g,x-2,y+4,52,52,'#01060e73',5);
    box(g,x+2,y+1,49,48,'#06101c',4);
@@ -148,40 +149,56 @@ Arcade.register({
  makeMap(bg);
  // Four-connected distance field. Walking a waypoint uses the cell centre
  // before taking a corner, so a companion can always follow a human route.
- const reachable=Array.from({length:W*H},(_,idx)=>{
+ const neighbours=Array.from({length:W*H},(_,i)=>[i-1,i+1,i-W,i+W].filter(n=>
+  n>=0&&n<W*H&&abs(i%W-n%W)<=1&&!wall(n%W,floor(n/W))));
+ function distances(idx,avoid){
   const field=new Int16Array(W*H).fill(-1),q=[idx];field[idx]=0;
-  for(const i of q)for(const n of [i-1,i+1,i-W,i+W]){
-   if(n<0||n>=W*H||abs(i%W-n%W)>1||field[n]>=0||wall(n%W,floor(n/W)))continue;
+  for(const i of q)for(const n of neighbours[i]){
+   if(n===avoid||field[n]>=0)continue;
    field[n]=field[i]+1;q.push(n)
   }
   return field
- });
- function safe(x,y,r=10){
+ }
+ const reachable=Array.from({length:W*H},(_,idx)=>distances(idx));
+ function safe(x,y,r=20){
   return !blocked(x-r,y-r)&&!blocked(x+r,y-r)&&!blocked(x-r,y+r)&&!blocked(x+r,y+r)
  }
  function step(p,dx,dy,sp,dt){
-  const n=hypot(dx,dy);p.move=n>.06?1:0;
-  if(!p.move)return;
-  p.angle=Math.atan2(dy,dx);const gain=sp*dt/max(1,n);
+  const n=hypot(dx,dy);p.move=0;p.pushing=false;
+  if(n<.06)return;
+  p.angle=Math.atan2(dy,dx);
+  const gain=sp*dt/max(1,n),startX=p.x,startY=p.y;
+  const other=p===shadow?null:actors[1-p.i];
+  function free(x,y){
+   if(!safe(x,y))return false;
+   if(!other||hypot(x-other.x,y-other.y)>=39)return true;
+   p.pushing=true;return false
+  }
   const x=p.x+dx*gain,y=p.y+dy*gain;
-  if(safe(x,p.y))p.x=x;if(safe(p.x,y))p.y=y;
-  p.step=(p.step||0)+dt*14
+  if(free(x,p.y))p.x=x;if(free(p.x,y))p.y=y;
+  const travel=hypot(p.x-startX,p.y-startY);
+  if(travel>.001){p.move=1;p.step=(p.step||0)+travel*.098}
  }
  function seek(p,target,sp,dt,stop=1.5){
   const k=cell(p),z=cell(target);
+  p.pushing=false;
   if(dist(p,target)<stop){p.move=0;return true}
   let goal=target;
   if(k!==z){
-   const field=reachable[z];
-   let best=k;
-   for(let n of [k-1,k+1,k-W,k+W]){
-    if(n<0||n>=W*H||abs(n%W-k%W)>1||field[n]<0||field[n]>=field[best])continue;
-    best=n
+   let field=reachable[z];
+   // Route the companion around a player who is holding a pressure pad.
+   if(!dual&&p!==shadow&&target!==actors[0]){
+    const avoid=cell(actors[1-p.i]);
+    if(p.route?.z!==z||p.route.avoid!==avoid)p.route={z,avoid,field:distances(z,avoid)};
+    if(p.route.field[k]>=0)field=p.route.field
    }
+   let best=k;
+   for(const n of neighbours[k])if(field[n]>=0&&field[n]<field[best])best=n;
    goal=point(best);
-   if(best!==k&&((abs(k-best)===1&&abs(p.y-y0(k))>12)||(abs(k-best)===W&&abs(p.x-x0(k))>12)))goal=point(k)
+   if(best!==k&&((abs(k-best)===1&&abs(p.y-y0(k))>3)||(abs(k-best)===W&&abs(p.x-x0(k))>3)))goal=point(k)
   }
-  step(p,goal.x-p.x,goal.y-p.y,sp,dt);
+  const len=dist(p,goal);
+  step(p,goal.x-p.x,goal.y-p.y,min(sp,max(1,len)/dt),dt);
   return false
  }
  function pulse(p){
@@ -206,8 +223,10 @@ Arcade.register({
  function pointer(type,x,y,id){
   if(type==='down'){
    if(y<495){
-    if(!localDuo&&!blocked(x,y)){
-     const k=cell({x,y});
+    const consoleId=consoles.indexOf(cell({x,y}));
+    if(!localDuo&&(!blocked(x,y)||consoleId!==-1&&x>=L&&x<L+W*U)){
+     const relay=relays[consoleId];
+     const k=relay?cell(x<=relay.x?relay.a:relay.b):cell({x,y});
      actors[seat].path=point(k);active=true;
      if(guest)pendingPath=k
     }
@@ -242,11 +261,28 @@ Arcade.register({
  function buddy(p,dt){
   const first=actors[0];
   let aim=first;
-  for(let r of relays)if(usable(r)&&near(r,first)<68){
+  for(let r of relays)if(usable(r)&&near(r,first)<22){
    aim=dist(first,r.a)<dist(first,r.b)?r.b:r.a;
    break
   }
-  seek(p,aim,167,dt,aim===first?42:3);
+  // If the player doubles back in a passage the robot yields to a side
+  // cell first, then resumes following or takes the opposite relay pad.
+  if(first.pushing&&!p.yieldTo){
+   const k=cell(p),heading=first.angle;
+   let best=-Infinity;
+   for(const n of neighbours[k]){
+    const q=point(n),d=dist(first,q);if(d<41)continue;
+    const across=abs((q.x-p.x)*sin(heading)-(q.y-p.y)*cos(heading));
+    const score=d+across*1.8;
+    if(score>best){best=score;p.yieldTo=q}
+   }
+  }
+  if(p.yieldTo){
+   if(safe(p.yieldTo.x,p.y,20)&&safe(p.x,p.yieldTo.y,20)){
+    step(p,p.yieldTo.x-p.x,p.yieldTo.y-p.y,181,dt);
+    if(dist(p.yieldTo,p)<2||!p.move)p.yieldTo=null
+   }else if(seek(p,p.yieldTo,181,dt,2)||dist(first,p)>83||!p.move)p.yieldTo=null
+  }else seek(p,aim,167,dt,aim===first?(first.path?78:43):3);
   if(dist(p,shadow)<68&&shadow.stun<=0&&care<=0){pulse(p);care=8}
  }
  function simulate(dt){
@@ -278,7 +314,7 @@ Arcade.register({
    const target=actors.reduce((u,v)=>dist(u,m)<dist(v,m)?u:v);
    const d=dist(target,m);m.anger=clamp(m.anger+dt*(d<135?1.3:-1.4),0,1);
    seek(m,target,54+9*lit+12*m.anger,dt);
-   if(d<26&&immune<=0){
+   if(dist(target,m)<37&&immune<=0){
     hp--;immune=2.2;hit();
     m.stun=2;m.path=[0,W-1,W*H-1,W*(H-1)].map(point).sort((u,v)=>dist(v,m)-dist(u,m))[0];
     if(!hp){
@@ -298,7 +334,7 @@ Arcade.register({
   status(t('Fenerler doldu  ·  +150','Lights charged  ·  +150'),1.5)
  }
  function hit(){
-  shake=.27;a.sfx('hit',.64);
+  shake=a.reducedMotion?0:.27;a.sfx('hit',.64);
   status(t('Işık kullan!','Use your flash!'),1.65)
  }
  function repaired(q){
@@ -393,11 +429,16 @@ Arcade.register({
   if(!frame)return;
   const blend=smooth>0?min(dt/smooth,1):1;
   const approach=(p,v)=>{
-   p.x+=(v[0]/8-p.x)*blend;p.y+=(v[1]/8-p.y)*blend
+   const x=v[0]/8,y=v[1]/8,u=p.x+(x-p.x)*blend,w=p.y+(y-p.y)*blend;
+   // Interpolation between packets may otherwise cut through an inside corner.
+   if(safe(u,w,19.9)){p.x=u;p.y=w}else{p.x=x;p.y=y}
   };
   for(const p of actors){
    approach(p,frame.guards[p.i]);
    if(p.move)p.step+=dt*14
+  }
+  if(dist(...actors)<38.75)for(const p of actors){
+   const v=frame.guards[p.i];p.x=v[0]/8;p.y=v[1]/8
   }
   approach(shadow,frame.shade);smooth=max(0,smooth-dt)
  }
@@ -420,6 +461,11 @@ Arcade.register({
    simulate(dt);
    if(net&&!ended&&time-lastSend>=(active?.11:1.9))publish()
   }
+  for(const p of actors){
+   const facing=p.facing??p.angle,delta=p.angle-facing;
+   p.facing=a.reducedMotion?p.angle:facing+Math.atan2(sin(delta),cos(delta))*(1-Math.exp(-dt*23));
+   p.stride=a.reducedMotion?0:(p.stride||0)+(p.move-(p.stride||0))*(1-Math.exp(-dt*24))
+  }
   for(let i=mark.length-1;i>=0;i--){
    const b=mark[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=130*dt;b.l-=dt;
    if(b.l<=0)mark.splice(i,1)
@@ -432,7 +478,11 @@ Arcade.register({
   const aa=actors.some(p=>on(p,q.a)),bb=actors.some(p=>on(p,q.b));
   if(q.on||available){
    glow(c,x,y,108,color,q.on?.22:.12+.05*sin(time*3));
-   line(c,q.a.x,y,q.b.x,y,color,2)
+   line(c,q.a.x,y,q.b.x,y,color,2);
+   if(!a.reducedMotion&&(q.charge||q.on))for(let d of [-1,1]){
+    const px=x+d*(20+(time*42)%15);
+    disk(c,px,y,2.4,white);glow(c,px,y,10,color,.72)
+   }
   }
   for(let v of [q.a,q.b]){
    const standing=q.on||available&&(v===q.a?aa:bb);
@@ -468,7 +518,7 @@ Arcade.register({
    if(p.flash)glow(g,p.x,p.y,235,'#ffffff',p.flash*2);
    g.save();g.beginPath();g.moveTo(p.x,p.y);
    for(let i=-15;i<=15;i++){
-    const ang=p.angle+i*.033;
+    const ang=(p.facing??p.angle)+i*.033;
     let d=13;
     while(d<205&&!blocked(p.x+cos(ang)*d,p.y+sin(ang)*d))d+=7;
     g.lineTo(p.x+cos(ang)*d,p.y+sin(ang)*d)
@@ -478,7 +528,7 @@ Arcade.register({
   for(const q of relays)if(q.on)glow(g,q.x,q.y,222,'#ffffff',.8);
   c.drawImage(g.canvas,0,0);
   for(const p of actors){
-   const {x,y,angle,col,flash}=p;
+   const {x,y,col,flash}=p,angle=p.facing??p.angle;
    glow(c,x+cos(angle)*43,y+sin(angle)*43,90,col,.21);
    if(flash){
     c.save();c.globalAlpha=flash/.52;
@@ -488,11 +538,12 @@ Arcade.register({
   }
  }
  function drawAgent(p){
-  const {x,y,col,move,step:s,angle}=p;
+  const {x,y,col,step:s}=p,move=p.stride??p.move,angle=p.facing??p.angle;
   if(p.path){arc(p.path.x,p.path.y,10+sin(time*5)*2,1,col);disk(c,p.path.x,p.path.y,3,col)}
   c.save();c.translate(x,y);disk(c,1,8,17,'#020610ad',.49);
+  c.scale(.92,.86);
   const bounce=move*abs(sin(s))*2;
-  if(immune>0&&sin(time*28)>0)c.globalAlpha=.52;
+  if(immune>0&&(a.reducedMotion||sin(time*28)>0))c.globalAlpha=.52;
   for(let side of [-1,1]){
    const v=move*side*sin(s);
    box(c,side*6-4,3+v*4,8,10,'#233856',3,'#050715',2);
@@ -504,7 +555,9 @@ Arcade.register({
   box(c,-3,4,6,2,col,1);
   const bot=p.i&&!dual;
   box(c,-14,-22,28,25,gradient(c,-21,23,'#ffffff',col,col,'#143748'),bot?7:12,'#030b17',2.2);
-  if(bot){line(c,6,-21,9,-28,amber,2);disk(c,9,-28,2.8,amber)}
+  line(c,-7,-19,3,-19,'#ffffffc2',1.6);
+  for(const side of [-1,1])box(c,side*14-2,-13,4,9,'#305065',2,col,1);
+  if(bot){line(c,6,-20,9,-24,amber,2);disk(c,9,-24,2.3,amber)}
   const u=cos(angle)*3,v=sin(angle)*3;
   box(c,u-10,v-14,20,12,'#101326',6,'#030c1e',1.5);
   if(bot){for(let k of [-1,1])disk(c,u+k*4,v-8,2,amber)}
@@ -515,7 +568,7 @@ Arcade.register({
   disk(c,bx,by,4,col);disk(c,bx,by,2.5,white);glow(c,bx,by,13,col,.6);
   if((net&&seat===p.i)||!active||dual&&clock<5){
    const me=net&&seat===p.i;
-   const lift=me?sin(time*4)*1.5:0;
+   const lift=(y<T+37?69:0)+(me&&!a.reducedMotion?sin(time*4)*1.5:0);
    box(c,-18,-46+lift,36,17,me?col:'#071724',5,col);
    text(me?t('SEN','YOU'):bot?'BOT':(p.i?'P2':'P1'),0,-37+lift,11,me?'#081423':col)
   }
@@ -528,6 +581,8 @@ Arcade.register({
  function wraith(m){
   const stunned=m.stun>0,k=stunned?'#a676ff':red;
   c.save();c.translate(m.x,m.y);if(stunned)c.globalAlpha=.54;
+  const distance=min(...actors.map(p=>dist(p,m)));
+  if(stunned&&distance<46)c.globalAlpha*=clamp((distance-16)/30,0,1);
   glow(c,0,0,84,k,.37+sin(time*4)*.1);
   for(let i=0;i<m.trail.length;i++){
    const p=m.trail[i];disk(c,p.x-m.x+sin(time*4+i)*3,p.y-m.y,14-i*.8,'#0d051ed3')
@@ -537,6 +592,8 @@ Arcade.register({
    c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(11*cos(d-.6),11*sin(d-.6),l*cos(d),l*sin(d));
    c.quadraticCurveTo(14*cos(d+.4),14*sin(d+.4),0,0);c.fillStyle='#0a0418';c.fill()
   }
+  const drift=a.reducedMotion?0:sin(time*3.2)*2;
+  c.translate(0,drift);
   disk(c,0,-3,18,'#100621',1.22);
   disk(c,0,-4,15,'#03030c');
   for(const d of [-1,1]){
@@ -606,7 +663,7 @@ Arcade.register({
    const x=60+((i*143.1+time*6)%832),y=T+((i*79+time*9)%426);
    disk(c,x,y,.65+abs(sin(i+time*.8)),i%4?'#f6fdff64':'#fffabc')
   }
-  actors.forEach(drawAgent);wraith(shadow);
+  for(const p of [...actors,shadow].sort((u,v)=>u.y-v.y))p===shadow?wraith(p):drawAgent(p);
   if(immune>0){c.strokeStyle='#fa3653';c.globalAlpha=min(1,immune*.5);c.lineWidth=4;c.strokeRect(5,52,950,443);c.globalAlpha=1}
   c.restore();
   box(c,0,0,960,52,'#08111d');line(c,18,50,942,50,'#203445',2);

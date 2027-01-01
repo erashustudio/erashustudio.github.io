@@ -1,4 +1,4 @@
-import {catalog,start,act,tick,view,render,renderSpectator,shuPortrait} from './games.js';
+import {catalog,start,act,tick,view,render,renderSpectator,shuPortrait} from './games.js?v=19';
 import {takeClassic,applyClassic} from './klasik.js';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));

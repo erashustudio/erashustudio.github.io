@@ -12,7 +12,7 @@ Arcade.register({
  ['Yeni güne başlamadan dükkânını geliştir. Sakin serviste süre yok, bütün tarifler açık.','Upgrade your shop before the next shift. Easy shift has no timer and unlocks every recipe.']
  ],
  create(a,mode){
- const {w:W,h:H,t}=a,zen=!!mode,canvas=document.createElement('canvas');
+ const {w:W,h:H,t,reducedMotion}=a,zen=!!mode,canvas=document.createElement('canvas');
  canvas.width=1080;canvas.height=1350;
  let c=canvas.getContext('2d');c.scale(1.5,1.5);
  const cream='#fff5d6',red='#cc3945',ink='#462430',teal='#11796d',gold='#ffce5e',tau=6.283185;
@@ -68,9 +68,15 @@ Arcade.register({
   const list=recipes[id][0];
   if(id<3){food(0,0,6,1);food(list[1],0,-6,1.07)}
   else{
-   rect(-24,-9,48,30,'#273f3c',12,ink,2.2);oval(0,-8,24,16,'#203b38',ink,2);
-   oval(0,-9,20,13,cream);oval(0,-9,13,9,colors[list[list.length-1]],ink,1.6);
-   if(list.length===4)oval(-4,-10,7,7,colors[list[1]===2?list[2]:list[1]],ink,1.5)
+   rect(-24,-9,48,30,grad(-9,21,'#4b8469','#203b38'),12,ink,2.2);
+   oval(0,-8,24,16,'#203b38',ink,2);oval(0,-9,20,13,cream);
+   const filling=list.filter(k=>k!==0&&k!==2);
+   filling.forEach((k,j)=>{
+    const x=filling.length===1?0:(j?7:-7);
+    oval(x,-9,filling.length===1?13:6.5,8,colors[k],ink,1.4);
+    line(x-3,-11,x,-13,'#fff4b9',1.6)
+   });
+   for(let j=0;j<4;j++)line(-15+9*j,10,-14+9*j,14,'#81af8855',2)
   }
   c.restore()
  }
@@ -114,12 +120,13 @@ Arcade.register({
  let level=lim(Math.floor(+a.load('day',0)||0),0,5),day=level;
  let coins=lim(Math.floor(+a.load('bank',0)||0),0,9999),upgrades=[0,1,2].map(i=>lim(Math.floor(+a.load('up'+i,0)||0),0,3));
  let medals=Array.from({length:6},(_,i)=>lim(Math.floor(+a.load('stars'+i,0)||0),0,3));
- const positions=[135,360,585],cards=[],cats=[],bits=[],tips=[];
+ const positions=[135,360,585],cards=[],cats=[],bits=[];
  for(let i=0;i<6;i++)cards.push({x:130+i%3*230,y:630+(i>2?136:0),pulse:0});
  let scene='',time=0,clock=0,combo=0,lives=3,made=0,goal=0,score=0,earn=0,marketMsg='',plate=[],active=false,stars=0,conclusion=0,pending=false;
- let hint='',hintTime=0,next=0,guests=0,loss=false,offset=0;
+ let hint='',hintTime=0,next=0,guests=0,loss=false,plated=0;
  const current=()=>recipes.findIndex(q=>q[0].length===plate.length&&q[0].every(k=>plate.includes(k)));
  function burst(x,y,n){
+  if(reducedMotion)return;
   for(let i=0;i<n;i++)bits.push({x,y,vx:(rnd()-.5)*250,vy:-125-rnd()*160,ttl:.6+rnd()*.35,col:i%2?gold:'#fff7c7'})
  }
  function notice(msg){hint=msg;hintTime=1.35}
@@ -133,7 +140,7 @@ Arcade.register({
  function open(){
   scene='bar';pending=false;loss=false;active=zen||day>0;guests=made=score=earn=combo=hintTime=0;
   lives=3;goal=zen?10:goals[day];clock=seconds[day]+upgrades[1]*6;
-  plate=[];cats.length=bits.length=tips.length=0;next=3;addCat(0);if(zen||day>0)addCat(1);if(zen||day>2)addCat(2)
+  plate=[];cats.length=bits.length=0;next=3;addCat(0);if(zen||day>0)addCat(1);if(zen||day>2)addCat(2)
  }
  function shop(){
   scene='shop';day=level;marketMsg=t('Seçtiğin akşamın vardiyasını başlat.','Select an evening to start your shift.')
@@ -157,7 +164,7 @@ Arcade.register({
  function add(k){
   if(plate.includes(k)||plate.length>=4){notice(t('Son malzemeyi geri alabilirsin.','Undo the last ingredient.'));a.sfx('click');return}
   const hasMatch=cats.some(q=>q&&!q.leaving&&[...plate,k].every(u=>recipes[q.id][0].includes(u)));
-  plate.push(k);cards[k].pulse=.19;a.sfx('card',.93+k*.09);
+  plate.push(k);plated=cards[k].pulse=.19;a.sfx('card',.93+k*.09);
   if(!hasMatch)notice(t('Bu tabak fişlere uymuyor. Geri al.','No match yet. Undo an ingredient.'));
   else hintTime=0
  }
@@ -167,7 +174,8 @@ Arcade.register({
   q.leaving=.81;q.happy=true;plate=[];active=true;made++;combo++;hintTime=0;
   const fast=q.left>q.ttl*.65,gratuity=1+(fast?1:0)+(!zen&&combo%3===0?1+upgrades[2]:0);
   const gain=100+(fast?35:0)+lim(combo-1,0,8)*10;score+=gain;earn+=gratuity;
-  burst(positions[i],288,14);tips.push({x:positions[i],y:289,text:zen?'+'+gain:'+'+gratuity,time:1});a.sfx('coin',1+Math.min(combo,6)*.05);
+  q.tip='+'+(zen?gain:gratuity);
+  burst(positions[i],192,12);a.sfx('coin',1+Math.min(combo,6)*.05);
   if(made===goal)wrap(false);
   else if(!cats.some(q=>q&&!q.leaving))next=.25
  }
@@ -188,11 +196,15 @@ Arcade.register({
    if(y>=208&&y<398&&x>=57&&x<663){
     const i=Math.floor((x-57)/202)+(y>=303?3:0);if(i<=level){day=i;a.sfx('tap')}
    }
-   if(y>445&&y<715)buy(Math.floor((y-445)/90));
-   if(y>=752&&y<843&&x>91&&x<629)open();return
+   const row=Math.floor((y-441)/90);
+   if(row>=0&&row<3&&x>=490&&x<=646&&Math.abs(y-(486+row*90))<=35)buy(row);
+   if(y>=752&&y<829&&x>91&&x<629)open();return
   }
-  if(y>85&&y<382){serve(lim(Math.floor((x-22.5)/225),0,2));return}
-  if(y>385&&y<538){if(x<160)clear(false);if(x>560)clear(true)}
+  if(y>88&&y<374){
+   const i=positions.findIndex(u=>Math.abs(x-u)<(y>217?93:110));
+   if(i>=0)serve(i);return
+  }
+  if(y>388&&y<512){if(Math.abs(x-84)<70)clear(false);if(Math.abs(x-636)<70)clear(true)}
   cards.forEach(({x:u,y:v},i)=>{if(Math.abs(x-u)<108&&Math.abs(y-v)<65)add(i)})
  }
  function key(code,down){
@@ -209,14 +221,18 @@ Arcade.register({
  }
  if(!zen&&(level||coins||medals[0]))shop();else open();
  function update(dt){
-  time+=dt;if(scene!=='bar')return;
+  if(!reducedMotion)time+=dt;
+  if(scene!=='bar')return;
+  plated=Math.max(0,plated-dt);
   hintTime-=dt;
   for(let b of cards)b.pulse=Math.max(0,b.pulse-dt);
   for(let i=bits.length-1;i>=0;i--){
    const b=bits[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=366*dt;b.ttl-=dt;if(b.ttl<0)bits.splice(i,1)
   }
-  for(let i=tips.length-1;i>=0;i--){tips[i].y-=74*dt;tips[i].time-=dt;if(tips[i].time<0)tips.splice(i,1)}
-  if(pending){conclusion-=dt;if(conclusion<=0)done();return}
+  if(pending){
+   for(let i=0;i<cats.length;i++)if(cats[i]?.leaving&&(cats[i].leaving-=dt)<=0)cats[i]=null;
+   conclusion-=dt;if(conclusion<=0)done();return
+  }
   if(!active){cats[0].age+=dt;return}
   if(!zen){
    clock=Math.max(0,clock-dt);
@@ -253,9 +269,12 @@ Arcade.register({
  function client(q,i){
   const [fur,patch,ears]=[['#fff1cf','#f69f54','#613748'],['#e79a51','#993e39','#863731'],['#8887aa','#53486a','#433355'],['#ffedc3','#ae6650','#ad5744'],['#45384f','#322638','#312431'],['#ffe0c1','#da7754','#964e43']][q.style];
   const col=q.style===4?cream:ink;
-  const x=positions[i],bob=sin(time*3+i)*2.5;
-  c.save();c.beginPath();c.rect(x-109,197,218,163);c.clip();
-  c.translate(x,293+bob+(1-lim(q.age/.38))*159+(q.leaving?Math.max(0,1-q.leaving/.45)*165:0));
+  const x=positions[i],bob=sin(time*3+i)*2;
+  const enter=reducedMotion?0:(1-lim(q.age/.42))**3;
+  const leave=q.leaving&&!reducedMotion?lim(1-q.leaving/.45)**2:0;
+  const joy=q.happy&&!reducedMotion?sin(lim((.81-q.leaving)/.38)*Math.PI):0;
+  c.save();c.beginPath();c.rect(x-109,211,218,139);c.clip();
+  c.translate(x,293+bob+(enter+leave)*165-joy*6);
   c.rotate(sin(time*2.1+i)*.021);
   oval(0,64,69,38,fur,ink,4);
   rect(-51,35,102,23,q.style%2?teal:red,10,ink,3);oval(0,53,11,11,gold,ink,2);
@@ -267,10 +286,11 @@ Arcade.register({
   }
   oval(0,0,75,55,fur,ink,4);
   c.save();c.beginPath();c.ellipse(0,0,74,54,0,0,tau);c.clip();
+  rect(-75,-55,150,110,grad(-55,55,'#fffbd939','#fffadd00','#92343633'));
   if(q.style%2===0){oval(-47,-45,49,38,patch);oval(53,-43,44,36,ears)}
   else for(let j=-1;j<=1;j++)poly([j*22-9,-55,j*22+8,-55,j*20,-26+(j===0?10:0)],patch);
   c.restore();
-  const blink=(time+i*.68)%3.86<.14;
+  const blink=!reducedMotion&&(time+i*.68)%3.86<.14;
   for(let s of [-1,1]){
    if(q.happy||blink)arc(s*32,-2,10,Math.PI,tau,col,4);
    else if(q.leaving){line(s*23,-9,s*39,-2,col,4);line(s*23,3,s*39,-2,col,4)}
@@ -280,19 +300,31 @@ Arcade.register({
    arc(s*7,9,7,0,Math.PI,col,2.7)
   }
   poly([-5,4,5,4,0,10],'#ff9580',col,1.6);
-  for(let s of [-1,1]){
-   oval(42*s,60,19,14,fur,ink,3);
-   for(let j of [-1,1])line(42*s+j*5,64,42*s+j*5,72,ink,2)
-  }
   c.restore();
-  if(!q.leaving||q.leaving>.53){
-   c.save();c.translate(x,153);const [list,name]=recipes[q.id],ready=current()===q.id;
+  // The counter occludes the body. Only the paws rest on its front ledge.
+  if(enter+leave<.12)for(let s of [-1,1]){
+   const py=351-joy*(s>0?17:3),px=x+42*s;
+   c.save();c.translate(px,py);const scale=1-(enter+leave)/.12;c.scale(scale,scale);
+   oval(2,10,19,7,'#74273851');oval(0,0,19,14,fur,ink,3);
+   for(let j of [-1,1])line(j*5,4,j*5,12,ink,2)
+   c.restore()
+  }
+  if(q.happy){
+   // Use the vacated ticket space, keeping the cat's expression visible.
+   c.save();c.translate(x,159-joy*7);c.globalAlpha=lim(q.leaving/.23);
+   rect(-92,-42,184,84,grad(-42,42,'#258875','#0c5a57'),23,ink,3);
+   oval(-40,16,41,13,'#ffc986',ink,2);oval(-40,11,41,13,cream,ink,2);
+   sushi(q.id,-40,-2,.91);txt(q.tip,42,1,27,gold,77);
+   c.restore()
+  }else if(!q.leaving||q.leaving>.53){
+   c.save();c.translate(x,153-11*enter);c.globalAlpha=1-enter;
+   const [list,name]=recipes[q.id],ready=current()===q.id;
    const paper=ready?'#acffbb':cream;
    rect(-106,-54,212,112,'#40142da6',17);rect(-106,-60,212,111,paper,17,ready?teal:ink,4);
    poly([-13,48,0,61,13,48],paper);
    rect(-99,-53,34,28,ready?teal:red,9);txt(['Q','W','E'][i],-82,-38,18,cream);
    txt(ready?t('SERVİS','SERVE'):name,16,-38,21,ready?teal:ink,142);
-   list.forEach((k,j)=>{let xx=(j-(list.length-1)/2)*47;oval(xx,6,22,20,plate.includes(k)?'#70d19c':'#ecd9b0');food(k,xx,5,.655)});
+   list.forEach((k,j)=>{let xx=(j-(list.length-1)/2)*48;oval(xx,6,22,20,plate.includes(k)?'#70d19c':'#ecd9b0');food(k,xx,5,.61)});
    if(!zen){
     const pct=lim(q.left/q.ttl);
     rect(-90,33,180,9,'#ebcaaa',6);rect(-90,33,180*pct,9,pct<.28?red:teal,6)
@@ -309,18 +341,23 @@ Arcade.register({
   }else{txt(t('SAKİN SERVİS','EASY SHIFT'),131,40,26,gold);txt(score,347,40,31,cream)}
   rect(427,12,135,53,'#10756b',20);txt(made+' / '+goal,494,40,28,cream);
   oval(597,39,16,16,'#f69748','#ffda70',3);paw(597,40,.72,cream);
-  txt(zen?'×'+combo:coins+earn,663,40,26,gold,76)
+  txt(zen?'×'+combo:pending?coins:Math.min(9999,coins+earn),663,40,26,gold,76)
  }
  function kitchen(){
   const id=current(),ready=cats.some(q=>q&&!q.leaving&&q.id===id);
   oval(360,465,193,63,'#52252f5c');
-  oval(360,452,195,66,ready?'#9deec1':cream,ink,4);
+  oval(360,452,195,66,grad(386,518,cream,ready?'#9deec1':'#fff4ca',ready?'#65bd98':'#dfac70'),ink,4);
   oval(360,447,177,53,'#f6deaa',ready?teal:'#cf864d',4);
   oval(360,447,165,47,'#ffefd1');
+  const bounce=reducedMotion?0:sin(plated/.19*Math.PI);
   if(!plate.length) {paw(360,441,1.8,'#d6a479');txt(t('Hazırlık tabağı','Prep plate'),360,477,21,'#905141')}
   else if(ready){
-   sushi(id,360,441,1.52);sparkle(293,428,8+sin(time*7)*4,teal);sparkle(427,447,10+cos(time*9)*4,teal)
-  }else plate.forEach((k,j)=>food(k,360+(j-(plate.length-1)/2)*75,447,1.1));
+   oval(360,466,47-bounce*5,12,'#75372436');sushi(id,360,441-6*bounce,1.46+.05*bounce);
+   sparkle(293,428,8+sin(time*7)*4,teal);sparkle(427,447,10+cos(time*9)*4,teal)
+  }else plate.forEach((k,j)=>{
+   const x=360+(j-(plate.length-1)/2)*77;
+   oval(x,465,29,8,'#75372424');food(k,x,447-(j===plate.length-1?bounce*10:0),1)
+  });
   for(let b=0;b<2;b++){
    let x=b?636:84;rect(x-65,399,130,109,ink,20);rect(x-65,393,130,108,b?'#a13c3f':'#1d6d66',20,ink,3);
    if(!b){arc(x,432,16,-Math.PI*.94,Math.PI*.64,cream,5);poly([x-25,420,x-7,425,x-19,439],cream)}
@@ -332,12 +369,12 @@ Arcade.register({
   }
   const missing=!active&&!ready?recipes[0][0].find(k=>!plate.includes(k)):null;
   cards.forEach(({x,y,pulse},k)=>{
-   c.save();c.translate(x,y+Math.sin(pulse/.19*3.14)*6);
+   c.save();c.translate(x,y+(reducedMotion?0:Math.sin(pulse/.19*3.14)*3));
    let selected=plate.includes(k),border=selected?'#65dcad':missing===k?gold:ink;
    rect(-107,-58,214,124,'#7d3f35',19);
    rect(-107,-61,214,123,grad(-60,60,'#ffefd0','#f2c389'),19,border,selected||missing===k?6:3);
    rect(-98,-52,34,32,selected?teal:'#824635',10);txt(k+1,-81,-35,20,cream);
-   oval(1,8,50,14,'#b8683140');food(k,0,-14,1.41);
+   oval(1,8,50,14,'#b8683140');food(k,0,-15,1.30);
    if(selected){oval(80,-33,14,14,teal);line(73,-33,79,-27,cream,3);line(79,-27,88,-39,cream,3)}
    txt(foodNames[k],0,39,23,ink);c.restore()
   });
@@ -370,11 +407,17 @@ Arcade.register({
  }
  function draw(){
   c.lineCap='round';c.lineJoin='round';c.drawImage(canvas,0,0,W,H);
+  for(const x of [21,699]){
+   const glow=c.createRadialGradient(x,200,10,x,200,113);
+   glow.addColorStop(0,'#ffca6977');glow.addColorStop(1,'#ff721200');
+   c.globalAlpha=.8+sin(time*3+x)*.15;rect(x-115,85,230,230,glow)
+  }
+  c.globalAlpha=1;
   for(let j=0;j<24;j++){let x=(j*97+time*9)%W,y=342-(j*37+time*13)%198;oval(x,y,2,2,'#ffcb7070')}
   if(scene==='shop'){market();return}
   top();cats.forEach((q,i)=>{if(q)client(q,i)});kitchen();
-  for(let b of bits)sparkle(b.x,b.y,lim(b.ttl*6)*8,b.col);
-  for(let b of tips){rect(b.x-42,b.y-21,84,42,teal,19,ink,2);txt(b.text,b.x,b.y,24,gold)}
+  for(let b of bits)if(b.y>94&&b.y<208&&Math.abs(b.x-positions[lim(Math.floor((b.x-22.5)/225),0,2)])>76)
+   sparkle(b.x,b.y,lim(b.ttl*6)*5,b.col);
   if(pending){
    rect(87,395,546,116,ink,31);txt(loss?t('Dükkân kapandı','Shop closed'):t('Teşekkürler!','Thank you!'),360,454,42,cream,510)
   }

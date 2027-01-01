@@ -80,7 +80,7 @@ Arcade.register({
  ['İlk hamle her tur el değiştirir. Rakibin canını sıfırla veya 12 tur sonunda önde ol. Rakibin düşünürken kartlarını inceleyebilirsin.','First move alternates. Defeat your rival or lead after 12 rounds. Inspect cards while you wait.']
  ],
  create(a,mode){
- const {ctx:c,t,w,h,net}=a,hot=mode===2;
+ const {ctx:c,t,w,h,net,reducedMotion}=a,hot=mode===2;
  const skills=[
    t('Rakip loncaya doğrudan 2 hasar verir.','Deal 2 damage directly to the enemy guild.'),
    t('Karşısındaki yaratık bu tur 2 güç kaybeder.','Weaken the opposite beast by 2 this round.'),
@@ -129,11 +129,12 @@ Arcade.register({
      phase=actor===view?'play':'watch';
      if(actor===view)a.sfx('bell',1.19);
      const next=queued;queued=null;if(next)receive(next)
-   }else if(hot){phase='pass';view=actor}
+   }else if(hot){phase='pass';view=actor;blink=[];effect=[]}
    else if(actor===1){phase='think';timer=.94}
    else phase='play'
  }
  function burst(x,y,k,n=18){
+   if(reducedMotion)return;
    for(let i=0;i<n;i++){
      const u=TAU*i/n,v=52+Math.random()*130;
      effect.push({x,y,k,vx:Math.cos(u)*v,vy:Math.sin(u)*v,l:.65})
@@ -143,7 +144,11 @@ Arcade.register({
  function flash(prev){
    pair.forEach((g,i)=>{
      let n=g.hp-prev[i].hp;
-     if(n!==0)blink.push({x:478,y:i===view?521:34,k:n>0?'#91ff9f':'#ff9874',s:(n>0?'+':'')+n,l:.86});
+     if(n!==0){
+       const current=blink.find(v=>v.side===i);
+       if(current){current.n+=n;current.l=.86}
+       else blink.push({side:i,n,l:.86})
+     }
      g.lane.forEach((v,j)=>{const old=prev[i].lane[j];if(old&&!v)burst(lineX(j),yLane(i),book[old.id][4])})
    })
  }
@@ -183,7 +188,7 @@ Arcade.register({
    clock+=dt;timer-=dt;
    if(unacked&&(retry-=dt)<=0){retry=.85;net.send(unacked)}
    effect=effect.filter(v=>{v.x+=v.vx*dt;v.y+=v.vy*dt;v.vy+=dt*175;v.l-=dt;return v.l>0});
-   blink=blink.filter(v=>{v.l-=dt;v.y-=dt*25;return v.l>0});
+   blink=blink.filter(v=>(v.l-=dt)>0);
    if(timer>0)return;
    if(phase==='think')play(...brain(pair,first,mode===1));
    else if(phase==='cast'){
@@ -201,9 +206,12 @@ Arcade.register({
    if(type!=='down')return;
    if(phase==='pass'){if(x>130&&x<570&&y>480&&y<609){phase='play';a.sfx('card')}return}
    if(phase!=='play'&&phase!=='watch')return;
-   if(y>=655&&x>=10&&x<690){select(Math.floor((x-10)/170));return}
+   if(x>=10&&x<690){
+     const i=Math.floor((x-10)/170);
+     if(Math.abs(x-handX(i))<=(slot===i?83:78)&&y>=(slot===i?667:692)&&y<=890){select(i);return}
+   }
    const j=Math.floor((x-50)/200);
-   if(j>=0&&j<3&&y>=66&&y<=490){
+   if(j>=0&&j<3&&Math.abs(x-lineX(j))<=84&&Math.abs(y-yLane(y>280?view:1-view))<=101){
      if(phase==='play'&&y>280&&slot>=0){play(slot,j);return}
      const card=pair[y>280?view:1-view].lane[j];
      if(card){inspect=card;slot=-1;a.sfx('tap');return}
@@ -240,7 +248,7 @@ Arcade.register({
    };
    circ(0,0,58,radial(0,-18,62,b,s),k,2.5);
    for(let i=0;i<20;i++){c.save();c.rotate(i*TAU/20);path([0,51,3,42,0,21,-3,42],b+'40');c.restore()}
-   c.translate(0,4+Math.sin(clock*2+id)*1.5);
+   c.translate(0,4+(reducedMotion?0:Math.sin(clock*2+id)*1.5));
    if(id===0||id===7){
      flip(()=>{
        path([8,-18,44,-52,39,-13,47,-16,33,1],g,ink,2);
@@ -294,7 +302,13 @@ Arcade.register({
    if(selected){c.shadowBlur=18;c.shadowColor='#fcdb6e'}
    rect(-77,-98,154,196,15,linear(-98,196,s,'#120f21',s),selected?'#ffef8b':'#b6884c',selected?5:3);
    c.shadowBlur=0;rect(-71,-92,142,184,10,null,'#efc875',1.5);rect(-68,-89,136,178,9,null,k+'aa');
-   c.save();c.translate(0,-8);beast(v.id);c.restore();
+   c.save();c.translate(0,-6);c.scale(.92,.92);beast(v.id);c.restore();
+   if(selected&&!reducedMotion){
+     c.save();c.beginPath();c.roundRect(-69,-89,138,178,9);c.clip();
+     const x=clock*163%332-166;
+     path([x-45,90,x+18,-90,x+38,-90,x-25,90],'#fff7c736');
+     path([x-21,90,x+42,-90,x+48,-90,x-15,90],'#fff7c74a');c.restore()
+   }
    for(let d of [-1,1])for(let e of [-1,1]){c.save();c.scale(d,e);path([72,52,60,68,44,92,72,92],s,'#d8b06c',1.3);diamond(63,79,10,k);c.restore()}
    rect(-64,-89,128,28,5,'#1d1727f5');label(name(v.id),0,-75,19,'#fff1be','center',116,true);
    rect(-51,50,102,41,16,'#19182d','#edc275',1.6);
@@ -310,7 +324,7 @@ Arcade.register({
    for(let i=0;i<24;i++){
      c.save();c.translate(350,282);c.rotate(TAU*i/24);path([0,264,22,291,-22,291],null,'#cfbe7734',2);c.restore()
    }
-   for(let i=0;i<88;i++){
+   if(!reducedMotion)for(let i=0;i<88;i++){
      const j=(i*i*27+1600-clock*12%800)%800;c.globalAlpha=.4+.3*Math.sin(i+clock);
      circ(i*277%698,j,.75+i%2,'#ffdb75')
    }
@@ -321,7 +335,15 @@ Arcade.register({
    for(let b of [y,y+62])path([0,b,700,b],null,'#bb945a',2);
    diamond(30,y+31,17,k);label(hero(i),57,y+32,28,k,'left',158,true);
    rect(222,y+23,210,18,9,'#080c17','#a18b6b');
-   rect(223,y+24,Math.max(0,pair[i].hp/24)*208,16,8,k);
+   const ratio=Math.max(0,pair[i].hp/24);
+   rect(223,y+24,ratio*208,16,8,linear(y+24,16,'#fff6bb',k,k));
+   const b=blink.find(v=>v.side===i);
+   if(b){
+     const color=b.n>0?'#91ff9f':'#ff9874';
+     if(!reducedMotion&&b.n<0)rect(223+ratio*208,y+24,Math.min(1-ratio,-b.n/24)*208*(b.l/.86)**2,16,5,'#fff4cb');
+     rect(299,y+15,56,34,12,'#100f23',color,1.8);
+     label((b.n>0?'+':'')+b.n,327,y+33,22,color)
+   }
    label(Math.max(0,pair[i].hp),448,y+33,26,k,'left');
    label(i!==view?t('Tur ','Round ')+round+' / '+rounds:phase==='play'?t('Senin hamlen','Your move'):phase==='watch'?t('Rakibin sırası','Rival’s move'):t('Lonca','Guild'),674,y+32,22,'#fff0c5','right',168)
  }
@@ -338,11 +360,20 @@ Arcade.register({
      const x=lineX(i);
      for(let v of [1-view,view]){
        const heroSide=v===view,y=yLane(v),be=pair[v].lane[i],choose=phase==='play'&&slot!==-1&&heroSide;
-       const d=phase==='clash'&&lunge===i?Math.sin(Math.PI*(1-Math.max(0,timer)/.43)):0;
-       rect(x-82,y-100,164,200,17,choose?'#4378579d':'#061a2377',choose?'#ffda71':'#79ae9666',choose?3:1.5);
+       const attacking=phase==='clash'&&lunge===i;
+       const d=attacking&&!reducedMotion?Math.sin(Math.PI*(1-Math.max(0,timer)/.43)):0;
+       rect(x-82,y-100,164,200,17,choose?'#4378579d':'#061a2377',choose||attacking?'#ffda71':'#79ae9666',choose?3:1.5);
        if(be){
-         const pulse=last&&v===last.actor&&i===last.x?.09*Math.sin(timer*Math.PI/.93):0;
-         card(be,x,y+(heroSide?-1:1)*d*25,.94+pulse,choose&&lane===i);
+         const summoned=last&&v===last.actor&&i===last.x;
+         let scale=.94;
+         if(summoned&&!reducedMotion){
+           const u=Math.min(1,(.93-timer)/.35);
+           scale=.94-.16*(1-u)**3+.061*Math.sin(u*Math.PI);
+           circ(x,y,108,radial(x,y,108,book[be.id][4]+'bd','#00000000'))
+         }
+         // The centres are 220 px apart. At peak impact keep an 11 px
+         // gutter between opposing card faces and draw the flash inside it.
+         card(be,x,y+(heroSide?-1:1)*d*12,scale,choose&&lane===i);
        }else{
          diamond(x,y,29,choose?'#ffc946':'#30534f');
          if(choose)label('+',x,y+1,27,'#53332a');
@@ -353,7 +384,16 @@ Arcade.register({
        }
      }
    }
-   for(let i=0;i<3;i++)diamond(lineX(i),281,9,lunge===i?'#fff':'#ae8848');
+   for(let i=0;i<3;i++){
+     const x=lineX(i);
+     if(lunge===i&&(pair[0].lane[i]||pair[1].lane[i])){
+       const intensity=reducedMotion?1:Math.sin(Math.PI*timer/.43)**2;
+       c.save();c.globalAlpha=intensity;
+       path([x-94,281,x,277,x+94,281,x,285],'#fff5b8');
+       for(let s of [-1,1])diamond(x+s*85,281,6,'#ff9a34');
+       c.restore()
+     }else diamond(x,281,7,'#ae8848')
+   }
    stat(1-view,0);stat(view,500);
    pair[view].hand.forEach((id,i)=>card(fresh(id),handX(i),788+(slot===i?-15:3),slot===i?1.05:.98,slot===i));
    let title='',description='',id=null;
@@ -380,8 +420,12 @@ Arcade.register({
    }
    label(title,350,595,27,id==null?'#ffe398':book[id][6],'center',663,true);
    label(description,350,635,23,'#f5efdc','center',662);
-   for(let v of effect){c.globalAlpha=Math.min(1,v.l*4);circ(v.x,v.y,2+v.l*3,v.k)}c.globalAlpha=1;
-   for(let b of blink){rect(b.x,b.y-18,57,36,11,'#261c31');label(b.s,b.x+28,b.y,25,b.k)}
+   for(let v of effect)if(v.y>69&&v.y<493){
+     c.globalAlpha=Math.min(1,v.l*3);
+     path([v.x,v.y,v.x-v.vx*.057,v.y-v.vy*.057],null,v.k+'88',2);
+     circ(v.x,v.y,1+v.l*2.5,v.k)
+   }
+   c.globalAlpha=1;
  }
  if(net)return {draw,update,pointer,key,receive,resumeNet};
  return {draw,update,pointer,key}

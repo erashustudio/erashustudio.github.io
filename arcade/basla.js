@@ -11,7 +11,7 @@ if(!testing){
   new MutationObserver(lang).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
   lang();
 }
-const load=testing?import('./cihaz.js'):import('./sosyal.js');
+const load=testing?import('./cihaz.js?v=19'):import('./sosyal.js?v=19');
 load.catch(()=>{
   const stage=document.getElementById('stage');
   const en=params.get('lang')==='en';

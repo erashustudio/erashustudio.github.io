@@ -11,11 +11,11 @@ Arcade.register({
  ],
  modes:[['Kovan seferi','Hive run'],['Sonsuz','Endless']],
  create(a,mode){
- const {w:W,h:H,ctx:c,t,sfx}=a,pi=Math.PI,tau=pi*2,cos=Math.cos,sin=Math.sin,dist=Math.hypot,rand=Math.random,
+ const {w:W,h:H,ctx:c,t,sfx,reducedMotion}=a,pi=Math.PI,tau=pi*2,cos=Math.cos,sin=Math.sin,dist=Math.hypot,rand=Math.random,
   clamp=(n,x,y)=>Math.max(x,Math.min(n,y)), y0=104,y1=776,ink='#311a35',gold='#ffbd30',cream='#fffae0';
  let time=0,wave=1,score=0,grains=0,age=0,next=0,phase='ready',timer=0,kills=0,kick=0,
   direction=null,boss=null,shots=[],foes=[],dust=[],drops=[],drones=[],choices=[],sel=0,saved=a.load(mode?'long':'campaign',0);
- const bee={x:340,y:459,hp:5,max:5,lx:1,ly:0,aim:0,delay:0,dash:0,cool:0,hurt:0,xv:0,yv:0,charge:0};
+ const bee={x:340,y:459,hp:5,max:5,lx:1,ly:0,aim:0,delay:0,dash:0,cool:0,hurt:0,xv:0,yv:0};
  const perks=[
   [t('Çifte iğne','Split shots'),t('İki yan atış ekler','Adds two side shots'),'#ffac3e',2],
   [t('Hızlı kanat','Swift wings'),t('Atış hızı +%35','Fire rate +35%'),'#80eaf8',3],
@@ -69,9 +69,12 @@ Arcade.register({
    ellipse(g,x,y,s,.45*s,['#24664c','#277d55','#62a836','#498e3c','#9fc740'][i%5],q,'#214d3b50',2);
    ellipse(g,x,y,s*.91,1.4,'#def77c65',q);
   }
+  const petals=[];
   for(let i=0;i<123;i++){
    let x=r()*W,y=80+r()*700,s=3+r()*6;
    if(i<55){s=10+r()*24;if(i%2)x=r()<.5?r()*10:W-r()*13;else y=r()<.5?75+r()*15:789-r()*12}
+   if(petals.some(o=>dist(o.x-x,o.y-y)<(o.s+s)*1.15))continue;
+   petals.push({x,y,s});
    const hue=['#ffc64c','#ff85ad','#fffaf2','#ffab50','#eac6ff'][i%5];
    ellipse(g,x,y+s*.2,s,s,'#073f4140');
    for(let k=0;k<8;k++){let q=k*tau/8;ellipse(g,x+cos(q)*s*.62,y+sin(q)*s*.62,s*.51,s*.26,hue,q,'#82453253',1)}
@@ -86,18 +89,26 @@ Arcade.register({
   const hero=k===-1,queen=k===4;
   let hue=hero?gold:['#d484fb','#ff728e','#6396ff','#f96745','#bd72ef'][k];
   c.save();c.translate(x,y);
-  ellipse(c,0,14*size,size*20,size*8,'#0a324537');
+  ellipse(c,1,14*size,size*23,size*10,'#0a324535');
+  ellipse(c,1,13*size,size*15,size*6,'#09284038');
   c.scale(size,size);c.rotate(ang);
+  const flap=reducedMotion?0:sin(time*(queen?23:43)+k*1.9);
   for(let j of [-1,1]){
-   ellipse(c,-7,j*15,14,6+3*cos(time*51),hero?'#e4feffdf':'#faeaffae',j*-1.05,'#fff9',1.6);
-   ellipse(c,-14,j*10,9,4,'#daefffb9',j*-.35)
+   c.save();c.scale(1,j);c.translate(-2,8);c.rotate(flap*.28);
+   ellipse(c,-12,4,10,4,'#daefffba',-.43);
+   ellipse(c,-6,9,14,6+flap*2.4,hero?'#e4feffdf':'#faeaffbf',-1.05,'#fff9',1.6);
+   line([0,0,-6,10,-11,15],'#5891b490',1.1);
+   line([-6,10,-5,17],'#fff9',1.2);c.restore()
   }
   if(hero){
-   line([-5,-5,-31,-9+sin(time*19)*4,-40,-5+sin(time*18)*5,-35,0,-42,5,-14,5],'#e83635',0,true);
-   line([-7,-3,-33,-6+sin(time*19)*4],'#ff9160',1.8)
+   const ripple=reducedMotion?0:sin(time*19)*4;
+   line([-5,-5,-31,-9+ripple,-40,-5+ripple,-35,0,-42,5,-14,5],'#e83635',0,true);
+   line([-7,-3,-33,-6+ripple],'#ff9160',1.8)
   }
   line([-27,0,-15,6,-15,-6],ink,0,true);
   ellipse(c,-6,0,15,12,hue,0,ink,2.8);
+  ellipse(c,-8,-5,9,4,'#fff5');
+  ellipse(c,-7,6,9,4,'#74273735');
   for(let j of [-1,1])ellipse(c,-10+j*4,0,2.3,j>0?11:9,ink);
   if(k===2)for(let j of [-1,1])line([-16,j*8,-6,j*18,-5,j*9],ink,0,true);
   if(hero){rect(9,-6,23,12,4,'#e89725',ink);rect(23,-7,7,14,2,'#ffe584',ink)}
@@ -105,12 +116,18 @@ Arcade.register({
    line([9,j*9,14,j*17,20,j*19],ink,1.8);disc(20,j*19,2.5,ink);
   }
   disc(6,0,14,hero?'#ffd363':hue,ink,2.6);
+  ellipse(c,4,-8,7,3,'#fffbef72',-.37);
+  ellipse(c,2,7,6,3,'#5216452b',.37);
   if(hero){ellipse(c,5,-6,9,5,'#fff1ad',.2);rect(-2,-13,5,26,2,'#843526')}
   for(let j of [-1,1]){
    ellipse(c,12,j*6,hero?6.6:5.1,hero?7.1:3.5,hero?'#15878c':'#321941',hero?0:-j*.5,ink,1.8);
    ellipse(c,14,j*6-1,hero?2.5:1.6,hero?3:1.7,hero?'#bcffff':'#fff8c0')
   }
-  if(queen){line([-4,-12,-17,-20,-15,-6,-25,0,-15,6,-17,20,-4,12],gold,0,true);disc(-13,0,4,'#ed4186',cream,1)}
+  if(queen){
+   line([-4,-12,-17,-20,-15,-6,-25,0,-15,6,-17,20,-4,12],gold,0,true);
+   line([-6,-11,-16,-17,-13,-5,-23,0,-13,5,-16,17,-6,11],cream,1.5);
+   disc(-13,0,4,'#ed4186',cream,1);disc(-14,-1,1.5,'#fff')
+  }
   if(flash)disc(0,0,18,'#fff9');
   c.restore()
  }
@@ -120,11 +137,12 @@ Arcade.register({
   if(k===4){x=340;y=y0-35}
   if(dist(bee.x-x,bee.y-y)<166){x=W-x;y=H-y}
   const hp=[2,3,6,1,143][k]*(1+Math.floor((wave-1)/6)*.48);
-  const unit={x,y,k,z,r,hp,max:hp,clock:rand()*3,fire:1.5+rand(),blink:0,angle:0,ram:0,guard:0};
+  const unit={x,y,k,z,r,body:21*z,hp,max:hp,clock:rand()*3,fire:1.5+rand(),blink:0,angle:0,ram:0,guard:0};
   foes.push(unit);if(k===4)boss=unit
  }
  function beginWave(){
-  age=0;next=.52;phase='flight';timer=0;boss=null;bee.hurt=1.35;bee.cool=0;
+  age=0;next=.52;phase='flight';timer=0;boss=null;bee.hurt=1.35;
+  bee.cool=bee.dash=bee.xv=bee.yv=bee.delay=0;
   if(wave%6===0)make(4)
  }
  function choose(i){
@@ -168,6 +186,34 @@ Arcade.register({
   if(phase!=='flight'||bee.cool>0)return;
   bee.dash=.18;bee.cool=dashCD();bee.dx=bee.lx;bee.dy=bee.ly;sfx('swish');burst(bee.x,bee.y,'#79efff',13)
  }
+ // Wings and trails are decorative. Separate solid bodies after movement so
+ // several hornets cannot stack at one target. A dash may intentionally pass
+ // through a unit, but the next normal frame resolves contact immediately.
+ function separate(){
+  for(let pass=0;pass<6;pass++){
+   let moved=false;
+   for(let i=0;i<foes.length;i++){
+    const o=foes[i];if(o.hp<=0)continue;
+    for(let j=0;j<i;j++){
+     const b=foes[j],limit=o.body+b.body+2,dx=o.x-b.x,dy=o.y-b.y;
+     if(b.hp<=0||dx*dx+dy*dy>=limit*limit)continue;
+     const d=dist(dx,dy),sx=d?dx/d:1,sy=d?dy/d:0;
+     const gap=limit-d,share=b.k===4?1:o.k===4?0:.5;
+     o.x+=sx*gap*share;o.y+=sy*gap*share;
+     b.x-=sx*gap*(1-share);b.y-=sy*gap*(1-share);
+     moved=true
+    }
+   }
+   if(!bee.dash)for(const o of foes){
+    const dx=o.x-bee.x,dy=o.y-bee.y,r=o.body+26;
+    if(o.hp<=0||dx*dx+dy*dy>=r*r)continue;
+    const d=dist(dx,dy);
+    o.x=bee.x+(d?dx/d:1)*r;o.y=bee.y+(d?dy/d:0)*r;
+    moved=true
+   }
+   if(!moved)break
+  }
+ }
  function update(dt){
   time+=dt;timer+=dt;kick=Math.max(0,kick-55*dt);
   for(const p of dust){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.987;p.vy*=.987}dust=dust.filter(p=>p.life>0);
@@ -190,8 +236,8 @@ Arcade.register({
   const mag=dist(dx,dy);if(mag>.11){bee.lx=dx/mag;bee.ly=dy/mag}else{dx=dy=0}
   bee.xv+=(dx/Math.max(1,mag)*233-bee.xv)*dt*17;
   bee.yv+=(dy/Math.max(1,mag)*233-bee.yv)*dt*17;
-  bee.x=clamp(bee.x+dt*(bee.dash?bee.dx*810:bee.xv),26,W-26);
-  bee.y=clamp(bee.y+dt*(bee.dash?bee.dy*810:bee.yv),y0+2,y1-16);
+  bee.x=clamp(bee.x+dt*(bee.dash?bee.dx*810:bee.xv),42,W-42);
+  bee.y=clamp(bee.y+dt*(bee.dash?bee.dy*810:bee.yv),y0+22,y1-35);
   if(bee.dash&&rand()<.55)burst(bee.x,bee.y,'#b8fffb',1,40);
   next-=dt;
   const final=wave%6===0,strong=Math.floor((wave-1)/6),waveNo=1+(wave-1)%6;
@@ -228,15 +274,22 @@ Arcade.register({
     o.x+=cos(q)*speed;o.y+=sin(q)*speed;
     if(o.k===1){o.x=clamp(o.x,19,W-19);o.y=clamp(o.y,y0,y1-12)}
    }
-   if(d<min){near=o;min=d}
-   if(d<o.r+14){if(bee.dash&&o.guard<=0){hit(o,5);o.guard=.27}else hurt()}
+   if(dist(o.x-bee.x,o.y-bee.y)<o.body+26){
+    if(bee.dash&&o.guard<=0){hit(o,5);o.guard=.27}else hurt()
+   }
    if(o.guard<=0&&drones.some(dr=>dist(o.x-dr.x,o.y-dr.y)<o.r+13)){hit(o,2.5);o.guard=.22;sfx('tap')}
   }
   if(phase!=='flight')return;
+  separate();
+  for(const o of foes){
+   const d=dist(o.x-bee.x,o.y-bee.y);if(o.hp>0&&d<min){near=o;min=d}
+  }
   if(near){
    let angle=Math.atan2(near.y-bee.y,near.x-bee.x);
-   bee.aim=angle;
+   const turn=angle-bee.aim;
+   bee.aim+=Math.atan2(sin(turn),cos(turn))*(1-Math.exp(-dt*24));
    if(bee.delay<=0){
+    bee.aim=angle;
     for(let i=-power[0];i<=power[0];i++)shoot(bee.x+cos(angle)*24,bee.y+sin(angle)*24,angle+i*.173,565,false,(1+power[5]*.5)*(i?.7:1));
     bee.delay=.237/(1+power[1]*.35);sfx('step',1.56+rand()*.22)
    }
@@ -266,12 +319,16 @@ Arcade.register({
  function draw(){
   c.drawImage(field,0,0,W,H);c.lineJoin='round';c.lineCap='round';
   c.save();
-  if(kick)c.translate(sin(time*100)*kick,cos(time*74)*kick);
-  for(let n=0;n<32;n++)disc((n*232.5+time*(n%6+3))%W,110+(n*137%623)+sin(time+n*45)*17,1.5+n%3,'#fff3a85f');
+  c.beginPath();c.rect(0,80,W,703);c.clip();
+  if(kick&&!reducedMotion)c.translate(sin(time*100)*kick,cos(time*74)*kick);
+  if(!reducedMotion)for(let n=0;n<32;n++)disc((n*232.5+time*(n%6+3))%W,110+(n*137%623)+sin(time+n*45)*17,1.5+n%3,'#fff3a85f');
   for(const p of dust){c.globalAlpha=clamp(p.life*3,0,1);disc(p.x,p.y,p.r,p.color)}c.globalAlpha=1;
   for(const d of drops){c.globalAlpha=clamp(d.cd,.1,1);disc(d.x,d.y,15,'#fffc6666');pollen(d.x,d.y,9+sin(time*7+d.u)*1.2)}c.globalAlpha=1;
+  for(const o of foes)if(o.k===3&&o.fire<.52&&o.ram<=0){
+   const dx=cos(o.angle),dy=sin(o.angle);
+   for(let j=30;j<166;j+=18)line([o.x+dx*j,o.y+dy*j,o.x+dx*(j+8),o.y+dy*(j+8)],'#ff5179',4)
+  }
   for(const o of foes){
-   if(o.k===3&&o.fire<.52&&o.ram<=0)line([o.x,o.y,o.x+cos(o.angle)*173,o.y+sin(o.angle)*173],'#ff587ba0',4);
    bug(o.x,o.y,o.angle,o.k,o.z,o.blink>0);
    if(o.k===2&&o.hp<o.max){rect(o.x-18,o.y-31,36,5,2,ink);rect(o.x-18,o.y-31,36*o.hp/o.max,5,2,'#ff8ec7')}
   }
@@ -279,11 +336,17 @@ Arcade.register({
    const {x,y,vx,vy,bad}=shot;
    line([x-vx*.033,y-vy*.033,x,y],bad?'#c62086':'#e8800d',10);disc(x,y,bad?8:6,bad?'#ff498e':'#ffe047',bad?'#651742':'#a8530a',1.8);disc(x,y,bad?3.9:3,cream)
   }
-  if(phase!=='defeat'){
+  if(phase!=='defeat'&&phase!=='wait'&&phase!=='bonus'){
    if(drones.length)disc(bee.x,bee.y,73,'#ffcc1710','#fffb9b88',1.5);
    for(const d of drones)bug(d.x,d.y,Math.atan2(d.y-bee.y,d.x-bee.x)+pi/2,-1,.52);
    if(bee.hurt>0||bee.dash)disc(bee.x,bee.y,38+2*sin(time*12),'#abffff3f','#dbfcffcf',3);
-   bug(bee.x,bee.y+sin(time*7)*2,bee.aim,-1,1.3,bee.hurt>.5&&sin(time*36)>0)
+   if(bee.dash&&!reducedMotion){
+    const n=sin(bee.dash/.18*pi);
+    c.save();c.translate(bee.x,bee.y);c.rotate(Math.atan2(bee.dy,bee.dx));
+    for(let i=-2;i<=2;i++)line([-15,i*10,-25-n*(90-26*Math.abs(i)),i*10],'#cbfffacc',5-Math.abs(i));
+    c.restore()
+   }
+   bug(bee.x,bee.y+(reducedMotion?0:sin(time*7)*2),bee.aim,-1,1.3,!reducedMotion&&bee.hurt>.5&&sin(time*36)>0)
   }
   c.restore();
   rect(0,-14,680,94,21,'#1e2333f5');rect(0,783,680,101,18,'#1b2432f5');
@@ -298,16 +361,19 @@ Arcade.register({
   }
   if(direction){
    const {x,y,sx,sy}=direction,d=Math.max(1,dist(x-sx,y-sy)/45);
-   disc(sx,sy,61,'#2b233265','#fff9',3);disc(sx+(x-sx)/d,sy+(y-sy)/d,28,'#fff9',cream,2)
+   c.save();c.beginPath();c.rect(0,83,W,700);c.clip();
+   disc(sx,sy,61,'#2b233265','#fff9',3);disc(sx+(x-sx)/d,sy+(y-sy)/d,28,'#fff6',cream,2);c.restore()
   }
   label(a.touch?t('Sürükle ve uç','Drag to fly'):t('WASD  /  Yön tuşları','WASD  /  Arrows'),26,817,20,cream,'left');
   label(a.touch?t('Atıl','Dash'):t('Boşluk','Space'),541,817,20,'#ffe089','right');
-  disc(609,790,47,ink,'#fff0bc',3);disc(609,790,40,bee.cool?'#614054':gold);
-  if(bee.cool){c.beginPath();c.arc(609,790,40,-pi/2,tau*(1-bee.cool/dashCD())-pi/2);c.strokeStyle='#f5c544';c.lineWidth=5;c.stroke();label(bee.cool.toFixed(1),609,790,20)}else bolt(609,790,1.3,ink);
+  rect(563,789,96,54,24,bee.cool?'#614054':gold,'#fff0bc');
+  if(bee.cool){
+   rect(579,831,64*(1-bee.cool/dashCD()),4,2,gold);label(bee.cool.toFixed(1),611,812,20)
+  }else bolt(611,816,.96,ink);
   if(phase==='ready'){
-   for(let i=0;i<7;i++){
-    let q=i*tau/7+sin(time*.8)*.04;
-    bug(340+cos(q)*238,443+sin(q)*240+sin(i+time*3)*7,q+pi,i%4,1.12)
+   for(let i=0;i<6;i++){
+    const x=143+i%3*197,y=(i<3?208:666)+(reducedMotion?0:sin(i+time*3)*7);
+    bug(x,y,Math.atan2(443-y,340-x),i%4,1.12)
    }
    rect(102,281,476,105,31,'#231b30ee','#ffe295');
    label(t('Çayır devriyesi','Meadow patrol'),340,319,35,'#ffde76');
@@ -336,7 +402,7 @@ Arcade.register({
   if(type==='down'){
    if(phase==='bonus'){const i=Math.floor((y-270)/135);if(x>62&&x<618&&y>=270&&(y-270)%135<115)choose(i);return}
    if(phase==='ready')beginWave();
-   if(dist(x-609,y-790)<67){dash();return}
+   if(x>551&&y>=775){dash();return}
    if(!direction)direction={id,sx:x,sy:y,x,y}
   }else if(direction?.id===id){
    if(type==='move'){
